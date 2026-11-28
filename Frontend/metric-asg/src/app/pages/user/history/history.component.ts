@@ -161,32 +161,51 @@ export class HistoryComponent {
           this.dashboard = dashboard;
           this.latestEvaluation =
             dashboard.history.at(-1) ?? null;
-          this.globalTrend = buildHistoricalChart(dashboard);
-
-          const ambits = new Map<number, string>();
-
-          dashboard.history.forEach(evaluation => {
-            evaluation.ambits.forEach(ambit => {
-              if (!ambits.has(ambit.ambit_id)) {
-                ambits.set(
-                  ambit.ambit_id,
-                  ambit.ambit_name ?? `Ámbito ${ambit.ambit_id}`
-                );
-              }
-            });
-          });
-
-          this.ambitTrends = Array.from(ambits, ([id, name]) => ({
-            id,
-            name,
-            chart: buildHistoricalChart(dashboard, id)
-          }));
+          this.rebuildHistoricalCharts();
         },
         error: (error) => {
           console.error('Error al cargar el dashboard histórico', error);
         }
       });
   }
+  /* HU-060-T02.1.1 - Synchronize historical series colors */
+
+  private rebuildHistoricalCharts(): void {
+    const dashboard = this.dashboard;
+
+    if (!dashboard) {
+      return;
+    }
+
+    this.globalTrend = buildHistoricalChart(dashboard);
+
+    const ambits = new Map<number, string>();
+
+    dashboard.history.forEach(evaluation => {
+      evaluation.ambits.forEach(ambit => {
+        if (!ambits.has(ambit.ambit_id)) {
+          ambits.set(
+            ambit.ambit_id,
+            ambit.ambit_name ?? `Ámbito ${ambit.ambit_id}`
+          );
+        }
+      });
+    });
+
+    this.ambitTrends = Array.from(
+      ambits,
+      ([id, name]) => ({
+        id,
+        name,
+        chart: buildHistoricalChart(
+          dashboard,
+          id,
+          this.getColor(id)
+        )
+      })
+    );
+  }
+
   getLetter(id: number): string {
     return this.historial?.averages?.ambits.find(
       ambit => ambit.ambit_id === id
@@ -206,6 +225,7 @@ export class HistoryComponent {
       .subscribe({
         next: (value) => {
           this.historial = value;
+          this.rebuildHistoricalCharts();
         },
         error: (error) => {
           console.error('Error al cargar el historial', error);

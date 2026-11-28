@@ -1,6 +1,7 @@
 @use "sass:color";
 @use "styles/tokens" as tokens;
 @use "styles/components";
+@use "styles/analysis";
 
 @font-face {
   font-family: 'CandaraBold';
@@ -9,8 +10,6 @@
   font-style: normal;
   font-display: swap;
 }
-
-
 
 //$my-purple: #4527A0;
 $my-purple: tokens.$asg-brand-primary;
@@ -24,15 +23,12 @@ $sw-humo: #E53E3E;
 $sw-blue-light: #DCEAF7;
 $sw-purple-light: #EDDEF8;
 
-
 //Secundarios
 $sw-purple-secondary: #B374E2;
 $sw-blue-secondary: #78A1DD;
 $sw-green-secondary: #95D8BA;
 $sw-orange-secondary: #ED8B68;
 $sw-red-secondary: #E25336;
-
-
 
 :root {
     //--my-purple: #4527A0;
@@ -57,7 +53,6 @@ $sw-red-secondary: #E25336;
     color: var(--my-purple);
 }
 
-
 .bg-my-purple {
     background-color: var(--my-purple);
 }
@@ -79,7 +74,6 @@ $sw-red-secondary: #E25336;
         color: white;
     }
 
-
     &:active,
     &.active {
         background-color: color.adjust($my-purple, $lightness: -15%) !important;
@@ -87,8 +81,6 @@ $sw-red-secondary: #E25336;
         text-decoration: none;
     }
 }
-
-
 
 .sw-btn-white-purple {
     display: inline-block;
@@ -108,7 +100,6 @@ $sw-red-secondary: #E25336;
         color: $my-purple;
     }
 
-
     &:active,
     &.active {
         background-color: color.adjust($my-purple, $lightness: 85%) !important;
@@ -124,7 +115,6 @@ $sw-red-secondary: #E25336;
 .sw-text-purple-secondary {
     color: var(--sw-purple-secondary);
 }
-
 
 .sw-bg-purple-secondary {
     background-color: var(--sw-purple-secondary);
@@ -147,7 +137,6 @@ $sw-red-secondary: #E25336;
         color: white;
     }
 
-
     &:active,
     &.active {
         background-color: color.adjust($sw-purple-secondary, $lightness: -15%) !important;
@@ -156,15 +145,9 @@ $sw-red-secondary: #E25336;
     }
 }
 
-
-
-
-
-
 .sw-text-red-secondary {
     color: var(--sw-red-secondary);
 }
-
 
 .sw-bg-red-secondary {
     background-color: var(--sw-red-secondary);
@@ -187,7 +170,6 @@ $sw-red-secondary: #E25336;
         color: white;
     }
 
-
     &:active,
     &.active {
         background-color: color.adjust($sw-red-secondary, $lightness: -15%) !important;
@@ -196,15 +178,9 @@ $sw-red-secondary: #E25336;
     }
 }
 
-
-
-
-
-
 .sw-text-green-secondary {
     color: var(--sw-green-secondary);
 }
-
 
 .sw-bg-green-secondary {
     background-color: var(--sw-green-secondary);
@@ -227,7 +203,6 @@ $sw-red-secondary: #E25336;
         color: white;
     }
 
-
     &:active,
     &.active {
         background-color: color.adjust($sw-green-secondary, $lightness: -15%) !important;
@@ -236,13 +211,9 @@ $sw-red-secondary: #E25336;
     }
 }
 
-
-
-
 .sw-text-blue-secondary {
     color: var(--sw-blue-secondary);
 }
-
 
 .sw-bg-blue-secondary {
     background-color: var(--sw-blue-secondary);
@@ -265,7 +236,6 @@ $sw-red-secondary: #E25336;
         color: white;
     }
 
-
     &:active,
     &.active {
         background-color: color.adjust($sw-blue-secondary, $lightness: -15%) !important;
@@ -274,14 +244,9 @@ $sw-red-secondary: #E25336;
     }
 }
 
-
-
-
-
 .sw-text-orange-secondary {
     color: var(--sw-orange-secondary);
 }
-
 
 .sw-bg-orange-secondary {
     background-color: var(--sw-orange-secondary);
@@ -304,7 +269,6 @@ $sw-red-secondary: #E25336;
         color: white;
     }
 
-
     &:active,
     &.active {
         background-color: color.adjust($sw-orange-secondary, $lightness: -15%) !important;
@@ -313,11 +277,9 @@ $sw-red-secondary: #E25336;
     }
 }
 
-
 .text-sw-blue-light {
     color: var(--sw-blue-light);
 }
-
 
 .sw-bg-blue-light {
     background-color: var(--sw-blue-light);
@@ -340,7 +302,6 @@ $sw-red-secondary: #E25336;
         color: white;
     }
 
-
     &:active,
     &.active {
         background-color: color.adjust($sw-blue-light, $lightness: -15%) !important;
@@ -349,11 +310,9 @@ $sw-red-secondary: #E25336;
     }
 }
 
-
 .sw-text-purple-light {
     color: var(--sw-purple-light);
 }
-
 
 .sw-bg-purple-light {
     background-color: var(--sw-purple-light);
@@ -376,7 +335,6 @@ $sw-red-secondary: #E25336;
         color: white;
     }
 
-
     &:active,
     &.active {
         background-color: color.adjust($sw-purple-light, $lightness: -15%) !important;
@@ -385,17 +343,9 @@ $sw-red-secondary: #E25336;
     }
 }
 
-
-
-
-
-
 .text-my-green {
     color: var(--my-green);
 }
-
-
-
 
 .bg-my-green {
     background-color: var(--my-green);
@@ -418,7 +368,6 @@ $sw-red-secondary: #E25336;
         color: white;
     }
 
-
     &:active,
     &.active {
         background-color: color.adjust($my-green, $lightness: -15%) !important;
@@ -427,14 +376,9 @@ $sw-red-secondary: #E25336;
     }
 }
 
-
-
 .text-my-gray {
     color: var(--my-gray);
 }
-
-
-
 
 .bg-my-gray {
     background-color: var(--my-gray);
@@ -469,12 +413,9 @@ $sw-red-secondary: #E25336;
     text-align: justify;
 }
 
-
-
 .text-sw-blue {
     color: var(--sw-blue);
 }
-
 
 .bg-sw-blue {
     background-color: var(--sw-blue);
@@ -497,7 +438,6 @@ $sw-red-secondary: #E25336;
         color: white;
     }
 
-
     &:active,
     &.active {
         background-color: color.adjust($sw-blue, $lightness: -15%) !important;
@@ -505,7 +445,6 @@ $sw-red-secondary: #E25336;
         text-decoration: none;
     }
 }
-
 
 html,
 body {
@@ -515,7 +454,6 @@ body {
 body {
     font-family: var(--asg-font-family-base);
 }
-
 
 .icon-fs-1 {
     width: 2.5rem !important;
@@ -577,14 +515,11 @@ body {
     height: 2.5rem !important;
 }
 
-
-
 .sw-icon {
     display: block;
     margin-left: auto;
     margin-right: auto;
 }
-
 
 .sw-all-center {
     display: flex;
@@ -592,7 +527,6 @@ body {
     align-items: center;
     flex-direction: column;
 }
-
 
 .sw-h-center {
     display: flex;
@@ -618,7 +552,6 @@ body {
     align-items: center;
 }
 
-
 .sw-img-bg {
     background-image:
         linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.4)),
@@ -629,7 +562,6 @@ body {
     height: 100%;
     width: 100%;
 }
-
 
 .sw-img-bg {
     background-image:
@@ -645,9 +577,6 @@ body {
     align-items: center;
     flex-direction: column;
 }
-
-
-
 
 .sw-title-card {
     position: relative;
@@ -683,7 +612,6 @@ body {
     transition: all 0.5s ease;
 }
 
-
 .sw-title-card .content {
     height: 100%;
     width: 100%;
@@ -691,9 +619,6 @@ body {
     padding: 2rem;
     transition: all 0.5s ease;
 }
-
-
-
 
 @media (max-width: 768px) {
     .sw-title-card .content {
@@ -754,7 +679,6 @@ body {
     transform: scale(1.02);
 }
 
-
 /*
 .sw-title-card .title-inside {
     opacity: 0;
@@ -797,8 +721,6 @@ body {
     transform: scale(1.02);
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
 }
-
-
 
 .sw-img-bg {
     background-image:
@@ -868,7 +790,6 @@ body {
 
 */
 
-
 /*
 .sw-card-image-bg {
     background-image: 
@@ -883,8 +804,6 @@ body {
 .sw-card-image-bg:hover {
     background-image: none; 
 }*/
-
-
 
 .sw-split-flex-ly,
 .sw-split-ly {
@@ -902,16 +821,11 @@ body {
     align-items: stretch;
 }
 
-
-
-
 .sw-split-flex-ly>*,
 .sw-split-ly>* {
     flex: 1 1 5rem;
 
 }
-
-
 
 .split-margin {
     padding: calc((100% - 1320px) / 2 + 0.75rem);
@@ -921,7 +835,6 @@ body {
     padding: calc((100% - 1320px) / 2 + 0.75rem);
 }
 
-
 .split-left {
     padding-left: calc((100% - 1320px) / 2 + 0.75rem);
 }
@@ -929,9 +842,6 @@ body {
 .split-right {
     padding-right: calc((100% - 1320px) / 2 + 0.75rem);
 }
-
-
-
 
 @media (min-width: 576px) {
     .split-left {
@@ -963,9 +873,6 @@ body {
         padding: calc((100% - 720px) / 2 + 0.75rem);
     }
 }
-
-
-
 
 @media (min-width: 992px) {
     .split-left {
@@ -1013,7 +920,6 @@ body {
     }
 }
 
-
 @media (max-width: 768px) {
 
     .sw-split-flex-ly,
@@ -1038,7 +944,6 @@ body {
         max-height: 0px;
     }
 
-
     .sw-split-flex-ly .sw-sm-hidden .sw-img-bg,
     .sw-split-flex-ly .sw-sm-hidden .sw-img-bg-overlay,
     .sw-split-ly .sw-sm-hidden .sw-img-bg-overlay,
@@ -1048,7 +953,6 @@ body {
     }
 
 }
-
 
 .w-1 {
     --size: 1;
@@ -1090,7 +994,6 @@ body {
     --size: 10;
 }
 
-
 .split-center {
     align-items: center;
 }
@@ -1098,7 +1001,6 @@ body {
 .split-stretch {
     align-items: stretch;
 }
-
 
 .image-panel {
     position: relative;
@@ -1115,13 +1017,10 @@ body {
     z-index: 1;
 }
 
-
-
 .image-panel>* {
     position: relative;
     z-index: 2;
 }
-
 
 .sw-image-panel {
     position: relative;
@@ -1147,7 +1046,6 @@ body {
 
 }
 
-
 .sw-image-panel>* {
     position: relative;
     z-index: 2;
@@ -1160,8 +1058,6 @@ body {
 .sw-fs-6-5 {
     font-size: 0.85rem;
 }
-
-
 
 .sw-fs-7 {
     font-size: 0.75rem;
@@ -1176,7 +1072,6 @@ body {
 .sw-bg-sm-white {
     background-color: rgba(255, 255, 255, 0.242);
 }
-
 
 .color-bg{
     background-color: #F6F9F3 !important;

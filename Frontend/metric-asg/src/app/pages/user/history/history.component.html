@@ -3,14 +3,14 @@
 
     <header class="history-page__header">
       <div class="history-page__heading">
-        <p class="history-page__eyebrow">
+        <p class="history-page__eyebrow asg-analysis-eyebrow">
           <i class="bi bi-clock-history" aria-hidden="true"></i>
           Seguimiento histórico
         </p>
 
-        <h1 class="history-page__title">Evolución ASG</h1>
+        <h1 class="history-page__title asg-analysis-title">Evolución ASG</h1>
 
-        <p class="history-page__description">
+        <p class="history-page__description asg-analysis-description">
           Consulta el desempeño de tu empresa a través del tiempo
           e identifica sus avances.
         </p>
@@ -39,21 +39,35 @@
 
     @if (dashboard; as historicalDashboard) {
     @if (historicalDashboard.history.length === 0) {
-    <div class="bg-white rounded border shadow-sm p-4 mt-4 text-center">
-      <i class="bi bi-clock-history fs-1 text-my-purple"></i>
+    <section class="asg-card history-state"
+             aria-labelledby="history-empty-title">
 
-      <h5 class="text-my-purple fw-bold mt-3">
-        Aún no tienes evaluaciones finalizadas
-      </h5>
+      <span class="history-state__icon" aria-hidden="true">
+        <i class="bi bi-clock-history"></i>
+      </span>
 
-      <p class="text-muted mb-0">
-        Completa tu primera evaluación ASG para comenzar
-        a consultar tu historial y analizar la evolución
-        de tus resultados.
-      </p>
-    </div>
+      <div class="history-state__content">
+
+        <span class="history-state__eyebrow">
+          Seguimiento histórico
+        </span>
+
+        <h2 id="history-empty-title">
+          Aún no tienes evaluaciones finalizadas
+        </h2>
+
+        <p>
+          Completa tu primera evaluación ASG para comenzar
+          a consultar tu historial y analizar la evolución
+          de tus resultados.
+        </p>
+
+      </div>
+
+    </section>
+
     } @else {
-    <section class="mt-5 mb-4">
+    <section class="history-performance" aria-label="Desempeño ASG">
 
       <div class="history-page__section-heading">
         <h2>Desempeño ASG</h2>
@@ -64,104 +78,182 @@
 
 
       @if (latestEvaluation; as latest) {
-      <div class="row g-3 mb-4 align-items-stretch">
 
-        <!-- Tarjeta global -->
-        <div class="col-6 col-lg-3">
-          <div class="sw-bg-blue-light sw-hover-scale rounded p-4 border shadow-sm h-100">
-            <p class="text-my-purple sw-fs-7 fw-bold">
-              <i class="bi bi-globe-americas"></i>
-              Nivel ASG
-            </p>
+      <div class="history-performance__grid">
 
-            <div class="d-flex justify-content-end">
-              <div class="sw-bg-sm-purple text-my-purple px-3 py-1 rounded text-center">
-                <p class="sw-fs-7 m-0">Última evaluación</p>
+        <app-ambit-card
+          variant="history"
+          [featured]="true"
+          title="Nivel ASG global"
+          letter="ASG"
+          color="var(--asg-color-brand-primary)"
+          [score]="latest.global_score"
+          [delta]="latest.global_delta"
+          [showDelta]="true">
+        </app-ambit-card>
 
-                <p class="m-0 fs-3 fw-bold">
-                  {{ latest.global_score !== null
-                  ? latest.global_score.toFixed(1)
-                  : 'N/D' }}
-                </p>
-
-                <p class="m-0 sw-fs-7">
-                  @if (latest.global_delta !== null) {
-                  {{ latest.global_delta > 0 ? '+' : '' }}{{ latest.global_delta.toFixed(1) }}
-                  } @else {
-                  Sin comparación
-                  }
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Tarjetas por ámbito -->
         @for (ambit of latest.ambits; track ambit.ambit_id) {
-        <div class="col-6 col-lg-3">
-          <app-ambit-card [title]="ambit.ambit_name ?? 'Ámbito ' + ambit.ambit_id" [letter]="getLetter(ambit.ambit_id)"
-            [color]="getColor(ambit.ambit_id)" [maturity_color]="getColor(ambit.ambit_id)"
-            [subtitle]="'Última evaluación'" [score]="ambit.score" [delta]="ambit.delta" [showDelta]="true">
-          </app-ambit-card>
-        </div>
+
+        <app-ambit-card
+          variant="history"
+          [title]="ambit.ambit_name ?? 'Ámbito ' + ambit.ambit_id"
+          [letter]="getLetter(ambit.ambit_id)"
+          [color]="getColor(ambit.ambit_id)"
+          [score]="ambit.score"
+          [delta]="ambit.delta"
+          [showDelta]="true">
+        </app-ambit-card>
+
         }
+
       </div>
+
       }
 
       @if (hasComparableTrend) {
-      <div class="row g-3">
-        <div class="col-12">
-          <div class="bg-white rounded border shadow-sm p-4">
 
-            <h5 class="text-center fw-bold mb-3" style="color: #00245D;">
-              <b class="text-white px-1 rounded" style="background-color: #00245D;">
-                <i class="bi bi-globe-americas"></i>
-              </b>
+      <section class="history-trends"
+               aria-labelledby="history-trends-title">
 
-              Nivel ASG
-            </h5>
+        <header class="history-page__section-heading">
 
+          <h2 id="history-trends-title">
+            Evolución histórica
+          </h2>
 
-            <app-historical-trend-chart [labels]="globalTrend.labels" [datasets]="globalTrend.datasets">
-            </app-historical-trend-chart>
-          </div>
+          <p>
+            Comportamiento de las puntuaciones en tus evaluaciones.
+          </p>
+
+        </header>
+
+        <article class="asg-card history-chart history-chart--global">
+
+          <header class="history-chart__header">
+
+            <div>
+
+              <h3>Evolución del nivel ASG</h3>
+
+              <p>
+                Histórico de puntuaciones globales.
+              </p>
+
+            </div>
+
+            <span class="history-chart__icon"
+                  aria-hidden="true">
+
+              <i class="bi bi-graph-up"></i>
+
+            </span>
+
+          </header>
+
+          <app-historical-trend-chart
+            [labels]="globalTrend.labels"
+            [datasets]="globalTrend.datasets">
+          </app-historical-trend-chart>
+
+        </article>
+
+        <div class="history-page__section-heading
+                    history-trends__ambit-heading">
+
+          <h3>Evolución por ámbito</h3>
+
+          <p>
+            Consulta el comportamiento de cada ámbito ASG.
+          </p>
+
         </div>
 
-        @for (ambit of ambitTrends; track ambit.id) {
-        <div class="col-12 col-lg-6">
-          <div class="bg-white rounded border shadow-sm p-4 h-100">
+        <div class="history-trends__grid">
 
-            <h5 class="text-center fw-bold mb-3" [style.color]="getColor(ambit.id)">
-              <b class="text-white px-2 rounded" [style.backgroundColor]="getColor(ambit.id)">
-                {{ getLetter(ambit.id) }}
-              </b>
+          @for (ambit of ambitTrends; track ambit.id) {
 
-              {{ ambit.name }}
-            </h5>
+          <article
+            class="asg-card history-chart history-chart--ambit"
+            [style.--history-chart-accent]="getColor(ambit.id) || 'var(--asg-color-brand-primary)'">
 
+            <header class="history-chart__header">
 
-            <app-historical-trend-chart [labels]="ambit.chart.labels" [datasets]="ambit.chart.datasets">
+              <div>
+
+                <h3>{{ ambit.name }}</h3>
+
+                <p>Evolución de puntuaciones</p>
+
+              </div>
+
+              <span class="history-chart__icon"
+                    aria-hidden="true">
+
+                @switch (getLetter(ambit.id).trim().toUpperCase()) {
+
+                  @case ('A') {
+                    <i class="bi bi-tree"></i>
+                  }
+
+                  @case ('S') {
+                    <i class="bi bi-people"></i>
+                  }
+
+                  @case ('G') {
+                    <i class="bi bi-bank"></i>
+                  }
+
+                  @default {
+                    <i class="bi bi-bar-chart"></i>
+                  }
+
+                }
+
+              </span>
+
+            </header>
+
+            <app-historical-trend-chart
+              [labels]="ambit.chart.labels"
+              [datasets]="ambit.chart.datasets">
             </app-historical-trend-chart>
-          </div>
+
+          </article>
+
+          }
+
         </div>
-        }
-      </div>
+
+      </section>
 
       } @else {
-      <div class="bg-white rounded border shadow-sm p-4 text-center">
-        <i class="bi bi-graph-up fs-1 text-my-purple"></i>
+      <section class="asg-card history-state"
+               aria-labelledby="history-trend-empty-title">
 
-        <h5 class="text-my-purple fw-bold mt-3">
-          Aún no hay suficientes evaluaciones comparables
-        </h5>
+        <span class="history-state__icon" aria-hidden="true">
+          <i class="bi bi-graph-up"></i>
+        </span>
 
-        <p class="text-muted mb-0">
-          Las puntuaciones de tu última evaluación están disponibles.
-          Para visualizar una tendencia histórica, necesitas al menos
-          dos evaluaciones finalizadas con la misma metodología
-          y ámbitos compatibles.
-        </p>
-      </div>
+        <div class="history-state__content">
+
+          <span class="history-state__eyebrow">
+            Evolución histórica
+          </span>
+
+          <h2 id="history-trend-empty-title">
+            Aún no hay suficientes evaluaciones comparables
+          </h2>
+
+          <p>
+            Las puntuaciones de tu última evaluación están disponibles.
+            Para visualizar una tendencia histórica, necesitas al menos
+            dos evaluaciones finalizadas con la misma metodología
+            y ámbitos compatibles.
+          </p>
+
+        </div>
+
+      </section>
       }
 
     </section>
@@ -182,7 +274,7 @@
 
       <div class="history-comparison__card">
       <header class="history-comparison__header">
-        <span class="history-comparison__icon">
+        <span class="history-comparison__icon asg-analysis-icon">
           <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
         </span>
 

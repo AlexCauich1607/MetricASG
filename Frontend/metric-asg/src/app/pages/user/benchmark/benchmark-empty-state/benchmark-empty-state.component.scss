@@ -1,0 +1,238 @@
+/* HU-060-T02.4 - Benchmark empty state */
+
+:host {
+  display: block;
+  min-width: 0;
+  margin-bottom: var(--asg-space-6);
+}
+
+@media (max-width: 767.98px) {
+  :host {
+    margin-bottom: var(--asg-space-4);
+  }
+}
+
+.benchmark-unavailable {
+  position: relative;
+  isolation: isolate;
+
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 360px;
+
+  padding: clamp(1.5rem, 4vw, 3.5rem);
+
+  overflow: hidden;
+
+  background: linear-gradient(
+    115deg,
+    #ffffff 25%,
+    #f6f8fa 55%,
+    #dfecd5 100%
+  );
+
+  text-align: left;
+
+  &__content {
+    position: relative;
+    z-index: 1;
+
+    display: grid;
+    justify-items: start;
+    gap: var(--asg-space-4);
+
+    width: 100%;
+    max-width: 65%;
+    min-width: 0;
+  }
+
+  &__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--asg-space-2);
+
+    color: var(--asg-color-action-success);
+    font-size: var(--asg-font-size-sm);
+    font-weight: var(--asg-font-weight-semibold);
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+
+  h2 {
+    margin: 0;
+    max-width: 24ch;
+
+    color: var(--asg-color-brand-primary);
+    font-size: clamp(1.625rem, 3vw, 2.25rem);
+    font-weight: var(--asg-font-weight-bold);
+    line-height: 1.25;
+    letter-spacing: -.02em;
+    overflow-wrap: anywhere;
+  }
+
+  p {
+    margin: 0;
+    max-width: 58ch;
+
+    color: var(--asg-color-text-muted);
+    font-size: var(--asg-font-size-md);
+    line-height: 1.8;
+    overflow-wrap: anywhere;
+  }
+
+  &__assurance {
+    display: flex;
+    align-items: center;
+    gap: var(--asg-space-2);
+    min-width: 0;
+
+    color: var(--asg-color-action-success);
+    font-size: var(--asg-font-size-sm);
+    font-weight: var(--asg-font-weight-medium);
+
+    i {
+      flex-shrink: 0;
+      font-size: 1.125rem;
+    }
+  }
+
+  &__methodology {
+    color: var(--asg-color-text-muted);
+    font-size: var(--asg-font-size-xs);
+    overflow-wrap: anywhere;
+  }
+
+  &__decoration {
+    position: absolute;
+    z-index: 0;
+    top: 28%;
+    right: 10%;
+
+    display: grid;
+    place-items: center;
+
+    width: 0;
+    height: 0;
+
+    pointer-events: none;
+
+    > span {
+      position: absolute;
+      width: 260px;
+      height: 260px;
+
+      border: 1px solid rgb(93 151 50 / 12%);
+      border-radius: 50%;
+    }
+
+    > span:nth-child(2) {
+      width: 340px;
+      height: 340px;
+    }
+
+    > span:nth-child(3) {
+      width: 420px;
+      height: 420px;
+    }
+
+    > i {
+      position: absolute;
+      color: rgb(70 115 38 / 14%);
+      font-size: clamp(5rem, 10vw, 8rem);
+      line-height: 1;
+    }
+  }
+}
+
+/* HU-060-T02.3.1 - Responsive empty state */
+
+@media (max-width: 991.98px) {
+  .benchmark-unavailable {
+    min-height: 320px;
+
+    &__content {
+      max-width: 75%;
+    }
+
+    &__decoration {
+      right: 8%;
+
+      > span {
+        width: 200px;
+        height: 200px;
+      }
+
+      > span:nth-child(2) {
+        width: 260px;
+        height: 260px;
+      }
+
+      > span:nth-child(3) {
+        width: 320px;
+        height: 320px;
+      }
+    }
+  }
+}
+
+@media (max-width: 767.98px) {
+  .benchmark-unavailable {
+    min-height: 300px;
+
+    &__content {
+      max-width: 85%;
+    }
+
+    &__decoration {
+      top: 12%;
+      right: 0;
+      opacity: .65;
+    }
+  }
+}
+
+@media (max-width: 575.98px) {
+  .benchmark-unavailable {
+    min-height: 0;
+    padding: var(--asg-space-6);
+
+    &__content {
+      max-width: 100%;
+      gap: var(--asg-space-3);
+    }
+
+    &__eyebrow {
+      font-size: var(--asg-font-size-xs);
+    }
+
+    &__decoration {
+      top: 0;
+      right: 0;
+      opacity: .4;
+
+      > i {
+        display: none;
+      }
+    }
+
+    h2 {
+      font-size: 1.5rem;
+    }
+
+    p {
+      font-size: var(--asg-font-size-sm);
+      line-height: 1.7;
+    }
+  }
+}
+
+@media (max-width: 359.98px) {
+  .benchmark-unavailable {
+    padding: var(--asg-space-4);
+
+    h2 {
+      font-size: 1.375rem;
+    }
+  }
+}
