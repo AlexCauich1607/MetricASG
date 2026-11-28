@@ -1,13 +1,30 @@
-<div class="sw-split-ly color-bg">
-  <div>
+<div class="compare-page">
+  <div class="container compare-page__content">
 
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-      <h4 class="text-my-purple fw-bold mb-0">
-        <span class="bg-white py-2 px-4 rounded-5 shadow-sm border">
-          <i class="bi bi-arrow-left-right me-2"></i>
-          Comparación de evaluaciones
-        </span>
-      </h4>
+    <header class="compare-page__header">
+      <div class="compare-page__heading">
+
+        <a class="compare-page__back"
+           routerLink="/user/analysis/evolution">
+          <i class="bi bi-arrow-left" aria-hidden="true"></i>
+          Volver a evolución
+        </a>
+
+        <p class="compare-page__eyebrow">
+          <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+          Análisis comparativo
+        </p>
+
+        <h1 class="compare-page__title">
+          Comparación temporal ASG
+        </h1>
+
+        <p class="compare-page__description">
+          Identifica los cambios en el desempeño de tu empresa
+          entre dos evaluaciones.
+        </p>
+
+      </div>
 
       <div class="d-flex flex-wrap gap-2">
         <button type="button" class="btn btn-outline-primary" [disabled]="!canExportComparison"
@@ -22,7 +39,7 @@
           Exportar Excel
         </button>
       </div>
-    </div>
+    </header>
 
     @if (exportError) {
     <div class="alert alert-danger" role="alert" data-testid="comparison-export-error">

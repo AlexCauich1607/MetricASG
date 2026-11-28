@@ -1,13 +1,20 @@
-<div class="sw-split-ly color-bg history-page">
-  <div class="history-page__content">
+<div class="history-page">
+  <div class="container history-page__content">
 
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-      <h4 class="text-my-purple fw-bold mb-0">
-        <span class="bg-white py-2 px-4 rounded-5 shadow-sm border">
-          <i class="bi bi-hourglass-split"></i>
-          Historial
-        </span>
-      </h4>
+    <header class="history-page__header">
+      <div class="history-page__heading">
+        <p class="history-page__eyebrow">
+          <i class="bi bi-clock-history" aria-hidden="true"></i>
+          Seguimiento histórico
+        </p>
+
+        <h1 class="history-page__title">Evolución ASG</h1>
+
+        <p class="history-page__description">
+          Consulta el desempeño de tu empresa a través del tiempo
+          e identifica sus avances.
+        </p>
+      </div>
 
       <div class="d-flex flex-wrap gap-2">
         <button type="button" class="btn btn-outline-primary" [disabled]="!canExportHistory"
@@ -21,7 +28,7 @@
           Exportar Excel
         </button>
       </div>
-    </div>
+    </header>
 
     @if (exportError) {
     <div class="alert alert-danger" role="alert">
@@ -29,63 +36,6 @@
     </div>
     }
 
-
-    <div class="bg-white rounded border shadow-sm p-4 mt-4 mb-4">
-      <h5 class="text-my-purple fw-bold mb-3">
-        <i class="bi bi-arrow-left-right me-2"></i>
-        Comparar evaluaciones
-      </h5>
-
-      <p class="text-muted mb-4">
-        Selecciona dos evaluaciones de tu historial para comparar
-        sus resultados y conocer las diferencias en sus puntuaciones ASG.
-      </p>
-
-      <div class="row g-3">
-        <div class="col-12 col-md-6">
-          <label for="evaluationId1" class="form-label fw-bold">
-            Evaluación inicial
-          </label>
-
-          <select id="evaluationId1" class="form-select" [value]="evaluationId1 ?? ''" (change)="evaluationId1 = $any($event.target).value
-              ? +$any($event.target).value : null">
-            <option value="">Selecciona una evaluación</option>
-
-            @for (evaluation of historial?.history; track evaluation.evaluation_id) {
-            <option [value]="evaluation.evaluation_id">
-              {{ evaluation.date | date:'dd/MM/yyyy' }}
-              - Puntuación: {{ evaluation.global_score.toFixed(1) }}
-            </option>
-            }
-          </select>
-        </div>
-
-        <div class="col-12 col-md-6">
-          <label for="evaluationId2" class="form-label fw-bold">
-            Evaluación final
-          </label>
-
-          <select id="evaluationId2" class="form-select" [value]="evaluationId2 ?? ''" (change)="evaluationId2 = $any($event.target).value
-              ? +$any($event.target).value : null">
-            <option value="">Selecciona una evaluación</option>
-
-            @for (evaluation of historial?.history; track evaluation.evaluation_id) {
-            <option [value]="evaluation.evaluation_id">
-              {{ evaluation.date | date:'dd/MM/yyyy' }}
-              - Puntuación: {{ evaluation.global_score.toFixed(1) }}
-            </option>
-            }
-          </select>
-        </div>
-      </div>
-
-      <div class="d-flex justify-content-end mt-4">
-        <button type="button" class="btn btn-primary" [disabled]="!canCompare" (click)="compareEvaluations()">
-          <i class="bi bi-arrow-left-right me-2"></i>
-          Comparar resultados
-        </button>
-      </div>
-    </div>
 
     @if (dashboard; as historicalDashboard) {
     @if (historicalDashboard.history.length === 0) {
@@ -105,12 +55,12 @@
     } @else {
     <section class="mt-5 mb-4">
 
-      <h5 class="text-my-purple fw-bold mb-4">
-        <span class="bg-white py-2 px-4 rounded-5 shadow-sm border">
-          <i class="bi bi-graph-up-arrow me-2"></i>
-          Evolución histórica ASG
-        </span>
-      </h5>
+      <div class="history-page__section-heading">
+        <h2>Desempeño ASG</h2>
+        <p>
+          Última evaluación y variación respecto a la anterior.
+        </p>
+      </div>
 
 
       @if (latestEvaluation; as latest) {
@@ -218,5 +168,79 @@
     }
     }
 
+
+    <section class="history-comparison"
+             aria-labelledby="history-comparison-title">
+
+      <h2 id="history-comparison-title">
+        Análisis comparativo
+      </h2>
+
+      <p class="history-comparison__description">
+        Explora los cambios entre dos evaluaciones específicas.
+      </p>
+
+      <div class="history-comparison__card">
+      <header class="history-comparison__header">
+        <span class="history-comparison__icon">
+          <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+        </span>
+
+        <div>
+          <h3>Compara tus evaluaciones ASG</h3>
+
+          <p>
+            Selecciona dos momentos de tu historial
+            para conocer sus diferencias.
+          </p>
+        </div>
+      </header>
+
+      <div class="history-comparison__fields">
+        <div class="history-comparison__field">
+          <label for="evaluationId1" class="history-comparison__label">
+            Evaluación inicial
+          </label>
+
+          <select id="evaluationId1" class="form-select" [value]="evaluationId1 ?? ''" (change)="evaluationId1 = $any($event.target).value
+              ? +$any($event.target).value : null">
+            <option value="">Selecciona una evaluación</option>
+
+            @for (evaluation of historial?.history; track evaluation.evaluation_id) {
+            <option [value]="evaluation.evaluation_id">
+              {{ evaluation.date | date:'dd/MM/yyyy' }}
+              - Puntuación: {{ evaluation.global_score.toFixed(1) }}
+            </option>
+            }
+          </select>
+        </div>
+
+        <div class="history-comparison__field">
+          <label for="evaluationId2" class="history-comparison__label">
+            Evaluación final
+          </label>
+
+          <select id="evaluationId2" class="form-select" [value]="evaluationId2 ?? ''" (change)="evaluationId2 = $any($event.target).value
+              ? +$any($event.target).value : null">
+            <option value="">Selecciona una evaluación</option>
+
+            @for (evaluation of historial?.history; track evaluation.evaluation_id) {
+            <option [value]="evaluation.evaluation_id">
+              {{ evaluation.date | date:'dd/MM/yyyy' }}
+              - Puntuación: {{ evaluation.global_score.toFixed(1) }}
+            </option>
+            }
+          </select>
+        </div>
+      <div class="history-comparison__actions">
+        <button type="button" class="btn btn-primary" [disabled]="!canCompare" (click)="compareEvaluations()">
+          <i class="bi bi-arrow-left-right me-2"></i>
+          Comparar resultados
+        </button>
+      </div>
+    </div>
+      </div>
+
+    </section>
   </div>
 </div>

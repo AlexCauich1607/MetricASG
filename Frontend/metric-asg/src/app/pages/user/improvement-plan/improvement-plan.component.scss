@@ -235,3 +235,37 @@
     }
 
 }
+
+/* HU-060-T01 */
+
+.plan-header__context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--asg-space-2) var(--asg-space-4);
+  margin-top: var(--asg-space-3);
+
+  .plan-header__evaluation {
+    margin-top: 0;
+  }
+}
+
+.plan-header__change {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--asg-space-2);
+  min-height: 44px;
+  color: var(--asg-color-brand-primary);
+  font-size: var(--asg-font-size-sm);
+  font-weight: var(--asg-font-weight-semibold);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--asg-color-brand-primary);
+    outline-offset: 2px;
+  }
+}

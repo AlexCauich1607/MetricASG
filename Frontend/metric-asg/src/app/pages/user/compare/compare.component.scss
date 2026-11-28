@@ -1,0 +1,115 @@
+
+
+/* HU-060-T01 */
+
+:host {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.compare-page {
+  width: 100%;
+  min-width: 0;
+
+  background:
+    radial-gradient(
+      ellipse at 0% 0%,
+      rgb(93 151 50 / 12%),
+      transparent 50%
+    ),
+    radial-gradient(
+      ellipse at 100% 100%,
+      rgba(21, 6, 117, .14),
+      transparent 75%
+    ),
+    var(--asg-color-surface-muted);
+
+  &__content {
+    min-width: 0;
+    padding-block: var(--asg-space-8);
+  }
+
+  &__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--asg-space-4);
+    margin-bottom: var(--asg-space-6);
+  }
+
+  &__heading {
+    flex: 1 1 320px;
+    min-width: 0;
+  }
+
+  &__back {
+    display: flex;
+    align-items: center;
+    gap: var(--asg-space-2);
+    width: fit-content;
+    max-width: 100%;
+    min-height: 44px;
+    margin-bottom: var(--asg-space-3);
+    color: var(--asg-color-brand-primary);
+    font-size: var(--asg-font-size-sm);
+    font-weight: var(--asg-font-weight-medium);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--asg-color-brand-primary);
+      outline-offset: 2px;
+    }
+  }
+
+  &__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--asg-space-2);
+    margin: 0 0 var(--asg-space-3);
+    padding: .375rem .75rem;
+    background: #e6efde;
+    border: 1px solid #d3e3c5;
+    border-radius: var(--asg-radius-sm);
+    color: var(--asg-color-action-success);
+    font-size: var(--asg-font-size-xs);
+    font-weight: var(--asg-font-weight-semibold);
+    text-transform: uppercase;
+    letter-spacing: .04em;
+  }
+
+  &__title {
+    margin: 0 0 var(--asg-space-2);
+    color: var(--asg-color-brand-primary);
+    font-size: clamp(1.5rem, 3vw, 2.25rem);
+    font-weight: var(--asg-font-weight-bold);
+    line-height: 1.2;
+    letter-spacing: -.02em;
+  }
+
+  &__description {
+    margin: 0;
+    color: var(--asg-color-text-muted);
+    font-size: var(--asg-font-size-md);
+    line-height: 1.6;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .compare-page__heading {
+    flex-basis: 100%;
+  }
+}
+
+/* HU-060-T01 - Alineacion con Resultados */
+
+@media (max-width: 767.98px) {
+  .compare-page__content {
+    padding-block: var(--asg-space-4);
+  }
+}

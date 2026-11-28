@@ -24,11 +24,21 @@
 
             @if (evaluationId !== null) {
 
-            <div class="plan-header__evaluation">
+            <div class="plan-header__context">
 
-                <i class="bi bi-clipboard-data" aria-hidden="true"></i>
+                <div class="plan-header__evaluation">
+                    <i class="bi bi-clipboard-data"
+                       aria-hidden="true"></i>
 
-                Evaluación #{{ evaluationId }}
+                    Evaluación #{{ evaluationId }}
+                </div>
+
+                <a class="plan-header__change"
+                   routerLink="/user/improvement/plan">
+                    Cambiar evaluación
+                    <i class="bi bi-arrow-right"
+                       aria-hidden="true"></i>
+                </a>
 
             </div>
 

@@ -5,7 +5,7 @@ import {
   DestroyRef,
   Injector
 } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { EvaluationService } from '../../../services/evaluation.service';
 import { EvaluationComparison } from '../../../models/evaluation_comparison';
 import { DatePipe } from '@angular/common';
@@ -17,7 +17,7 @@ import { AdvancedExportService } from '../../../services/advanced-export.service
 @Component({
   selector: 'app-compare',
   standalone: true,
-  imports: [DatePipe],
+  imports: [DatePipe, RouterLink],
   templateUrl: './compare.component.html',
   styleUrl: './compare.component.scss'
 })

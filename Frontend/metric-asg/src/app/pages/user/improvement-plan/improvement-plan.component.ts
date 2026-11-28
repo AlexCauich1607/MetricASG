@@ -10,7 +10,8 @@ import {
 } from '@angular/core';
 import {
   ActivatedRoute,
-  Router
+  Router,
+  RouterLink
 } from '@angular/router';
 import { ImprovementActionService } from '../../../services/improvement-action.service';
 import {
@@ -49,7 +50,7 @@ import { PlanActionModalComponent } from './plan-action-modal/plan-action-modal.
 @Component({
   selector: 'app-improvement-plan',
   standalone: true,
-  imports: [PlanProgressComponent, PlanActionCardComponent, PlanActionModalComponent],
+  imports: [PlanProgressComponent, PlanActionCardComponent, PlanActionModalComponent, RouterLink],
   templateUrl: './improvement-plan.component.html',
   styleUrl: './improvement-plan.component.scss',
   changeDetection: ChangeDetectionStrategy.Eager
