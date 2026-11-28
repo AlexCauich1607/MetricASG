@@ -161,22 +161,7 @@
     }
 }
 
-.plan-export-button {
-    background: #fff;
 
-    border: 1px solid #ccd9e7;
-
-    color: var(--asg-color-brand-primary);
-
-    &:hover:not(:disabled) {
-        background: var(--asg-color-surface-blue);
-    }
-
-    &:disabled {
-        opacity: .5;
-        cursor: not-allowed;
-    }
-}
 
 
 .plan-action-list {

@@ -286,3 +286,52 @@
     padding: var(--asg-space-4);
   }
 }
+
+/* HU-060-T03 - Shared CSV/XLSX export controls */
+
+.asg-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--asg-space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.asg-btn.asg-export-button {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+
+  > i {
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .asg-export-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+
+    > .asg-export-button {
+      width: 100%;
+    }
+  }
+
+  .asg-btn.asg-export-button {
+    font-size: var(--asg-font-size-sm);
+  }
+}
+
+@media (max-width: 359.98px) {
+  .asg-export-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plan-actions-toolbar > .asg-export-button {
+    grid-column: 1 / -1;
+  }
+}
