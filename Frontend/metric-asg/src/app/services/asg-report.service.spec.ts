@@ -77,6 +77,7 @@ describe('AsgReportService', () => {
     evaluationService = jasmine.createSpyObj(
       'EvaluationService',
       [
+        'downloadCorporateReport',
         'getEvaluationResultById',
         'getEvaluationHistory',
         'getEvaluationComparison'
@@ -122,6 +123,18 @@ describe('AsgReportService', () => {
     improvementService.getActions.and.returnValue(of([]));
     improvementService.getProgressMetrics
       .and.returnValue(of(progress));
+  });
+
+  it('should delegate PDF download without collecting client-side data', () => {
+    const pdf = new Blob(['%PDF-1.7'], { type: 'application/pdf' });
+    evaluationService.downloadCorporateReport.and.returnValue(of(pdf));
+    let received: Blob | undefined;
+    service.downloadPdf(20).subscribe(value => received = value);
+    expect(received).toBe(pdf);
+    expect(evaluationService.downloadCorporateReport).toHaveBeenCalledOnceWith(20);
+    expect(evaluationService.getEvaluationResultById).not.toHaveBeenCalled();
+    expect(evaluationService.getEvaluationHistory).not.toHaveBeenCalled();
+    expect(improvementService.getActions).not.toHaveBeenCalled();
   });
 
   it('should consolidate report data with comparison', () => {

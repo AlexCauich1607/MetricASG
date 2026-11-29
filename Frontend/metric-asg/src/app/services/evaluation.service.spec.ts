@@ -40,6 +40,20 @@ describe('EvaluationService', () => {
     httpTestingController.verify();
   });
 
+  it('should request the corporate report as a PDF blob', () => {
+    const pdf = new Blob(['%PDF-1.7'], { type: 'application/pdf' });
+    let received: Blob | undefined;
+    service.downloadCorporateReport(12).subscribe(value => received = value);
+    const request = httpTestingController.expectOne(
+      'http://localhost:8000/api/evaluations/12/report/pdf'
+    );
+    expect(request.request.method).toBe('GET');
+    expect(request.request.responseType).toBe('blob');
+    expect(request.request.body).toBeNull();
+    request.flush(pdf);
+    expect(received).toBe(pdf);
+  });
+
   it('should be created', () => {
     expect(service).toBeTruthy();
   });

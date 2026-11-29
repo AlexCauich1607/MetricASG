@@ -1,0 +1,1476 @@
+
+@page {
+    size: A4;
+    margin: 0;
+}
+
+:root {
+    --navy: #00245D;
+    --green: #5D9732;
+    --blue: #315D91;
+    --muted: #64748B;
+    --light: #B6C9E2;
+    --white: #FFFFFF;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    font-family: "DejaVu Sans", sans-serif;
+    color: var(--navy);
+}
+
+.cover {
+    position: relative;
+    width: 210mm;
+    height: 296.9mm;
+}
+
+.cover-background {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 210mm;
+    height: 297mm;
+    z-index: -1;
+}
+
+.brand {
+    position: absolute;
+    top: 15mm;
+    left: 18mm;
+    right: 18mm;
+    display: flex;
+    align-items: center;
+    gap: 4mm;
+}
+
+.brand-logo {
+    width: auto;
+    height: 22mm;
+    object-fit: contain;
+}
+
+.brand-name {
+    font-size: 25pt;
+    font-weight: 700;
+    letter-spacing: -1pt;
+    line-height: 1.1;
+}
+
+.brand-name span {
+    color: var(--green);
+}
+
+.brand-tagline {
+    margin-top: 2mm;
+    color: var(--muted);
+    font-size: 7.5pt;
+    font-weight: 500;
+    letter-spacing: .5pt;
+    text-transform: uppercase;
+}
+
+.cover-heading {
+    position: absolute;
+    top: 65mm;
+    left: 18mm;
+    right: 18mm;
+}
+
+.accent-line {
+    width: 18mm;
+    height: 2mm;
+    margin-bottom: 5mm;
+    background: var(--green);
+}
+
+.eyebrow {
+    color: var(--green);
+    font-size: 10pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.8pt;
+}
+
+.cover-heading h1 {
+    margin: 9mm 0 5mm;
+    font-size: 35pt;
+    font-weight: 700;
+    letter-spacing: -1.4pt;
+    line-height: 1.12;
+}
+
+.subtitle {
+    margin: 0;
+    font-size: 11pt;
+    line-height: 1.4;
+    color: var(--muted);
+}
+
+.company-section {
+    position: absolute;
+    top: 185mm;
+    left: 18mm;
+    right: 18mm;
+    color: var(--white);
+}
+
+.company-label {
+    color: var(--light);
+    font-size: 9pt;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 1.4pt;
+}
+
+.company-name {
+    margin: 3mm 0 2mm;
+    font-size: 21pt;
+    line-height: 1.18;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.company-name.medium {
+    font-size: 16pt;
+}
+
+.company-name.long {
+    font-size: 12pt;
+    line-height: 1.2;
+}
+
+.company-classification {
+    font-size: 10pt;
+    color: var(--light);
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.cover-metadata {
+    position: absolute;
+    top: 230mm;
+    left: 18mm;
+    right: 18mm;
+    padding-top: 5mm;
+    border-top: 1px solid rgba(255,255,255,.25);
+    color: var(--white);
+}
+
+.metadata-row {
+    display: flex;
+    gap: 8mm;
+    margin-bottom: 5mm;
+}
+
+.metadata-item {
+    flex: 1;
+    min-width: 0;
+}
+
+.metadata-label {
+    margin-bottom: 2mm;
+    color: var(--light);
+    font-size: 8.5pt;
+    letter-spacing: .5pt;
+    text-transform: uppercase;
+}
+
+.metadata-value {
+    color: var(--white);
+    font-size: 11pt;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.cover-footer {
+    position: absolute;
+    bottom: 8mm;
+    left: 18mm;
+    right: 18mm;
+    padding-top: 5mm;
+    border-top: 1px solid rgba(255,255,255,.25);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--white);
+}
+
+.confidential {
+    padding-left: 3mm;
+    border-left: 2mm solid #A6D67E;
+    color: #D1DDEC;
+    font-size: 8pt;
+    letter-spacing: .7pt;
+    text-transform: uppercase;
+}
+
+.cover-year {
+    font-size: 9pt;
+    font-weight: 500;
+}
+
+
+/* Paginas interiores */
+
+@page {
+    size: A4;
+    margin: 23mm 18mm 22mm;
+
+    @top-center {
+        content: element(report-header);
+        width: 174mm;
+        vertical-align: middle;
+    }
+
+    @bottom-left {
+        content: element(report-footer);
+        font-size: 8pt;
+        color: #64748B;
+    }
+
+    @bottom-right {
+        content:
+            counter(page, decimal-leading-zero)
+            " / "
+            counter(pages, decimal-leading-zero);
+
+        font-size: 9pt;
+        font-weight: 700;
+        color: #00245D;
+    }
+}
+
+/* Preservar la portada aprobada */
+
+@page cover {
+    size: A4;
+    margin: 0;
+
+    @top-center {
+        content: none;
+    }
+
+    @bottom-left {
+        content: none;
+    }
+
+    @bottom-right {
+        content: none;
+    }
+}
+
+.cover {
+    page: cover;
+    break-after: page;
+}
+
+.report-header {
+    position: running(report-header);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 174mm;
+    padding-bottom: 3mm;
+    border-bottom: .3mm solid #CBD5E1;
+}
+
+.header-brand {
+    display: flex;
+    align-items: center;
+    gap: 2mm;
+    color: #00245D;
+    font-size: 13pt;
+    font-weight: 700;
+}
+
+.header-brand img {
+    height: 8mm;
+    width: auto;
+}
+
+.header-brand b {
+    color: #5D9732;
+}
+
+.header-label {
+    font-size: 7.5pt;
+    color: #64748B;
+    text-transform: uppercase;
+    letter-spacing: .3pt;
+}
+
+.report-footer {
+    position: running(report-footer);
+    color: #64748B;
+    font-size: 8pt;
+}
+
+.toc,
+.report-section {
+    page: auto;
+    color: #334155;
+    font-size: 10pt;
+    line-height: 1.45;
+}
+
+.report-section {
+    break-before: page;
+}
+
+.section-accent {
+    width: 14mm;
+    height: 1.5mm;
+    background: #5D9732;
+    margin-bottom: 4mm;
+}
+
+.section-eyebrow {
+    color: #5D9732;
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 1.2pt;
+    text-transform: uppercase;
+}
+
+.section-title {
+    color: #00245D;
+    font-size: 26pt;
+    font-weight: 700;
+    letter-spacing: -.7pt;
+    line-height: 1.2;
+    margin: 3mm 0 2mm;
+}
+
+.section-description {
+    color: #64748B;
+    font-size: 10pt;
+    margin: 0 0 5mm;
+}
+
+/* Indice */
+
+.toc-list {
+    margin-top: 7mm;
+}
+
+.toc-link {
+    display: flex;
+    align-items: center;
+    gap: 4mm;
+    min-height: 19mm;
+    padding: 2.8mm 0;
+    border-bottom: .25mm solid #E2E8F0;
+    text-decoration: none;
+    color: #00245D;
+    break-inside: avoid;
+}
+
+.toc-number {
+    display: block;
+    flex: 0 0 12mm;
+    padding: 3mm 0;
+    background: #F1F5F9;
+    border-radius: 2mm;
+    text-align: center;
+    font-size: 11pt;
+    font-weight: 700;
+}
+
+.toc-link:first-child .toc-number {
+    background: #00245D;
+    color: #FFFFFF;
+}
+
+.toc-content {
+    display: block;
+    flex: 1;
+    min-width: 0;
+}
+
+.toc-title {
+    display: block;
+    color: #00245D;
+    font-size: 12pt;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.toc-description {
+    display: block;
+    color: #64748B;
+    font-size: 8.5pt;
+    margin-top: 1.2mm;
+}
+
+.toc-page {
+    flex: 0 0 12mm;
+    text-align: right;
+    font-size: 12pt;
+    font-weight: 700;
+    color: #00245D;
+}
+
+/* Obtener el numero real de pagina desde el enlace */
+
+/* El contador necesita el href en el propio elemento.
+   Se aplica sobre un elemento con destino explicito. */
+
+.toc-page[href]::after {
+    content: target-counter(
+        attr(href),
+        page,
+        decimal-leading-zero
+    );
+}
+
+.toc-note {
+    margin-top: 6mm;
+    padding: 3mm 4mm;
+    background: #F1F5F9;
+    border-left: 1.2mm solid #5D9732;
+    border-radius: 1mm;
+    color: #334155;
+    font-size: 8.5pt;
+}
+
+/* Marcadores del documento */
+
+.toc .section-title {
+    bookmark-level: 1;
+}
+
+.report-section .section-title {
+    bookmark-level: 1;
+}
+
+.report-section .section-title.continuation {
+    bookmark-level: none;
+}
+
+/* Paginas provisionales */
+
+.placeholder-panel {
+    margin-top: 8mm;
+    padding: 7mm;
+    border: .3mm dashed #CBD5E1;
+    background: #F8FAFC;
+    border-radius: 3mm;
+}
+
+.placeholder-label {
+    color: #5D9732;
+    font-size: 8pt;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.placeholder-panel h3 {
+    font-size: 17pt;
+    color: #00245D;
+    bookmark-level: none;
+}
+
+.placeholder-lines {
+    margin-top: 7mm;
+}
+
+.placeholder-lines div {
+    height: 4mm;
+    background: #E2E8F0;
+    border-radius: 1mm;
+    margin-bottom: 3mm;
+}
+
+.placeholder-lines div:nth-child(2) {
+    width: 85%;
+}
+
+.placeholder-lines div:nth-child(3) {
+    width: 65%;
+}
+
+.back-to-index {
+    display: inline-block;
+    margin-top: 7mm;
+    font-size: 9pt;
+    color: #315D91;
+    text-decoration: underline;
+}
+
+
+/* Resumen ejecutivo */
+
+.executive-summary {
+    color: #334155;
+}
+
+.executive-global {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5mm;
+    min-height: 51mm;
+    padding: 6mm 7mm;
+    background: #00245D;
+    border-radius: 3.5mm;
+    color: #FFFFFF;
+    break-inside: avoid;
+}
+
+.global-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.global-label {
+    font-size: 9pt;
+    font-weight: 500;
+    letter-spacing: 1pt;
+    text-transform: uppercase;
+    color: #C6D8EB;
+}
+
+.global-score {
+    margin: 2mm 0 3mm;
+    font-size: 40pt;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.global-score span {
+    font-size: 17pt;
+    font-weight: 400;
+    color: #B6C9E2;
+}
+
+.global-maturity {
+    display: inline-block;
+    padding: 2mm 4mm;
+    background: #315D91;
+    border-radius: 1.5mm;
+    font-size: 10pt;
+    font-weight: 500;
+}
+
+.global-gauge {
+    flex: 0 0 42mm;
+    text-align: center;
+}
+
+.gauge-caption {
+    font-size: 7.5pt;
+    color: #C6D8EB;
+}
+
+.executive-heading {
+    font-size: 14pt;
+    font-weight: 700;
+    color: #00245D;
+    margin: 6mm 0 3mm;
+    line-height: 1.2;
+    break-after: avoid;
+    bookmark-level: none;
+}
+
+.ambit-cards {
+    display: flex;
+    align-items: stretch;
+    gap: 3mm;
+    break-inside: avoid;
+}
+
+.ambit-card {
+    flex: 1;
+    min-width: 0;
+    padding: 4mm;
+    background: #F8FAFC;
+    border: .3mm solid #E2E8F0;
+    border-radius: 2.5mm;
+}
+
+.ambit-card-header {
+    display: flex;
+    align-items: center;
+    gap: 2mm;
+}
+
+.ambit-letter {
+    flex: 0 0 9mm;
+    text-align: center;
+    padding: 1.7mm 0;
+    border-radius: 1.5mm;
+    font-weight: 700;
+    font-size: 11pt;
+}
+
+.ambit-name {
+    font-size: 9pt;
+    font-weight: 700;
+    color: #00245D;
+    overflow-wrap: anywhere;
+}
+
+.ambit-score {
+    color: #00245D;
+    margin: 3mm 0 2mm;
+    font-size: 23pt;
+    line-height: 1.1;
+    font-weight: 700;
+}
+
+.ambit-score span {
+    font-size: 9pt;
+    color: #64748B;
+    font-weight: 400;
+}
+
+.ambit-caption {
+    margin-top: 1.5mm;
+    font-size: 7.5pt;
+    color: #64748B;
+}
+
+.tracking-cards {
+    display: flex;
+    align-items: stretch;
+    gap: 4mm;
+    break-inside: avoid;
+}
+
+.tracking-card {
+    flex: 1;
+    min-width: 0;
+    padding: 4mm 5mm;
+    border: .3mm solid #E2E8F0;
+    border-radius: 2.5mm;
+    background: #FFFFFF;
+}
+
+.tracking-label {
+    color: #64748B;
+    font-size: 8pt;
+    font-weight: 500;
+    letter-spacing: .3pt;
+    text-transform: uppercase;
+}
+
+.tracking-value {
+    font-size: 24pt;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #00245D;
+    margin: 2mm 0;
+}
+
+.tracking-value.positive {
+    color: #487C25;
+}
+
+.tracking-value.negative {
+    color: #B45309;
+}
+
+.tracking-value.neutral {
+    color: #64748B;
+}
+
+.tracking-empty {
+    margin: 3mm 0;
+    font-size: 16pt;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #64748B;
+}
+
+.tracking-caption {
+    font-size: 8pt;
+    line-height: 1.4;
+    color: #64748B;
+}
+
+.executive-observations {
+    padding: 3.5mm 4mm;
+    background: #F1F5F9;
+    border-left: 1.2mm solid #5D9732;
+    border-radius: 1.5mm;
+    font-size: 9.5pt;
+    line-height: 1.45;
+}
+
+.executive-observations p {
+    margin: 0 0 2mm;
+    orphans: 2;
+    widows: 2;
+}
+
+.executive-observations p:last-child {
+    margin-bottom: 0;
+}
+
+/* Refinamientos del indice V1 */
+
+@page {
+    @bottom-left {
+        font-family: "DejaVu Sans", sans-serif;
+    }
+
+    @bottom-right {
+        font-family: "DejaVu Sans", sans-serif;
+    }
+}
+
+
+/* Desempeno ASG general */
+
+.performance-radar {
+    padding: 4mm 6mm;
+    border: .3mm solid #E2E8F0;
+    border-radius: 3mm;
+    background: #FFFFFF;
+    break-inside: avoid;
+}
+
+.performance-radar h3 {
+    margin: 0 0 1mm;
+    font-size: 13pt;
+    color: #00245D;
+    bookmark-level: none;
+}
+
+.performance-caption {
+    font-size: 8.5pt;
+    color: #64748B;
+}
+
+.radar-legend {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 2mm;
+    font-size: 8pt;
+    color: #64748B;
+}
+
+.radar-swatch {
+    display: inline-block;
+    width: 5mm;
+    height: 2.5mm;
+    border: .35mm solid #5D9732;
+    background: #DDECD2;
+    border-radius: .6mm;
+}
+
+.performance-heading {
+    color: #00245D;
+    font-size: 14pt;
+    font-weight: 700;
+    margin: 5mm 0 3mm;
+    line-height: 1.2;
+    break-after: avoid;
+    bookmark-level: none;
+}
+
+.performance-bars {
+    break-inside: avoid;
+}
+
+.performance-bar-row {
+    display: flex;
+    align-items: center;
+    gap: 3mm;
+    min-height: 10.5mm;
+}
+
+.performance-bar-name {
+    flex: 0 0 35mm;
+    font-size: 10pt;
+    color: #334155;
+}
+
+.performance-bar-track {
+    flex: 1;
+    min-width: 0;
+}
+
+.performance-bar-value {
+    flex: 0 0 16mm;
+    text-align: right;
+    font-size: 11pt;
+    font-weight: 700;
+    color: #00245D;
+}
+
+.performance-axis-row {
+    display: flex;
+    gap: 3mm;
+    align-items: center;
+    margin-top: 1mm;
+}
+
+.performance-axis {
+    flex: 1;
+    display: flex;
+    justify-content: space-between;
+    color: #64748B;
+    font-size: 8pt;
+}
+
+.performance-extremes {
+    display: flex;
+    align-items: stretch;
+    gap: 4mm;
+    break-inside: avoid;
+}
+
+.performance-extreme {
+    flex: 1;
+    min-width: 0;
+    min-height: 23mm;
+    padding: 3mm 4mm;
+    border-radius: 2mm;
+}
+
+.performance-extreme.highest {
+    background: #EDF4E6;
+    color: #487C25;
+}
+
+.performance-extreme.lowest {
+    background: #F1F5F9;
+    color: #64748B;
+}
+
+.extreme-label {
+    font-size: 7.5pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .2pt;
+}
+
+.extreme-name {
+    margin-top: 2mm;
+    color: #00245D;
+    font-size: 11pt;
+    font-weight: 700;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.extreme-value {
+    text-align: right;
+    font-weight: 700;
+    font-size: 15pt;
+    line-height: 1.2;
+}
+
+.performance-uniform {
+    background: #F1F5F9;
+    border-left: 1.2mm solid #5D9732;
+    border-radius: 1.5mm;
+    padding: 4mm;
+    font-size: 9.5pt;
+    break-inside: avoid;
+}
+
+.performance-uniform strong {
+    color: #00245D;
+    font-size: 12pt;
+}
+
+.performance-uniform p {
+    margin: 2mm 0 0;
+}
+
+.performance-note {
+    font-size: 8pt;
+    color: #64748B;
+    margin-top: 4mm;
+}
+
+.performance-unavailable {
+    min-height: 65mm;
+    padding: 15mm 8mm;
+    text-align: center;
+    color: #64748B;
+}
+
+.performance-unavailable strong {
+    font-size: 14pt;
+    color: #00245D;
+}
+
+.performance-bar-empty {
+    padding: 1.5mm 2mm;
+    font-size: 8pt;
+    color: #64748B;
+    background: #F1F5F9;
+    border-radius: 1mm;
+}
+
+/* Ajustar exclusivamente el retorno de esta pagina */
+
+.performance-content + .back-to-index {
+    margin-top: 4mm;
+}
+
+
+.ambit-detail {
+    color: #334155;
+    font-size: 10pt;
+}
+
+.ambit-result {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4mm;
+    padding: 4mm 6mm;
+    min-height: 47mm;
+    border-radius: 3mm;
+    break-inside: avoid;
+}
+
+.ambit-result-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.ambit-result-label {
+    font-size: 8.5pt;
+    font-weight: 700;
+    color: #334155;
+    text-transform: uppercase;
+    letter-spacing: .4pt;
+}
+
+.ambit-result-score {
+    font-size: 34pt;
+    font-weight: 700;
+    color: #00245D;
+    line-height: 1.15;
+    margin: 2mm 0;
+}
+
+.ambit-result-score span {
+    font-size: 15pt;
+    font-weight: 400;
+    color: #64748B;
+}
+
+.ambit-result-maturity {
+    font-size: 11pt;
+    font-weight: 700;
+    color: #00245D;
+}
+
+.ambit-result-caption {
+    font-size: 8pt;
+    color: #475569;
+    margin-top: 1mm;
+}
+
+.ambit-result-gauge {
+    flex: 0 0 40mm;
+    text-align: center;
+}
+
+.ambit-detail-heading {
+    font-size: 14pt;
+    font-weight: 700;
+    color: #00245D;
+    margin: 5mm 0 2.5mm;
+    line-height: 1.2;
+    break-after: avoid;
+    bookmark-level: none;
+}
+
+.ambit-indicator-row {
+    display: flex;
+    align-items: center;
+    gap: 3mm;
+    min-height: 6.5mm;
+    break-inside: avoid;
+}
+
+.ambit-indicator-name {
+    flex: 0 0 18mm;
+    font-size: 9pt;
+    color: #334155;
+    overflow-wrap: anywhere;
+}
+
+.ambit-indicator-bar {
+    flex: 1;
+    min-width: 0;
+}
+
+.ambit-indicator-value {
+    flex: 0 0 16mm;
+    text-align: right;
+    font-size: 9.5pt;
+    font-weight: 700;
+    color: #00245D;
+}
+
+.ambit-scale-note {
+    font-size: 7.5pt;
+    color: #64748B;
+    margin-top: 2mm;
+}
+
+.ambit-feedback {
+    padding: 3mm 4mm;
+    background: #F1F5F9;
+    border-radius: 1.5mm;
+    font-size: 9.5pt;
+    line-height: 1.5;
+}
+
+.ambit-feedback p {
+    margin: 0 0 2.5mm;
+    orphans: 2;
+    widows: 2;
+}
+
+.ambit-feedback p:last-child {
+    margin-bottom: 0;
+}
+
+.ambit-empty {
+    background: #F1F5F9;
+    padding: 6mm;
+    color: #64748B;
+    border-radius: 2mm;
+    font-size: 10pt;
+}
+
+.ambit-group-title {
+    color: #00245D;
+    font-size: 10pt;
+    break-after: avoid;
+    bookmark-level: none;
+}
+
+.ambit-detail-link {
+    display: inline-block;
+    color: #315D91;
+    font-size: 8pt;
+    margin-top: 3mm;
+}
+
+.ambit-indicator-detail {
+    margin-top: 6mm;
+}
+
+.ambit-indicator-detail > .ambit-continuation-label,
+.ambit-indicator-detail > .ambit-detail-heading,
+.ambit-indicator-detail > .ambit-table-description:first-of-type {
+    break-after: avoid;
+}
+
+.ambit-continuation-label {
+    color: #5D9732;
+    font-size: 9pt;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.ambit-indicator-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 9.5pt;
+}
+
+.ambit-indicator-table thead {
+    display: table-header-group;
+}
+
+.ambit-indicator-table th {
+    background: #00245D;
+    color: #FFFFFF;
+    text-align: left;
+    padding: 3mm;
+}
+
+.ambit-indicator-table td {
+    padding: 3mm;
+    vertical-align: top;
+    border-bottom: .25mm solid #E2E8F0;
+    overflow-wrap: anywhere;
+}
+
+.ambit-indicator-table th:first-child {
+    width: 13mm;
+}
+
+.ambit-indicator-table th:nth-child(3) {
+    width: 28mm;
+}
+
+.ambit-indicator-table th:last-child {
+    width: 17mm;
+}
+
+.ambit-indicator-table td:last-child {
+    text-align: right;
+    font-weight: 700;
+    color: #00245D;
+}
+
+.ambit-indicator-table tr {
+    break-inside: avoid;
+}
+
+
+/* HU-060A - Ambitos V1.1 */
+
+.performance-ambit-link {
+    color: #315D91;
+    text-decoration: underline;
+    text-underline-offset: 1.5pt;
+}
+
+.ambit-navigation {
+    display: block;
+    margin: 3mm 0;
+    line-height: 1.6;
+    break-inside: avoid;
+}
+
+.ambit-navigation a {
+    display: inline-block;
+    color: #315D91;
+    text-decoration: underline;
+    font-size: 8pt;
+    margin-right: 4mm;
+    margin-bottom: 1mm;
+}
+
+.ambit-feedback-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    margin-top: 5mm;
+    font-size: 9.5pt;
+    line-height: 1.5;
+}
+
+.ambit-feedback-table thead {
+    display: table-header-group;
+}
+
+.ambit-feedback-table th {
+    color: #00245D;
+    font-size: 13pt;
+    text-align: left;
+    padding: 0 0 2.5mm;
+}
+
+.ambit-feedback-label {
+    font-size: 8pt;
+    text-transform: uppercase;
+    letter-spacing: .4pt;
+    color: #64748B;
+    font-weight: 700;
+    margin-bottom: 1mm;
+}
+
+.ambit-feedback-table td {
+    padding: 2.5mm 4mm;
+    background: #F1F5F9;
+    vertical-align: top;
+    color: #334155;
+    overflow-wrap: anywhere;
+}
+
+.ambit-feedback-table tbody tr {
+    break-inside: avoid;
+}
+
+.ambit-feedback-table tbody tr + tr td {
+    border-top: .5mm solid #FFFFFF;
+}
+
+.ambit-table-description {
+    color: #64748B;
+    font-size: 8pt;
+    margin: 2mm 0 3mm;
+}
+
+.ambit-indicator-table {
+    font-size: 9pt;
+}
+
+.ambit-indicator-table th,
+.ambit-indicator-table td {
+    padding: 2.5mm;
+}
+
+.ambit-indicator-table tbody tr:nth-child(even) td {
+    background: #F8FAFC;
+}
+
+.indicator-maturity {
+    font-size: 8.5pt;
+    font-weight: 600;
+}
+
+.ambit-distribution {
+    padding: 4mm;
+    border-radius: 2mm;
+    margin-top: 4mm;
+    break-inside: avoid;
+}
+
+.ambit-distribution-title {
+    font-size: 8.5pt;
+    font-weight: 700;
+    color: #00245D;
+    text-transform: uppercase;
+    letter-spacing: .3pt;
+}
+
+.ambit-distribution-items {
+    display: flex;
+    align-items: center;
+    gap: 4mm;
+    margin-top: 3mm;
+}
+
+.ambit-distribution-item {
+    flex: 1;
+    min-width: 0;
+}
+
+.ambit-distribution-value {
+    font-size: 21pt;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.ambit-distribution-name {
+    font-size: 9pt;
+    color: #334155;
+    margin-top: 1mm;
+}
+
+/* Permitir etiquetas extensas cuando HU-060B
+   incorpore titulos descriptivos. */
+
+.ambit-indicator-name {
+    overflow-wrap: anywhere;
+}
+
+/* Mantener las cabeceras de las tablas repetibles. */
+
+.ambit-indicator-table thead {
+    display: table-header-group;
+}
+
+
+
+/* HU-060A - Ambitos V1.2 */
+
+.ambit-indicator-detail {
+    margin-top: 6mm;
+    break-inside: auto;
+}
+
+.ambit-indicator-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    break-inside: auto;
+}
+
+.ambit-indicator-table thead {
+    display: table-header-group;
+    break-inside: avoid;
+    break-after: avoid;
+}
+
+.ambit-indicator-table tbody {
+    display: table-row-group;
+}
+
+.ambit-indicator-table tbody tr {
+    break-inside: avoid;
+}
+
+/* El colgroup establece el ancho definitivo. */
+
+.ambit-indicator-table th:first-child,
+.ambit-indicator-table th:nth-child(3),
+.ambit-indicator-table th:last-child {
+    width: auto;
+}
+
+/* Separar editorialmente los titulos de las
+   cabeceras convencionales de columnas. */
+
+.ambit-indicator-table
+.ambit-editorial-header > th {
+    background: #FFFFFF;
+    color: #334155;
+    padding: 0 0 3mm;
+    text-align: left;
+    font-weight: 400;
+    border: none;
+}
+
+.ambit-editorial-header {
+    break-inside: avoid;
+    break-after: avoid;
+}
+
+.ambit-editorial-header
+.ambit-continuation-label {
+    font-size: 9pt;
+    font-weight: 700;
+    color: #5D9732;
+    margin-bottom: 2mm;
+}
+
+.ambit-editorial-header
+.ambit-detail-heading {
+    font-size: 14pt;
+    font-weight: 700;
+    color: #00245D;
+    margin: 0 0 2mm;
+    line-height: 1.2;
+}
+
+.ambit-editorial-header
+.ambit-table-description {
+    font-size: 8pt;
+    color: #64748B;
+    font-weight: 400;
+    margin: 0;
+}
+
+.ambit-column-header {
+    break-inside: avoid;
+    break-after: avoid;
+}
+
+.ambit-column-header th {
+    background: #00245D;
+    color: #FFFFFF;
+    padding: 2.5mm;
+    vertical-align: middle;
+}
+
+.ambit-column-header th:last-child {
+    text-align: right;
+}
+
+.ambit-indicator-table td {
+    overflow-wrap: anywhere;
+    vertical-align: top;
+}
+
+.ambit-indicator-table td:first-child {
+    font-weight: 700;
+}
+
+.ambit-distribution {
+    break-inside: avoid;
+}
+
+
+
+.hist-kpis {display:flex;gap:3mm;margin:4mm 0;break-inside:avoid}
+.hist-kpi {flex:1;min-width:0;background:#F1F5F9;border-radius:2mm;padding:3mm}
+.hist-kpi strong {display:block;font-size:23pt;color:#00245D;line-height:1.2}
+.hist-label {font-size:8pt;font-weight:700;color:#64748B;text-transform:uppercase}
+.hist-note {font-size:8pt;color:#64748B;margin:2mm 0;line-height:1.4}
+.hist-heading {font-size:14pt;color:#00245D;margin:4mm 0 2mm;break-after:avoid}
+.hist-graph {break-inside:avoid}
+.hist-notice {background:#F1F5F9;border-left:1mm solid #315D91;padding:3mm;margin:3mm 0;font-size:9pt;break-inside:avoid}
+.hist-table {width:100%;border-collapse:collapse;table-layout:fixed;font-size:8.5pt;margin:4mm 0}
+.hist-table thead {display:table-header-group;break-inside:avoid}
+.hist-table tr {break-inside:avoid}
+.hist-table th {background:#00245D;color:white;text-align:left;padding:2mm;overflow-wrap:anywhere}
+.hist-table td {padding:2mm;border-bottom:.2mm solid #E2E8F0;overflow-wrap:anywhere;vertical-align:top}
+.hist-table tr:nth-child(even) td {background:#F8FAFC}
+.hist-table .hist-current td {background:#EDF4E6;font-weight:700}
+.hist-table .hist-editorial th {background:white;color:#00245D;font-size:13pt;padding:0 0 2mm;text-align:left}
+.hist-link {display:inline-block;font-size:8pt;color:#315D91;text-decoration:underline;margin:3mm 5mm 2mm 0}
+.hist-bars {break-inside:avoid;margin:3mm 0}
+.hist-bar-title {font-weight:700;color:#00245D;margin-bottom:1mm}
+.hist-bar-title span {float:right;font-size:9pt}
+.hist-bar-row {display:flex;align-items:center;gap:2mm;margin:1mm 0;font-size:8pt}
+.hist-bar-row span {width:17mm}
+.hist-bar-row svg {flex:1;width:100%;height:3.5mm}
+.hist-bar-row b {width:13mm;text-align:right}
+
+.hist-variation.positive {background:#EDF4E6}
+.hist-variation.positive strong {color:#487C25}
+.hist-variation.negative {background:#FEF2F2}
+.hist-variation.negative strong {color:#B91C1C}
+.hist-variation.neutral strong,.hist-variation.unavailable strong {color:#64748B}
+.tracking-value.negative {color:#B91C1C}
+.hist-table td {padding:1.7mm 2mm}
+.hist-table {margin:3mm 0}
+.hist-kpis {margin:3mm 0}
+
+/* V1.2: compact historical closure, without reducing row typography. */
+.hist-closure { break-inside: avoid; margin: 0; }
+.hist-closure .hist-note { margin: 0 0 1mm; }
+.hist-closure-links { line-height: 1.3; }
+.hist-closure .hist-link { display: inline; margin: 0 5mm 0 0; }
+
+.bench-context {display:flex;flex-wrap:wrap;background:#F1F5F9;border-radius:2mm;padding:3mm;gap:2mm;break-inside:avoid}
+.bench-context > div {width:48%;min-width:0;overflow-wrap:anywhere}
+.bench-context small {display:block;font-size:8pt;color:#64748B;text-transform:uppercase}
+.bench-context b {display:block;font-size:9pt;color:#00245D}
+.bench-bars .hist-bar-row span {width:19mm}
+.bench-bars .hist-bar-row .bench-missing {width:auto;flex:1;color:#64748B}
+.bench-closure {break-inside:avoid;margin:0}
+.bench-closure .hist-note {margin:1mm 0;font-size:8pt}
+.bench-closure .hist-link {display:inline;margin:0 5mm 0 0}
+.bench-content .hist-bars {margin:2mm 0}
+.finding-nav {font-size:8pt;margin:0 0 2mm;line-height:1.4;break-after:avoid}.finding-nav a,.finding-card a,.finding-proposal a {color:#315D91;text-decoration:underline}.finding-card {border-left:1mm solid #315D91;background:#F1F5F9;border-radius:1mm;padding:2mm 3mm;margin:1.5mm 0;font-size:9pt;break-inside:avoid}.finding-card b {color:#00245D}.finding-table {font-size:8pt;margin:2mm 0}.finding-table td {padding:1.4mm 2mm}.finding-proposal {border:.25mm solid #CBD5E1;border-radius:2mm;padding:2.5mm 3mm;margin:2mm 0;font-size:9pt;break-inside:avoid;overflow-wrap:anywhere}.finding-proposal h4 {font-size:11pt;color:#00245D;margin:0 0 1mm;break-after:avoid}.finding-proposal p {margin:1mm 0;line-height:1.4;orphans:2;widows:2}.finding-meta {color:#64748B;font-weight:700}
+.proposal-pages {width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;margin:0;}
+.proposal-pages thead {display:table-header-group;}
+.proposal-pages th {text-align:left;font-weight:normal;padding:1.5mm 0 1mm;background:white;}
+.proposal-pages td {padding:0;vertical-align:top;}
+.proposal-pages tr {break-inside:avoid;}
+.proposal-pages .finding-proposal {margin:1mm 0;}
+.proposal-repeat-title {color:#00245D;font-weight:700;font-size:11pt;line-height:1.3;}
+.proposal-repeat-nav {font-size:8pt;line-height:1.4;}
+.proposal-repeat-nav a {color:#315D91;text-decoration:underline;}
+
+.plan-hero {display:flex;align-items:center;gap:5mm;background:#F1F5F9;padding:3mm;border-radius:2mm;break-inside:avoid;font-size:10pt}
+.plan-hero b {color:#00245D;font-size:14pt}.plan-hero p {margin:2mm 0}.plan-hero small {font-size:8pt;color:#64748B}
+.plan-bar {display:flex;align-items:center;gap:2mm;font-size:9pt;margin:1.4mm 0}.plan-bar span {width:29mm}.plan-bar svg {flex:1;width:100%;height:3mm}.plan-bar b {width:10mm;text-align:right}
+.plan-priorities {display:flex;justify-content:space-between;background:#F1F5F9;padding:2.5mm;font-size:9pt;break-inside:avoid}
+.plan-table td,.plan-table th {padding:1.5mm;font-size:8pt}.plan-table .hist-editorial th {font-size:13pt}
+
+.action-pages .action-card {padding:2.5mm 3mm;margin:1.5mm 0;}
+.action-card h4 {margin:1mm 0;}
+.action-meta {display:flex;flex-wrap:wrap;gap:1mm 3mm;background:#F1F5F9;padding:2mm;font-size:8.5pt;}
+.action-meta > div {width:48%;overflow-wrap:anywhere;}
+.action-meta > div:last-child {width:100%;}
+
+.method-notes {font-size:9pt;line-height:1.2;color:#334155;}
+.method-notes h3 {font-size:11pt;color:#00245D;margin:1.7mm 0 .7mm;break-after:avoid;}
+.method-notes p {margin:.6mm 0;orphans:2;widows:2;}
+.method-notes .bench-context {margin-bottom:2mm;}
+.method-formula {background:#F1F5F9;color:#00245D;font-weight:bold;text-align:center;padding:1.5mm;}
+.method-scale {display:flex;height:5mm;margin:1.5mm 0;}
+.method-scale div {color:white;font-weight:bold;font-size:7pt;text-align:center;line-height:5mm;}
+.method-table {width:100%;border-collapse:collapse;font-size:8.5pt;}
+.method-table th,.method-table td {text-align:left;border-bottom:1px solid #E2E8F0;padding:.7mm 2mm;}
+.method-table th {background:#F1F5F9;color:#00245D;}
+.method-caution {border-left:2px solid #5D9732;padding:1.5mm 2mm;background:#F1F5F9;}

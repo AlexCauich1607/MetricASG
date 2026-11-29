@@ -1,0 +1,161 @@
+<main class="cover">
+
+    <svg class="cover-background"
+         xmlns="http://www.w3.org/2000/svg"
+         width="210mm"
+         height="297mm"
+         viewBox="0 0 420 594">
+
+        <defs>
+            <linearGradient id="navy"
+                            x1="0" y1="0"
+                            x2="1" y2="1">
+                <stop offset="0%" stop-color="#00245D"/>
+                <stop offset="100%" stop-color="#163D73"/>
+            </linearGradient>
+        </defs>
+
+        <rect width="420"
+              height="594"
+              fill="#FFFFFF"/>
+
+        <rect width="420"
+              height="7"
+              fill="#00245D"/>
+
+        <path d="M0 352 L420 290 V594 H0Z"
+              fill="url(#navy)"/>
+
+        <path d="M269 312 L420 290 V432Z"
+              fill="#5D9732"/>
+
+        <path d="M420 373 L330 432 L420 502Z"
+              fill="#315D91"
+              opacity=".6"/>
+
+    </svg>
+
+    <header class="brand">
+
+        <img class="brand-logo"
+             src="metricasg://assets/logo.png"
+             alt="MetricASG">
+
+        <div class="brand-content">
+
+            <div class="brand-name">
+                Metric<span>ASG</span>
+            </div>
+
+            <div class="brand-tagline">
+                Inteligencia y desempe&ntilde;o empresarial
+            </div>
+
+        </div>
+
+    </header>
+
+    <section class="cover-heading">
+
+        <div class="accent-line"></div>
+
+        <div class="eyebrow">
+            Informe corporativo
+        </div>
+
+        <h1>
+            Reporte de<br>
+            desempe&ntilde;o ASG
+        </h1>
+
+        <p class="subtitle">
+            Diagn&oacute;stico ambiental, social y de gobernanza
+        </p>
+
+    </section>
+
+    <section class="company-section">
+
+        <div class="company-label">
+            Empresa evaluada
+        </div>
+
+        <h2 class="company-name {{ company_class }}">
+            {{ company }}
+        </h2>
+
+        {% if sector or size %}
+
+        <div class="company-classification">
+            {{ [sector, size] | select | join(' · ') }}
+        </div>
+
+        {% endif %}
+
+    </section>
+
+    <section class="cover-metadata">
+
+        <div class="metadata-row">
+
+            <div class="metadata-item">
+                <div class="metadata-label">
+                    Identificador
+                </div>
+
+                <div class="metadata-value">
+                    Evaluaci&oacute;n #{{ evaluation_id }}
+                </div>
+            </div>
+
+            <div class="metadata-item">
+                <div class="metadata-label">
+                    Fecha de evaluaci&oacute;n
+                </div>
+
+                <div class="metadata-value">
+                    {{ evaluation_date }}
+                </div>
+            </div>
+
+        </div>
+
+        <div class="metadata-row">
+
+            <div class="metadata-item">
+                <div class="metadata-label">
+                    Metodolog&iacute;a
+                </div>
+
+                <div class="metadata-value">
+                    {{ methodology }}
+                </div>
+            </div>
+
+            <div class="metadata-item">
+                <div class="metadata-label">
+                    Fecha de emisi&oacute;n
+                </div>
+
+                <div class="metadata-value">
+                    {{ generated_date }}
+                </div>
+            </div>
+
+        </div>
+
+    </section>
+
+    <footer class="cover-footer">
+
+        <div class="confidential">
+            Documento confidencial
+        </div>
+
+        <div class="cover-year">
+            {{ year }}
+        </div>
+
+    </footer>
+
+</main>

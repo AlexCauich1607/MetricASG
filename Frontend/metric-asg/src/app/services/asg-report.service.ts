@@ -27,6 +27,13 @@ export class AsgReportService {
         private companyContext: CompanyContextService
     ) { }
 
+    downloadPdf(evaluationId: number): Observable<Blob> {
+        return this.evaluationService.downloadCorporateReport(
+            evaluationId
+        );
+    }
+
+
     getReport(evaluationId: number): Observable<AsgReport> {
         const membership = this.companyContext.selectedMembership();
 

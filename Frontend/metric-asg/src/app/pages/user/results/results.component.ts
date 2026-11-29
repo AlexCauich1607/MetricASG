@@ -1,6 +1,7 @@
 import {
   EMPTY,
   firstValueFrom,
+  takeUntil,
   switchMap,
   tap,
   catchError,
@@ -128,6 +129,7 @@ export class ResultsComponent {
     inject<ElementRef<HTMLElement>>(ElementRef);
 
   private reportContextVersion = 0;
+  private readonly cancelReport$ = new Subject<void>();
 
   private componentDestroyed = false;
 
@@ -242,6 +244,9 @@ export class ResultsComponent {
     this.destroyRef.onDestroy(() => {
       this.componentDestroyed = true;
       this.reportContextVersion++;
+      this.cancelReport$.next();
+      this.cancelReport$.complete();
+      this.generatingAsgReport = false;
     });
 
     const companyChanges$ = toObservable(
@@ -597,6 +602,8 @@ export class ResultsComponent {
 
     // Invalidar exportaciones PDF anteriores.
     this.reportContextVersion++;
+    this.cancelReport$.next();
+    this.generatingAsgReport = false;
 
     // Cancelar solicitudes relacionadas con
     // la evaluación anterior.
@@ -826,12 +833,8 @@ export class ResultsComponent {
   }
 
   async downloadAsgReport(): Promise<void> {
-
-    const evaluationId =
-      this.results?.evaluation_id;
-
-    const companyId =
-      this.companyContext.selectedCompanyId();
+    const evaluationId = this.results?.evaluation_id;
+    const companyId = this.companyContext.selectedCompanyId();
 
     if (
       this.componentDestroyed ||
@@ -844,65 +847,61 @@ export class ResultsComponent {
       return;
     }
 
-    const contextVersion =
-      this.reportContextVersion;
+    const contextVersion = this.reportContextVersion;
 
-    const shouldContinue = (): boolean => {
-      return (
-        !this.componentDestroyed &&
-        this.reportContextVersion === contextVersion &&
-        this.companyContext.selectedCompanyId() === companyId &&
-        this.results?.evaluation_id === evaluationId
-      );
-    };
+    const shouldContinue = (): boolean => (
+      !this.componentDestroyed &&
+      this.reportContextVersion === contextVersion &&
+      this.companyContext.selectedCompanyId() === companyId &&
+      this.results?.evaluation_id === evaluationId
+    );
 
     this.generatingAsgReport = true;
     this.asgReportError = null;
     this.asgReport = null;
 
     try {
-
-      const report = await firstValueFrom(
-        this.asgReportService.getReport(evaluationId)
+      const pdf = await firstValueFrom(
+        this.asgReportService.downloadPdf(evaluationId).pipe(
+          takeUntil(this.cancelReport$)
+        ),
+        { defaultValue: null }
       );
 
       if (!shouldContinue()) {
         return;
       }
 
-      this.asgReport = report;
-
-      await this.waitForReportRender();
-
-      if (!shouldContinue()) {
-        return;
+      if (!pdf || pdf.type !== 'application/pdf' || pdf.size === 0) {
+        throw new Error('El servidor no devolvió un PDF válido.');
       }
 
-      await this.exportAsgReport(shouldContinue);
+      const url = URL.createObjectURL(pdf);
+      const link = document.createElement('a');
+
+      try {
+        link.href = url;
+        link.download = `reporte-asg-${evaluationId}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+      } finally {
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
 
     } catch (error) {
-
-      // Una exportación invalidada no debe
-      // mostrar errores en el nuevo contexto.
       if (shouldContinue()) {
-        console.error(
-          'Error al generar el reporte ASG:',
-          error
-        );
+        console.error('Error al generar el reporte ASG:', error);
 
         this.asgReportError =
           'No se pudo generar el reporte ASG. Inténtalo nuevamente.';
       }
-
     } finally {
-
-      this.asgReport = null;
-      this.generatingAsgReport = false;
-
-      if (!this.componentDestroyed) {
+      if (this.reportContextVersion === contextVersion && !this.componentDestroyed) {
+        this.asgReport = null;
+        this.generatingAsgReport = false;
         this.cdr.markForCheck();
       }
-
     }
   }
 }

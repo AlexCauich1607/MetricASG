@@ -148,7 +148,7 @@ describe('ResultsComponent', () => {
     );
     asgReportServiceSpy = jasmine.createSpyObj(
       'AsgReportService',
-      ['getReport']
+      ['getReport', 'downloadPdf']
     );
     asgReportPaginatorSpy = jasmine.createSpyObj(
       'AsgReportPaginatorService',
@@ -753,107 +753,94 @@ describe('ResultsComponent', () => {
     }
   });
 
-  it('should download the ASG report for the current evaluation', async () => {
-    const report = {
-      evaluation: mockResults
-    } as AsgReport;
-
+  it('should prevent duplicate report downloads', async () => {
     component.results = mockResults;
-
-    asgReportServiceSpy.getReport.and.returnValue(of(report));
-
-    const renderSpy = spyOn(
-      component as any,
-      'waitForReportRender'
-    ).and.resolveTo();
-
-    const exportSpy = spyOn(
-      component,
-      'exportAsgReport'
-    ).and.resolveTo();
-
+    const pending = new Subject<Blob>();
+    asgReportServiceSpy.downloadPdf.and.returnValue(pending.asObservable());
+    const first = component.downloadAsgReport();
     await component.downloadAsgReport();
-
-    expect(asgReportServiceSpy.getReport)
-      .toHaveBeenCalledOnceWith(1);
-
-    expect(renderSpy).toHaveBeenCalledTimes(1);
-    expect(exportSpy).toHaveBeenCalledTimes(1);
-
-    expect(renderSpy)
-      .toHaveBeenCalledBefore(exportSpy);
-
-    expect(component.asgReport).toBeNull();
+    expect(asgReportServiceSpy.downloadPdf).toHaveBeenCalledOnceWith(1);
+    spyOn(console, 'error');
+    pending.error(new Error('Download failed'));
+    await first;
     expect(component.generatingAsgReport).toBeFalse();
-    expect(component.asgReportError).toBeNull();
+  });
+
+  for (const pdf of [new Blob([], { type: 'application/pdf' }), new Blob(['invalid'], { type: 'text/plain' })]) {
+    it(`should reject invalid report blob (${pdf.type}, ${pdf.size})`, async () => {
+      component.results = mockResults;
+      asgReportServiceSpy.downloadPdf.and.returnValue(of(pdf));
+      const create = spyOn(URL, 'createObjectURL');
+      spyOn(console, 'error');
+      await component.downloadAsgReport();
+      expect(create).not.toHaveBeenCalled();
+      expect(component.generatingAsgReport).toBeFalse();
+      expect(component.asgReportError).not.toBeNull();
+    });
+  }
+
+  it('should download the ASG report for the current evaluation', async () => {
+    component.results = mockResults;
+    const pdf = new Blob(['%PDF-1.7'], { type: 'application/pdf' });
+    asgReportServiceSpy.downloadPdf.and.returnValue(of(pdf));
+    const create = spyOn(URL, 'createObjectURL').and.returnValue('blob:report');
+    const revoke = spyOn(URL, 'revokeObjectURL');
+    let anchor: HTMLAnchorElement | undefined;
+    const click = spyOn(HTMLAnchorElement.prototype, 'click').and.callFake(function(this: HTMLAnchorElement) {
+      anchor = this;
+      expect(this.isConnected).toBeTrue();
+      expect(this.download).toBe('reporte-asg-1.pdf');
+    });
+    jasmine.clock().install();
+    try {
+      await component.downloadAsgReport();
+      expect(asgReportServiceSpy.downloadPdf).toHaveBeenCalledOnceWith(1);
+      expect(create).toHaveBeenCalledOnceWith(pdf);
+      expect(click).toHaveBeenCalledTimes(1);
+      expect(anchor?.isConnected).toBeFalse();
+      expect(asgReportPaginatorSpy.paginate).not.toHaveBeenCalled();
+      expect(asgPdfServiceSpy.generatePdf).not.toHaveBeenCalled();
+      expect(component.generatingAsgReport).toBeFalse();
+      expect(component.asgReportError).toBeNull();
+      jasmine.clock().tick(1000);
+      expect(revoke).toHaveBeenCalledOnceWith('blob:report');
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it('should handle errors when fetching data for ASG PDF', async () => {
     component.results = mockResults;
-
-    asgReportServiceSpy.getReport.and.returnValue(
-      throwError(() => new Error('Error de conexión'))
-    );
-
-    const exportSpy = spyOn(
-      component,
-      'exportAsgReport'
-    ).and.resolveTo();
-
+    asgReportServiceSpy.downloadPdf.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+    const create = spyOn(URL, 'createObjectURL');
     spyOn(console, 'error');
-
     await component.downloadAsgReport();
-
-    expect(asgReportServiceSpy.getReport)
-      .toHaveBeenCalledOnceWith(1);
-
-    expect(exportSpy).not.toHaveBeenCalled();
-
-    expect(component.asgReport).toBeNull();
+    expect(asgReportServiceSpy.downloadPdf).toHaveBeenCalledOnceWith(1);
+    expect(create).not.toHaveBeenCalled();
     expect(component.generatingAsgReport).toBeFalse();
-
-    expect(component.asgReportError).toBe(
-      'No se pudo generar el reporte ASG. Inténtalo nuevamente.'
-    );
+    expect(component.asgReportError).not.toBeNull();
   });
 
   it('should handle errors during ASG PDF export', async () => {
-    const report = {
-      evaluation: mockResults
-    } as AsgReport;
-
     component.results = mockResults;
-
-    asgReportServiceSpy.getReport.and.returnValue(of(report));
-
-    const renderSpy = spyOn(
-      component as any,
-      'waitForReportRender'
-    ).and.resolveTo();
-
-    const exportSpy = spyOn(
-      component,
-      'exportAsgReport'
-    ).and.rejectWith(
-      new Error('Error durante la exportación')
-    );
-
+    asgReportServiceSpy.downloadPdf.and.returnValue(of(new Blob(['%PDF-1.7'], { type: 'application/pdf' })));
+    spyOn(URL, 'createObjectURL').and.returnValue('blob:report');
+    const revoke = spyOn(URL, 'revokeObjectURL');
+    let anchor: HTMLAnchorElement | undefined;
+    spyOn(HTMLAnchorElement.prototype, 'click').and.callFake(function(this: HTMLAnchorElement) {
+      anchor = this;
+      throw new Error('Download failed');
+    });
     spyOn(console, 'error');
-
-    await component.downloadAsgReport();
-
-    expect(asgReportServiceSpy.getReport)
-      .toHaveBeenCalledOnceWith(1);
-
-    expect(renderSpy).toHaveBeenCalledTimes(1);
-    expect(exportSpy).toHaveBeenCalledTimes(1);
-
-    expect(component.asgReport).toBeNull();
-    expect(component.generatingAsgReport).toBeFalse();
-
-    expect(component.asgReportError).toBe(
-      'No se pudo generar el reporte ASG. Inténtalo nuevamente.'
-    );
+    jasmine.clock().install();
+    try {
+      await component.downloadAsgReport();
+      expect(component.asgReportError).not.toBeNull();
+      expect(component.generatingAsgReport).toBeFalse();
+      expect(anchor?.isConnected).toBeFalse();
+      jasmine.clock().tick(1000);
+      expect(revoke).toHaveBeenCalledOnceWith('blob:report');
+    } finally { jasmine.clock().uninstall(); }
   });
 
   it('should ignore pending evidence from the previous company', () => {
@@ -948,42 +935,28 @@ describe('ResultsComponent', () => {
   });
 
   it('should not export an ASG report after switching companies', async () => {
-    const pendingReport = new Subject<AsgReport>();
-
-    asgReportServiceSpy.getReport.and.returnValue(
-      pendingReport.asObservable()
-    );
-
-    component.results = mockResults;
-
-    // Comenzar la generación del reporte en Empresa A.
-    const downloadPromise = component.downloadAsgReport();
-
-    expect(asgReportServiceSpy.getReport).toHaveBeenCalledWith(
-      mockResults.evaluation_id
-    );
-
-    expect(component.generatingAsgReport).toBeTrue();
-
-    // Cambiar a Empresa B mientras el reporte está pendiente.
-    selectedCompanyId.set(7);
-
     fixture.detectChanges();
     TestBed.flushEffects();
     fixture.detectChanges();
-
-    // El backend responde con el reporte de Empresa A.
-    pendingReport.next({} as AsgReport);
-    pendingReport.complete();
-
-    await downloadPromise;
-
-    // No debe iniciar la exportación del reporte anterior.
-    expect(asgReportPaginatorSpy.paginate).not.toHaveBeenCalled();
-    expect(asgPdfServiceSpy.generatePdf).not.toHaveBeenCalled();
-
-    expect(component.asgReport).toBeNull();
+    const pending = new Subject<Blob>();
+    asgReportServiceSpy.downloadPdf.and.returnValue(pending.asObservable());
+    const create = spyOn(URL, 'createObjectURL').and.returnValue('blob:report');
+    const click = spyOn(HTMLAnchorElement.prototype, 'click');
+    const download = component.downloadAsgReport();
+    expect(pending.observed).toBeTrue();
+    expect(component.generatingAsgReport).toBeTrue();
+    selectedCompanyId.set(7);
+    fixture.detectChanges();
+    TestBed.flushEffects();
+    fixture.detectChanges();
+    expect(pending.observed).toBeFalse();
     expect(component.generatingAsgReport).toBeFalse();
+    pending.next(new Blob(['%PDF-1.7'], { type: 'application/pdf' }));
+    pending.complete();
+    await download;
+    expect(create).not.toHaveBeenCalled();
+    expect(click).not.toHaveBeenCalled();
+    expect(component.asgReportError).toBeNull();
   });
 
   it('should generate an AI explanation for the current evaluation', () => {
@@ -1524,77 +1497,15 @@ describe('ResultsComponent', () => {
     ).toBeNull();
   });
   it('should remove the temporary PDF container when export fails', async () => {
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const report: AsgReport = {
-      company: {
-        id: 3,
-        name: 'Empresa A'
-      },
-      evaluation: mockResults,
-      comparison: null,
-      improvement_actions: [],
-      improvement_progress: {
-        evaluation_id: 1,
-        total: 0,
-        pending: 0,
-        in_progress: 0,
-        completed: 0,
-        cancelled: 0,
-        progress_percentage: 0
-      }
-    };
-
-    component.results = mockResults;
-
-    asgReportServiceSpy.getReport.and.returnValue(
-      of(report)
-    );
-
-    spyOn(
-      component as any,
-      'waitForReportRender'
-    ).and.callFake(async () => {
-      fixture.changeDetectorRef.markForCheck();
-      fixture.detectChanges();
-    });
-
-    const element = fixture.nativeElement as HTMLElement;
-
-    const exportSpy = spyOn(
-      component,
-      'exportAsgReport'
-    ).and.callFake(async () => {
-      expect(
-        element.querySelector('.asg-report-export')
-      ).not.toBeNull();
-
-      throw new Error('Error simulado de exportación');
-    });
-
+    component.loadResults();
+    asgReportServiceSpy.downloadPdf.and.returnValue(throwError(() => new Error('Download failed')));
     spyOn(console, 'error');
-
     await component.downloadAsgReport();
-
     fixture.detectChanges();
-
-    expect(exportSpy).toHaveBeenCalledTimes(1);
-
-    expect(component.asgReport).toBeNull();
-    expect(component.generatingAsgReport).toBeFalse();
-
-    expect(component.asgReportError).toBe(
-      'No se pudo generar el reporte ASG. Inténtalo nuevamente.'
-    );
-
-    expect(
-      element.querySelector('.asg-report-export')
-    ).toBeNull();
-
-    expect(
-      element.querySelector('[data-pdf-root]')
-    ).toBeNull();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.asg-report-export')).toBeNull();
+    expect(element.querySelector('[data-pdf-root]')).toBeNull();
+    expect(component.asgReportError).not.toBeNull();
   });
 
   it('should not paginate a report cancelled during asset preparation', async () => {
@@ -1768,255 +1679,81 @@ describe('ResultsComponent', () => {
     }
   });
   it('should invalidate a pending ASG report after switching companies and returning to the original company', async () => {
-    const pendingReport = new Subject<AsgReport>();
-
-    const companyBResults: ResultEvaluation = {
-      ...mockResults,
-      evaluation_id: 2
-    };
-
-    evaluationServiceSpy.getLastEvaluationResult.and.returnValues(
-      of(mockResults),
-      of(companyBResults),
-      of(mockResults)
-    );
-
-    asgReportServiceSpy.getReport.and.returnValue(
-      pendingReport.asObservable()
-    );
-
-    const renderSpy = spyOn(
-      component as any,
-      'waitForReportRender'
-    ).and.resolveTo();
-
-    const exportSpy = spyOn(
-      component,
-      'exportAsgReport'
-    ).and.resolveTo();
-
-    // Inicializar el contexto de Empresa A.
     fixture.detectChanges();
     TestBed.flushEffects();
     fixture.detectChanges();
-
-    expect(selectedCompanyId()).toBe(3);
-    expect(component.results?.evaluation_id).toBe(1);
-
-    // Iniciar la descarga en Empresa A.
-    const downloadPromise = component.downloadAsgReport();
-
+    const pending = new Subject<Blob>();
+    asgReportServiceSpy.downloadPdf.and.returnValue(pending.asObservable());
+    const create = spyOn(URL, 'createObjectURL').and.returnValue('blob:report');
+    const click = spyOn(HTMLAnchorElement.prototype, 'click');
+    const download = component.downloadAsgReport();
+    expect(pending.observed).toBeTrue();
     expect(component.generatingAsgReport).toBeTrue();
-
-    expect(asgReportServiceSpy.getReport)
-      .toHaveBeenCalledOnceWith(1);
-
-    // Cambiar a Empresa B.
     selectedCompanyId.set(7);
-
     fixture.detectChanges();
     TestBed.flushEffects();
     fixture.detectChanges();
-
-    expect(selectedCompanyId()).toBe(7);
-    expect(component.results?.evaluation_id).toBe(2);
-
-    // Regresar a Empresa A.
     selectedCompanyId.set(3);
-
     fixture.detectChanges();
     TestBed.flushEffects();
     fixture.detectChanges();
-
-    expect(selectedCompanyId()).toBe(3);
-    expect(component.results?.evaluation_id).toBe(1);
-
-    // Recibir tardíamente el reporte original.
-    pendingReport.next({
-      evaluation: mockResults
-    } as AsgReport);
-
-    pendingReport.complete();
-
-    await downloadPromise;
-
-    expect(renderSpy).not.toHaveBeenCalled();
-    expect(exportSpy).not.toHaveBeenCalled();
-
-    expect(
-      asgReportPaginatorSpy.paginate
-    ).not.toHaveBeenCalled();
-
-    expect(
-      asgPdfServiceSpy.generatePdf
-    ).not.toHaveBeenCalled();
-
-    expect(component.asgReport).toBeNull();
+    expect(pending.observed).toBeFalse();
     expect(component.generatingAsgReport).toBeFalse();
+    pending.next(new Blob(['%PDF-1.7'], { type: 'application/pdf' }));
+    pending.complete();
+    await download;
+    expect(create).not.toHaveBeenCalled();
+    expect(click).not.toHaveBeenCalled();
     expect(component.asgReportError).toBeNull();
   });
   it('should invalidate a pending ASG report when the component is destroyed', async () => {
-    const pendingReport = new Subject<AsgReport>();
-
-    asgReportServiceSpy.getReport.and.returnValue(
-      pendingReport.asObservable()
-    );
-
     fixture.detectChanges();
     TestBed.flushEffects();
     fixture.detectChanges();
-
-    expect(component.results?.evaluation_id).toBe(1);
-
-    const renderSpy = spyOn(
-      component as any,
-      'waitForReportRender'
-    ).and.resolveTo();
-
-    const exportSpy = spyOn(
-      component,
-      'exportAsgReport'
-    ).and.resolveTo();
-
-    const consoleErrorSpy = spyOn(
-      console,
-      'error'
-    );
-
-    const downloadPromise = component.downloadAsgReport();
-
+    const pending = new Subject<Blob>();
+    asgReportServiceSpy.downloadPdf.and.returnValue(pending.asObservable());
+    const create = spyOn(URL, 'createObjectURL').and.returnValue('blob:report');
+    const click = spyOn(HTMLAnchorElement.prototype, 'click');
+    const download = component.downloadAsgReport();
+    expect(pending.observed).toBeTrue();
     expect(component.generatingAsgReport).toBeTrue();
-
-    expect(asgReportServiceSpy.getReport)
-      .toHaveBeenCalledOnceWith(1);
-
-    // Simular la destrucción del componente
-    // mientras se espera la respuesta del reporte.
     fixture.destroy();
-
-    pendingReport.next({
-      evaluation: mockResults
-    } as AsgReport);
-
-    pendingReport.complete();
-
-    await downloadPromise;
-
-    expect(renderSpy).not.toHaveBeenCalled();
-    expect(exportSpy).not.toHaveBeenCalled();
-
-    expect(
-      asgReportPaginatorSpy.paginate
-    ).not.toHaveBeenCalled();
-
-    expect(
-      asgPdfServiceSpy.generatePdf
-    ).not.toHaveBeenCalled();
-
-    expect(consoleErrorSpy).not.toHaveBeenCalled();
-
-    expect(component.asgReport).toBeNull();
+    expect(pending.observed).toBeFalse();
     expect(component.generatingAsgReport).toBeFalse();
+    pending.next(new Blob(['%PDF-1.7'], { type: 'application/pdf' }));
+    pending.complete();
+    await download;
+    expect(create).not.toHaveBeenCalled();
+    expect(click).not.toHaveBeenCalled();
     expect(component.asgReportError).toBeNull();
   });
   it('should suppress ASG export errors after switching companies', async () => {
-    const companyBResults: ResultEvaluation = {
-      ...mockResults,
-      evaluation_id: 2
-    };
-
-    evaluationServiceSpy.getLastEvaluationResult.and.returnValues(
-      of(mockResults),
-      of(companyBResults)
-    );
-
-    const report = {
-      evaluation: mockResults
-    } as AsgReport;
-
-    asgReportServiceSpy.getReport.and.returnValue(
-      of(report)
-    );
-
     fixture.detectChanges();
     TestBed.flushEffects();
     fixture.detectChanges();
 
-    expect(component.results?.evaluation_id).toBe(1);
-
-    spyOn(
-      component as any,
-      'waitForReportRender'
-    ).and.resolveTo();
-
-    const consoleErrorSpy = spyOn(
-      console,
-      'error'
-    );
-
-    let rejectExport!: (reason: Error) => void;
-
-    const pendingExport = new Promise<void>(
-      (_, reject) => {
-        rejectExport = reject;
-      }
-    );
-
-    let notifyExportStarted!: () => void;
-
-    const exportStarted = new Promise<void>(
-      resolve => {
-        notifyExportStarted = resolve;
-      }
-    );
-
-    let exportGuard: (() => boolean) | undefined;
-
-    const exportSpy = spyOn(
-      component,
-      'exportAsgReport'
-    ).and.callFake((shouldContinue) => {
-      exportGuard = shouldContinue;
-
-      notifyExportStarted();
-
-      return pendingExport;
-    });
-
-    const downloadPromise = component.downloadAsgReport();
-
-    // Esperar explícitamente el inicio de la exportación.
-    await exportStarted;
-
-    expect(exportSpy).toHaveBeenCalledTimes(1);
-    expect(exportGuard?.()).toBeTrue();
-
-    // Cambiar a Empresa B durante la exportación.
+    const old = new Subject<Blob>();
+    const current = new Subject<Blob>();
+    asgReportServiceSpy.downloadPdf.and.returnValues(old.asObservable(), current.asObservable());
+    const errorSpy = spyOn(console, 'error');
+    const first = component.downloadAsgReport();
     selectedCompanyId.set(7);
-
     fixture.detectChanges();
     TestBed.flushEffects();
     fixture.detectChanges();
 
-    expect(component.results?.evaluation_id).toBe(2);
-    expect(exportGuard?.()).toBeFalse();
-
-    // Simular un error tardío de la exportación anterior.
-    rejectExport(
-      new Error('Error de exportación de Empresa A')
-    );
-
-    await downloadPromise;
-
+    const second = component.downloadAsgReport();
+    expect(old.observed).toBeFalse();
+    expect(current.observed).toBeTrue();
+    old.error(new Error('Old context'));
+    await first;
+    expect(component.generatingAsgReport).toBeTrue();
     expect(component.asgReportError).toBeNull();
-    expect(consoleErrorSpy).not.toHaveBeenCalled();
-
-    expect(component.asgReport).toBeNull();
+    expect(errorSpy).not.toHaveBeenCalled();
+    current.error(new Error('Current context'));
+    await second;
     expect(component.generatingAsgReport).toBeFalse();
-
-    // Los resultados de Empresa B deben conservarse.
-    expect(component.results?.evaluation_id).toBe(2);
-    expect(selectedCompanyId()).toBe(7);
+    expect(component.asgReportError).not.toBeNull();
   });
   it('should ignore PDF templates outside the component host', async () => {
 
@@ -3057,91 +2794,25 @@ describe('ResultsComponent', () => {
 
   });
   it('should invalidate a pending ASG report when reloading the same evaluation', async () => {
-
-    const pendingReport =
-      new Subject<AsgReport>();
-
-    asgReportServiceSpy.getReport
-      .and.returnValue(
-        pendingReport.asObservable()
-      );
-
-    evaluationServiceSpy.getLastEvaluationResult
-      .and.returnValue(
-        of(mockResults)
-      );
-
-    // Inicializar el contexto.
     fixture.detectChanges();
     TestBed.flushEffects();
     fixture.detectChanges();
-
-    expect(component.resultsLoadState)
-      .toBe('success');
-
-    const renderSpy = spyOn(
-      component as any,
-      'waitForReportRender'
-    ).and.resolveTo();
-
-    const exportSpy = spyOn(
-      component,
-      'exportAsgReport'
-    ).and.resolveTo();
-
-    // Iniciar generación del reporte.
-    const downloadPromise =
-      component.downloadAsgReport();
-
-    expect(component.generatingAsgReport)
-      .toBeTrue();
-
-    expect(asgReportServiceSpy.getReport)
-      .toHaveBeenCalledOnceWith(1);
-
-    // Recargar la misma evaluación.
+    const pending = new Subject<Blob>();
+    asgReportServiceSpy.downloadPdf.and.returnValue(pending.asObservable());
+    const create = spyOn(URL, 'createObjectURL').and.returnValue('blob:report');
+    const click = spyOn(HTMLAnchorElement.prototype, 'click');
+    const download = component.downloadAsgReport();
+    expect(pending.observed).toBeTrue();
+    expect(component.generatingAsgReport).toBeTrue();
     component.loadResults();
-
-    expect(component.resultsLoadState)
-      .toBe('success');
-
-    expect(component.results?.evaluation_id)
-      .toBe(1);
-
-    expect(selectedCompanyId()).toBe(3);
-
-    // La exportación sigue bloqueada hasta
-    // finalizar la operación pendiente.
-    expect(component.generatingAsgReport)
-      .toBeTrue();
-
-    // Respuesta tardía del reporte original.
-    pendingReport.next({
-      evaluation: mockResults
-    } as AsgReport);
-
-    pendingReport.complete();
-
-    await downloadPromise;
-
-    expect(renderSpy).not.toHaveBeenCalled();
-
-    expect(exportSpy).not.toHaveBeenCalled();
-
-    expect(
-      asgPdfServiceSpy.generatePdf
-    ).not.toHaveBeenCalled();
-
-    expect(component.asgReport).toBeNull();
-
-    expect(component.generatingAsgReport)
-      .toBeFalse();
-
+    expect(pending.observed).toBeFalse();
+    expect(component.generatingAsgReport).toBeFalse();
+    pending.next(new Blob(['%PDF-1.7'], { type: 'application/pdf' }));
+    pending.complete();
+    await download;
+    expect(create).not.toHaveBeenCalled();
+    expect(click).not.toHaveBeenCalled();
     expect(component.asgReportError).toBeNull();
-
-    expect(component.resultsLoadState)
-      .toBe('success');
-
   });
   it('should not duplicate the initial request after an early manual load', () => {
 
