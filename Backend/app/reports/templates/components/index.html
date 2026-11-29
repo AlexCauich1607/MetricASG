@@ -1,0 +1,56 @@
+<section class="toc" id="report-index">
+
+    <div class="section-accent"></div>
+
+    <div class="section-eyebrow">
+        Guia del documento
+    </div>
+
+    <h2 class="section-title">
+        Índice de contenido
+    </h2>
+
+    <p class="section-description">
+        Consulta las secciones que integran
+        el diagnóstico empresarial.
+    </p>
+
+    <nav class="toc-list">
+
+        {% for section in sections %}
+
+        <a class="toc-link"
+           href="#{{ section.id }}">
+
+            <span class="toc-number">
+                {{ "%02d" | format(loop.index) }}
+            </span>
+
+            <span class="toc-content">
+
+                <span class="toc-title">
+                    {{ section.title }}
+                </span>
+
+                <span class="toc-description">
+                    {{ section.description }}
+                </span>
+
+            </span>
+
+            <span class="toc-page" href="#{{ section.id }}">
+                <span class="toc-target"></span>
+            </span>
+
+        </a>
+
+        {% endfor %}
+
+    </nav>
+
+    <div class="toc-note">
+        Selecciona una sección para navegar
+        directamente a su contenido.
+    </div>
+
+</section>

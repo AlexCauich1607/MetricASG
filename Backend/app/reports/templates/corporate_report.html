@@ -1,0 +1,12 @@
+{% extends "report.html" %}
+
+{% block content %}
+{% include "components/cover.html" %}
+{% set interior_content %}{% block interior %}{% endblock %}{% endset %}
+{% if interior_content | trim %}
+{% include "components/header.html" %}
+{% include "components/footer.html" %}
+{% block report_index %}{% endblock %}
+{{ interior_content }}
+{% endif %}
+{% endblock %}
