@@ -1,5 +1,8 @@
 import {
   ChangeDetectionStrategy,
+  afterNextRender,
+  Injector,
+  effect,
   Component,
   HostListener,
   OnDestroy,
@@ -22,6 +25,7 @@ import {
   ImprovementStatus
 } from '../../../models/improvement_action';
 import { DOCUMENT } from '@angular/common';
+import { CompanyRole } from '../../../models/company_membership';
 import { ImprovementProgress } from '../../../models/improvement_progress';
 import { AdvancedExportService } from '../../../services/advanced-export.service';
 
@@ -46,11 +50,20 @@ import { EvaluationService } from
 import { PlanProgressComponent } from './plan-progress/plan-progress.component';
 import { PlanActionCardComponent } from './plan-action-card/plan-action-card.component';
 import { PlanActionModalComponent } from './plan-action-modal/plan-action-modal.component';
+import { PlanActionDetailsComponent } from './plan-action-details/plan-action-details.component';
+import { PlanDeleteConfirmationComponent } from './plan-delete-confirmation/plan-delete-confirmation.component';
 
 @Component({
   selector: 'app-improvement-plan',
   standalone: true,
-  imports: [PlanProgressComponent, PlanActionCardComponent, PlanActionModalComponent, RouterLink],
+  imports: [
+    PlanProgressComponent,
+    PlanActionCardComponent,
+    PlanActionModalComponent,
+    PlanActionDetailsComponent,
+    PlanDeleteConfirmationComponent,
+    RouterLink
+  ],
   templateUrl: './improvement-plan.component.html',
   styleUrl: './improvement-plan.component.scss',
   changeDetection: ChangeDetectionStrategy.Eager
@@ -58,6 +71,9 @@ import { PlanActionModalComponent } from './plan-action-modal/plan-action-modal.
 export class ImprovementPlanComponent implements OnInit, OnDestroy {
   evaluationId: number | null = null;
   actions: ImprovementAction[] = [];
+
+  searchQuery = '';
+  statusFilter: ImprovementStatus | 'ALL' = 'ALL';
 
   loading = false;
   errorMessage: string | null = null;
@@ -71,9 +87,11 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
   confirmDeleteActionId: number | null = null;
   deleteError: string | null = null;
   editAction: ImprovementActionUpdate = {};
-  activeModal: 'create' | 'edit' | null = null;
+  activeModal: 'create' | 'edit' | 'details' | 'delete' | null = null;
+  selectedDetailsAction: ImprovementAction | null = null;
   newAction: ImprovementActionCreate = {
     indicator_id: null,
+    title: '',
     gap_description: '',
     description: '',
     priority: 'MEDIUM',
@@ -81,11 +99,47 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
     target_date: ''
   };
   private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
+
+  private deleteOrigin: 'card' | 'details' = 'card';
   private readonly renderer = inject(Renderer2);
   private previousBodyOverflow: string | null = null;
 
   private readonly companyContext =
     inject(CompanyContextService);
+
+  private readonly permissionChanges = effect(() => {
+    const role = this.companyContext.selectedRole();
+    const loading = this.companyContext.loading();
+    const error = this.companyContext.error();
+
+    const canModify =
+      !loading &&
+      !error &&
+      (
+        role === CompanyRole.COMPANY_ADMIN ||
+        role === CompanyRole.ASG_MANAGER
+      );
+
+    const canDelete =
+      !loading &&
+      !error &&
+      role === CompanyRole.COMPANY_ADMIN;
+
+    if (!canModify) {
+      if (this.activeModal === 'create' && !this.saving) {
+        this.toggleCreateForm();
+      }
+
+      if (this.activeModal === 'edit' && !this.updating) {
+        this.cancelEditing();
+      }
+    }
+
+    if (!canDelete && this.deletingActionId === null) {
+      this.cancelDelete();
+    }
+  });
 
   private readonly router = inject(Router);
 
@@ -152,6 +206,7 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
 
     this.evaluationId = null;
     this.actions = [];
+    this.clearFilters();
 
     this.loading = false;
     this.errorMessage = null;
@@ -185,9 +240,42 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
     // Estado de ventanas modales.
 
     this.activeModal = null;
+    this.selectedDetailsAction = null;
+    this.deleteOrigin = 'card';
 
     this.unlockBodyScroll();
 
+  }
+
+  get canCreateAction(): boolean {
+    if (
+      !this.hasValidContext ||
+      this.companyContext.loading() ||
+      this.companyContext.error()
+    ) {
+      return false;
+    }
+
+    const role = this.companyContext.selectedRole();
+
+    return (
+      role === CompanyRole.COMPANY_ADMIN ||
+      role === CompanyRole.ASG_MANAGER
+    );
+  }
+
+  get canEditAction(): boolean {
+    return this.canCreateAction;
+  }
+
+  get canDeleteAction(): boolean {
+    return (
+      this.hasValidContext &&
+      !this.companyContext.loading() &&
+      !this.companyContext.error() &&
+      this.companyContext.selectedRole() ===
+        CompanyRole.COMPANY_ADMIN
+    );
   }
 
   get canExportActions(): boolean {
@@ -289,6 +377,16 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
       this.toggleCreateForm();
     } else if (this.activeModal === 'edit' && !this.updating) {
       this.cancelEditing();
+    } else if (this.activeModal === 'details') {
+      const expandedMenu = this.document.querySelector(
+        '.plan-details-menu-trigger[aria-expanded="true"]'
+      );
+
+      if (!expandedMenu) {
+        this.closeDetails();
+      }
+    } else if (this.activeModal === 'delete') {
+      this.cancelDelete();
     }
   }
 
@@ -567,6 +665,79 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
   }
 
 
+  readonly statusFilterOptions: ReadonlyArray<{
+    value: ImprovementStatus | 'ALL';
+    label: string;
+  }> = [
+    { value: 'ALL', label: 'Todos los estados' },
+    { value: 'PENDING', label: 'Pendiente' },
+    { value: 'IN_PROGRESS', label: 'En progreso' },
+    { value: 'COMPLETED', label: 'Completada' },
+    { value: 'CANCELLED', label: 'Cancelada' }
+  ];
+
+  private normalizeSearch(value: string): string {
+    return value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  }
+
+  get hasActiveFilters(): boolean {
+    return (
+      this.searchQuery.length > 0 ||
+      this.statusFilter !== 'ALL'
+    );
+  }
+
+  get filteredActions(): ImprovementAction[] {
+    const query = this.normalizeSearch(this.searchQuery);
+    const status = this.statusFilter;
+
+    if (!query && status === 'ALL') {
+      return this.actions;
+    }
+
+    return this.actions.filter(action => {
+      const matchesStatus =
+        status === 'ALL' || action.status === status;
+
+      if (!matchesStatus) {
+        return false;
+      }
+
+      if (!query) {
+        return true;
+      }
+
+      return [
+        action.title,
+        action.description,
+        action.responsible
+      ].some(value =>
+        this.normalizeSearch(value ?? '').includes(query)
+      );
+    });
+  }
+
+  setSearchQuery(value: string): void {
+    this.searchQuery = value;
+  }
+
+  setStatusFilter(value: string): void {
+    const option = this.statusFilterOptions.find(
+      item => item.value === value
+    );
+
+    this.statusFilter = option?.value ?? 'ALL';
+  }
+
+  clearFilters(): void {
+    this.searchQuery = '';
+    this.statusFilter = 'ALL';
+  }
+
   getPriorityLabel(priority: ImprovementPriority): string {
     const labels: Record<ImprovementPriority, string> = {
       LOW: 'Baja',
@@ -610,7 +781,91 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
   }
 
 
+  openDetails(action: ImprovementAction): void {
+    if (
+      !this.hasValidContext ||
+      this.companyContext.loading() ||
+      this.companyContext.error() ||
+      this.activeModal !== null ||
+      this.loading ||
+      this.saving ||
+      this.updating ||
+      this.deletingActionId !== null ||
+      action.evaluation_id !== this.evaluationId
+    ) {
+      return;
+    }
+
+    const currentAction = this.actions.find(
+      item => item.id === action.id &&
+        item.evaluation_id === this.evaluationId
+    );
+
+    if (!currentAction) {
+      return;
+    }
+
+    this.cancelDelete();
+    this.selectedDetailsAction = currentAction;
+    this.activeModal = 'details';
+    this.lockBodyScroll();
+  }
+
+  closeDetails(): void {
+    if (this.activeModal !== 'details') {
+      return;
+    }
+
+    this.selectedDetailsAction = null;
+    this.activeModal = null;
+    this.unlockBodyScroll();
+  }
+
+  editFromDetails(action: ImprovementAction): void {
+    if (
+      !this.canEditAction ||
+      this.activeModal !== 'details' ||
+      this.selectedDetailsAction?.id !== action.id
+    ) {
+      return;
+    }
+
+    const selectedAction = this.selectedDetailsAction;
+
+    this.startEditing(selectedAction);
+
+    if (this.editingActionId === selectedAction.id) {
+      this.selectedDetailsAction = null;
+    }
+  }
+
+  deleteFromDetails(actionId: number): void {
+    if (
+      !this.canDeleteAction ||
+      this.activeModal !== 'details' ||
+      this.selectedDetailsAction?.id !== actionId
+    ) {
+      return;
+    }
+
+    this.requestDelete(actionId);
+  }
+
   toggleCreateForm(): void {
+    if (
+      this.activeModal !== null &&
+      this.activeModal !== 'create'
+    ) {
+      return;
+    }
+
+    if (
+      this.activeModal !== 'create' &&
+      !this.canCreateAction
+    ) {
+      return;
+    }
+
     if (this.saving || this.updating) {
       return;
     }
@@ -633,6 +888,7 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
   resetCreateForm(): void {
     this.newAction = {
       indicator_id: null,
+      title: '',
       gap_description: '',
       description: '',
       priority: 'MEDIUM',
@@ -644,6 +900,7 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
 
   createAction(): void {
     if (
+      !this.canCreateAction ||
       !this.hasValidContext ||
       this.evaluationId === null ||
       this.saving
@@ -653,6 +910,7 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
 
     const payload: ImprovementActionCreate = {
       ...this.newAction,
+      title: this.newAction.title.trim(),
       gap_description: this.newAction.gap_description.trim(),
       description: this.newAction.description.trim(),
       responsible: this.newAction.responsible.trim(),
@@ -660,12 +918,18 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
     };
 
     if (
+      !payload.title ||
       !payload.gap_description ||
       !payload.description ||
       !payload.responsible ||
       !payload.target_date
     ) {
       this.formError = 'Completa todos los campos obligatorios.';
+      return;
+    }
+
+    if (payload.title.length > 255) {
+      this.formError = 'El título no puede superar los 255 caracteres.';
       return;
     }
 
@@ -700,7 +964,17 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
 
 
   startEditing(action: ImprovementAction): void {
-    if (this.updating || this.saving) {
+    if (
+      !this.canEditAction ||
+      action.evaluation_id !== this.evaluationId ||
+      this.updating ||
+      this.saving ||
+      this.deletingActionId !== null ||
+      (
+        this.activeModal !== null &&
+        this.activeModal !== 'details'
+      )
+    ) {
       return;
     }
 
@@ -711,6 +985,7 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
 
     this.editAction = {
       indicator_id: action.indicator_id,
+      title: action.title,
       gap_description: action.gap_description,
       description: action.description,
       priority: action.priority,
@@ -735,6 +1010,7 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
 
   updateAction(): void {
     if (
+      !this.canEditAction ||
       !this.hasValidContext ||
       this.evaluationId === null ||
       this.editingActionId === null ||
@@ -745,6 +1021,7 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
 
     const payload: ImprovementActionUpdate = {
       ...this.editAction,
+      title: this.editAction.title?.trim(),
       gap_description: this.editAction.gap_description?.trim(),
       description: this.editAction.description?.trim(),
       responsible: this.editAction.responsible?.trim(),
@@ -752,6 +1029,7 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
     };
 
     if (
+      !payload.title ||
       !payload.gap_description ||
       !payload.description ||
       !payload.responsible ||
@@ -760,6 +1038,11 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
       !payload.status
     ) {
       this.editError = 'Completa todos los campos obligatorios.';
+      return;
+    }
+
+    if (payload.title.length > 255) {
+      this.editError = 'El título no puede superar los 255 caracteres.';
       return;
     }
 
@@ -788,17 +1071,97 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
     });
   }
 
+  get selectedDeleteAction(): ImprovementAction | null {
+    if (
+      this.activeModal !== 'delete' ||
+      !this.hasValidContext
+    ) {
+      return null;
+    }
+
+    return this.actions.find(action =>
+      action.id === this.confirmDeleteActionId &&
+      action.evaluation_id === this.evaluationId
+    ) ?? null;
+  }
+
+  private restoreDeleteFocus(
+    actionId: number,
+    origin: 'card' | 'details',
+    removed: boolean
+  ): void {
+    afterNextRender(() => {
+      if (
+        this.activeModal !== null ||
+        !this.hasValidContext
+      ) {
+        return;
+      }
+
+      const article = this.document
+        .getElementById(`plan-action-title-${actionId}`)
+        ?.closest('.plan-action-card');
+
+      const selector = origin === 'details'
+        ? '.plan-action-card__details-button'
+        : '.plan-action-menu-trigger';
+
+      const trigger = removed
+        ? null
+        : article?.querySelector<HTMLElement>(selector);
+
+      const fallback = this.document
+        .getElementById('plan-actions-heading');
+
+      if (trigger && !trigger.hasAttribute('disabled')) {
+        trigger.focus();
+      } else {
+        fallback?.focus();
+      }
+    }, { injector: this.injector });
+  }
+
   requestDelete(actionId: number): void {
     if (
+      !this.canDeleteAction ||
       this.deletingActionId !== null ||
       this.updating ||
-      this.saving
+      this.saving ||
+      this.loading ||
+      (
+        this.activeModal !== null &&
+        this.activeModal !== 'details'
+      )
     ) {
       return;
     }
 
+    const action = this.actions.find(item =>
+      item.id === actionId &&
+      item.evaluation_id === this.evaluationId
+    );
+
+    if (!action) {
+      return;
+    }
+
+    if (
+      this.activeModal === 'details' &&
+      this.selectedDetailsAction?.id !== actionId
+    ) {
+      return;
+    }
+
+    this.deleteOrigin = this.activeModal === 'details'
+      ? 'details'
+      : 'card';
+
+    this.selectedDetailsAction = null;
     this.confirmDeleteActionId = actionId;
     this.deleteError = null;
+    this.activeModal = 'delete';
+
+    this.lockBodyScroll();
   }
 
   cancelDelete(): void {
@@ -806,13 +1169,29 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
       return;
     }
 
+    const actionId = this.confirmDeleteActionId;
+    const origin = this.deleteOrigin;
+
     this.confirmDeleteActionId = null;
     this.deleteError = null;
+    this.deleteOrigin = 'card';
+
+    if (this.activeModal === 'delete') {
+      this.activeModal = null;
+      this.unlockBodyScroll();
+
+      if (actionId !== null) {
+        this.restoreDeleteFocus(actionId, origin, false);
+      }
+    }
   }
 
   deleteAction(): void {
     if (
+      !this.canDeleteAction ||
       !this.hasValidContext ||
+      this.activeModal !== 'delete' ||
+      !this.selectedDeleteAction ||
       this.evaluationId === null ||
       this.confirmDeleteActionId === null ||
       this.deletingActionId !== null
@@ -833,19 +1212,29 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
       next: () => {
+        const origin = this.deleteOrigin;
+
         this.deletingActionId = null;
         this.confirmDeleteActionId = null;
         this.deleteError = null;
+        this.deleteOrigin = 'card';
+        this.activeModal = null;
 
-        if (this.editingActionId === actionId) {
-          this.cancelEditing();
-        }
+        this.unlockBodyScroll();
 
         this.loadActions();
         this.loadProgressMetrics();
+
+        this.restoreDeleteFocus(actionId, origin, true);
       },
       error: () => {
         this.deletingActionId = null;
+
+        if (!this.canDeleteAction) {
+          this.cancelDelete();
+          return;
+        }
+
         this.deleteError =
           'No se pudo eliminar la acción de mejora. Inténtalo nuevamente.';
       }

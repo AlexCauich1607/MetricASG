@@ -28,6 +28,7 @@ describe('ImprovementActionService', () => {
     id: actionId,
     evaluation_id: evaluationId,
     indicator_id: null,
+    title: 'Optimización energética',
     gap_description: 'Consumo energético elevado',
     description: 'Implementar iluminación LED',
     priority: 'HIGH',
@@ -57,6 +58,7 @@ describe('ImprovementActionService', () => {
 
   it('should create an improvement action', () => {
     const payload: ImprovementActionCreate = {
+      title: 'Optimización energética',
       gap_description: action.gap_description,
       description: action.description,
       priority: action.priority,

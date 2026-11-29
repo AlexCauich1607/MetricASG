@@ -15,6 +15,7 @@ export interface ImprovementAction {
   evaluation_id: number;
   indicator_id: number | null;
 
+  title: string;
   gap_description: string;
   description: string;
 
@@ -31,6 +32,7 @@ export interface ImprovementAction {
 export interface ImprovementActionCreate {
   indicator_id?: number | null;
 
+  title: string;
   gap_description: string;
   description: string;
 
@@ -42,6 +44,7 @@ export interface ImprovementActionCreate {
 export interface ImprovementActionUpdate {
   indicator_id?: number | null;
 
+  title?: string;
   gap_description?: string;
   description?: string;
 

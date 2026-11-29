@@ -1,190 +1,196 @@
-<article class="asg-card plan-action-card" [attr.data-status]="action.status">
+<article class="asg-card plan-action-card"
+    [attr.data-status]="action.status"
+    [attr.aria-labelledby]="'plan-action-title-' + action.id">
 
     <div class="plan-action-card__body">
 
-        <!-- Estado y prioridad -->
-
-
         <header class="plan-action-card__header">
 
-            <div class="plan-action-card__identity">
+            <span class="plan-action-badge plan-action-badge--status"
+                [attr.data-status]="action.status">
 
-                <span class="plan-action-card__icon" aria-hidden="true">
-
-                    <i class="bi bi-clipboard-check"></i>
-
+                <span aria-hidden="true">
+                    @switch (action.status) {
+                        @case ('PENDING') {
+                            <i class="bi bi-clock"></i>
+                        }
+                        @case ('IN_PROGRESS') {
+                            <i class="bi bi-arrow-repeat"></i>
+                        }
+                        @case ('COMPLETED') {
+                            <i class="bi bi-check-circle"></i>
+                        }
+                        @case ('CANCELLED') {
+                            <i class="bi bi-x-circle"></i>
+                        }
+                    }
                 </span>
-
-                <span class="plan-action-card__eyebrow">
-                    Acción de mejora
-                </span>
-
-            </div>
-
-            <span class="plan-action-badge plan-action-badge--status" [attr.data-status]="action.status">
-
-                @switch (action.status) {
-
-                @case ('PENDING') {
-                <i class="bi bi-clock" aria-hidden="true"></i>
-                }
-
-                @case ('IN_PROGRESS') {
-                <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
-                }
-
-                @case ('COMPLETED') {
-                <i class="bi bi-check-circle" aria-hidden="true"></i>
-                }
-
-                @case ('CANCELLED') {
-                <i class="bi bi-x-circle" aria-hidden="true"></i>
-                }
-
-                }
 
                 {{ statusLabel }}
 
             </span>
 
-        </header>
+            @if (canEdit || canDelete) {
 
+                <button type="button"
+                    class="plan-action-menu-trigger"
+                    [cdkMenuTriggerFor]="actionMenu"
+                    [disabled]="operationsDisabled"
+                    [attr.aria-label]="'Opciones de ' + action.title">
 
+                    <i class="bi bi-three-dots-vertical"
+                        aria-hidden="true"></i>
 
-        <div class="plan-action-card__content">
+                </button>
 
-            <h3 class="plan-action-card__title">
-                {{ action.description }}
-            </h3>
+                <ng-template #actionMenu>
 
-            <div class="plan-action-card__priority">
+                    <div cdkMenu
+                        class="plan-action-menu"
+                        aria-label="Operaciones de la acción">
 
-                <span class="plan-action-badge plan-action-badge--priority"
-                    [attr.data-priority]="action.priority">
+                        @if (canEdit) {
 
-                    <i class="bi bi-flag" aria-hidden="true"></i>
+                            <button type="button"
+                                cdkMenuItem
+                                class="plan-action-menu__item plan-edit-button"
+                                [cdkMenuItemDisabled]="operationsDisabled"
+                                (cdkMenuItemTriggered)="requestEdit()">
 
-                    Prioridad:
-                    {{ priorityLabel }}
+                                <i class="bi bi-pencil-square"
+                                    aria-hidden="true"></i>
 
-                </span>
+                                Editar acción
 
-            </div>
+                            </button>
 
-        </div>
+                        }
 
-        <!-- Acción propuesta -->
+                        @if (canDelete) {
 
-        <div class="plan-action-card__content">
+                            <button type="button"
+                                cdkMenuItem
+                                class="plan-action-menu__item plan-action-button--danger"
+                                [cdkMenuItemDisabled]="operationsDisabled"
+                                (cdkMenuItemTriggered)="requestDelete()">
 
+                                <i class="bi bi-trash"
+                                    aria-hidden="true"></i>
 
-            <dl class="plan-action-card__details">
+                                Eliminar
 
-                <!-- Responsable -->
+                            </button>
 
-                <div class="plan-action-detail">
-
-                    <span class="plan-action-detail__icon" aria-hidden="true">
-
-                        <i class="bi bi-person"></i>
-
-                    </span>
-
-                    <div class="plan-action-detail__content">
-
-                        <dt>Responsable</dt>
-
-                        <dd>
-                            {{ action.responsible }}
-                        </dd>
+                        }
 
                     </div>
 
+                </ng-template>
+
+            }
+
+        </header>
+
+        <div class="plan-action-card__content">
+
+            <h3 class="plan-action-card__title"
+                [id]="'plan-action-title-' + action.id">
+
+                {{ action.title }}
+
+            </h3>
+
+            <p class="plan-action-card__description">
+
+                {{ action.description }}
+
+            </p>
+
+        </div>
+
+        <dl class="plan-action-card__details">
+
+            <div class="plan-action-detail plan-action-detail--responsible">
+
+                <i class="bi bi-person plan-action-detail__icon"
+                    aria-hidden="true"></i>
+
+                <div class="plan-action-detail__content">
+
+                    <dt>Responsable</dt>
+
+                    <dd class="plan-action-card__responsible">
+
+                        {{ action.responsible }}
+
+                    </dd>
+
                 </div>
 
-                <!-- Fecha objetivo -->
+            </div>
 
-                <div class="plan-action-detail">
+            <div class="plan-action-card__metadata">
 
-                    <span class="plan-action-detail__icon" aria-hidden="true">
+                <div class="plan-action-detail plan-action-detail--date">
 
-                        <i class="bi bi-calendar-event"></i>
-
-                    </span>
+                    <i class="bi bi-calendar-event plan-action-detail__icon"
+                        aria-hidden="true"></i>
 
                     <div class="plan-action-detail__content">
 
                         <dt>Fecha objetivo</dt>
 
                         <dd>
-                            {{ action.target_date | date:'dd MMM yyyy':'UTC' }}
+                            <time [attr.datetime]="action.target_date">
+                                {{ action.target_date | date:'dd MMM yyyy':'UTC' }}
+                            </time>
                         </dd>
 
                     </div>
 
                 </div>
 
-            </dl>
+                <div class="plan-action-detail plan-action-detail--priority">
 
+                    <i class="bi bi-flag plan-action-detail__icon"
+                        aria-hidden="true"></i>
 
+                    <div class="plan-action-detail__content">
 
-            <div class="plan-action-card__gap">
+                        <dt>Prioridad</dt>
 
-                <span class="plan-action-card__gap-label">
+                        <dd>
+                            <span class="plan-action-badge plan-action-badge--priority"
+                                [attr.data-priority]="action.priority">
 
-                    <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                                {{ priorityLabel }}
 
-                    Brecha identificada
+                            </span>
+                        </dd>
 
-                </span>
+                    </div>
 
-                <p>
-                    {{ action.gap_description }}
-                </p>
+                </div>
 
             </div>
 
+        </dl>
 
-        </div>
+        <button type="button"
+            class="plan-action-card__details-button"
+            [disabled]="operationsDisabled"
+            [attr.aria-label]="'Ver detalles de ' + action.title"
+            (click)="detailsRequested.emit(action)">
+
+            <i class="bi bi-eye"
+                aria-hidden="true"></i>
+
+            Ver detalles
+
+        </button>
+
     </div>
 
-    <!-- Operaciones -->
 
-
-    <footer class="plan-action-card__footer">
-
-        <button type="button" class="asg-btn plan-action-button plan-action-button--danger"
-            [disabled]="updating || saving || deletingActionId !== null" (click)="deleteRequested.emit(action.id)">
-
-            <i class="bi bi-trash" aria-hidden="true"></i>
-
-            Eliminar
-
-        </button>
-
-        <button type="button" class="asg-btn asg-btn--primary plan-edit-button"
-            [disabled]="updating || saving || deletingActionId !== null" (click)="editRequested.emit(action)">
-
-            <i class="bi bi-pencil-square" aria-hidden="true"></i>
-
-            Editar acción
-
-        </button>
-
-    </footer>
-
-
-    <!-- Confirmación de eliminación -->
-
-    @if (confirmDeleteActionId === action.id) {
-
-    <app-plan-delete-confirmation
-        [actionId]="action.id"
-        [deletingActionId]="deletingActionId"
-        [deleteError]="deleteError"
-        (cancelled)="deleteCancelled.emit()"
-        (confirmed)="deleteConfirmed.emit()">
-    </app-plan-delete-confirmation>
-    }
 
 </article>

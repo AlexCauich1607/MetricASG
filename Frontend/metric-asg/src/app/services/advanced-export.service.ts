@@ -264,7 +264,8 @@ export class AdvancedExportService {
             'Fecha objetivo',
             'Estado',
             'Fecha de creación',
-            'Última actualización'
+            'Última actualización',
+            'Título'
         ];
 
         const priorityLabels: Record<ImprovementAction['priority'], string> = {
@@ -291,7 +292,8 @@ export class AdvancedExportService {
             action.target_date,
             statusLabels[action.status],
             action.created_at,
-            action.updated_at
+            action.updated_at,
+            action.title
         ]);
 
         return { headers, rows };
