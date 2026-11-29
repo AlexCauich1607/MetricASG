@@ -1,0 +1,1130 @@
+{% extends "corporate_report.html" %}
+{% block report_index %}{% include "components/index.html" %}{% endblock %}
+{% block interior %}
+{% for section in report_layout %}
+
+    {% set section_number = loop.index %}
+
+    {% for page_title in section.pages %}
+
+    <section class="report-section"
+             {% if loop.first %}
+             id="{{ section.id }}"
+             {% endif %}>
+
+        <div class="section-accent"></div>
+
+        <div class="section-eyebrow">
+            {{ "%02d" | format(section_number) }}
+            / {{ section.eyebrow }}
+        </div>
+
+        <h2 class="section-title
+                   {% if not loop.first %}continuation{% endif %}">
+            {{ page_title }}
+        </h2>
+
+        <p class="section-description">
+            {{ section.description }}
+        </p>
+
+        {% if section.id == "executive-summary" %}
+
+<div class="executive-summary">
+
+    <div class="executive-global">
+
+        <div class="global-main">
+
+            <div class="global-label">
+                Resultado global ASG
+            </div>
+
+            <div class="global-score">
+                {{ "%.2f" | format(summary.score) }}
+                <span>/ {{ summary.maximum }}</span>
+            </div>
+
+            <span class="global-maturity">
+                {{ summary.maturity }}
+            </span>
+
+        </div>
+
+        <div class="global-gauge">
+
+            <svg xmlns="http://www.w3.org/2000/svg"
+                 width="37mm"
+                 height="37mm"
+                 viewBox="0 0 100 100">
+
+                <circle cx="50" cy="50" r="34"
+                        fill="none"
+                        stroke="#FFFFFF"
+                        stroke-opacity=".18"
+                        stroke-width="9"/>
+
+                <circle cx="50" cy="50" r="34"
+                        fill="none"
+                        stroke="#A5D67F"
+                        stroke-width="9"
+                        stroke-linecap="round"
+                        stroke-dasharray="{{
+                            213.6283 * summary.score
+                            / summary.maximum
+                        }} 213.6283"
+                        transform="rotate(-90 50 50)"/>
+
+                <text x="50"
+                      y="55"
+                      text-anchor="middle"
+                      font-size="18"
+                      font-weight="700"
+                      fill="#FFFFFF">
+                    {{
+                        "%.0f" | format(
+                            summary.score
+                            / summary.maximum * 100
+                        )
+                    }}%
+                </text>
+
+            </svg>
+
+            <div class="gauge-caption">
+                Puntuación / máximo
+            </div>
+
+        </div>
+
+    </div>
+
+    <h3 class="executive-heading">
+        Desempeño por ámbito
+    </h3>
+
+    <div class="ambit-cards">
+
+        {% for ambit in summary.ambits %}
+
+        <div class="ambit-card">
+
+            <div class="ambit-card-header">
+
+                <span class="ambit-letter"
+                      style="color: {{ ambit.color }};
+                             background: {{ ambit.tint }};">
+                    {{ ambit.letter }}
+                </span>
+
+                <span class="ambit-name">
+                    {{ ambit.name }}
+                </span>
+
+            </div>
+
+            <div class="ambit-score">
+                {{ "%.2f" | format(ambit.score) }}
+                <span>/ {{ summary.maximum }}</span>
+            </div>
+
+            <svg xmlns="http://www.w3.org/2000/svg"
+                 width="100%"
+                 height="3mm"
+                 viewBox="0 0 200 10"
+                 preserveAspectRatio="none">
+
+                <rect width="200"
+                      height="10"
+                      rx="5"
+                      fill="#E2E8F0"/>
+
+                <rect width="{{
+                          ambit.score / summary.maximum * 200
+                      }}"
+                      height="10"
+                      rx="5"
+                      fill="{{ ambit.color }}"/>
+
+            </svg>
+
+            <div class="ambit-caption">
+                Resultado del ámbito
+            </div>
+
+        </div>
+
+        {% endfor %}
+
+    </div>
+
+    <h3 class="executive-heading">
+        Indicadores de seguimiento
+    </h3>
+
+    <div class="tracking-cards">
+
+        <div class="tracking-card">
+
+            <div class="tracking-label">
+                Variación histórica
+            </div>
+
+            {% if summary.delta is none %}
+
+                <div class="tracking-empty">
+                    Sin referencia
+                </div>
+
+                <div class="tracking-caption">
+                    No existe una evaluación anterior comparable.
+                </div>
+
+            {% else %}
+
+                <div class="tracking-value
+                    {% if summary.delta > 0 %}positive
+                    {% elif summary.delta < 0 %}negative
+                    {% else %}neutral{% endif %}">
+
+                    {% if summary.delta > 0 %}
+
+                        +{{ "%.2f" | format(summary.delta) }}
+
+                    {% elif summary.delta < 0 %}
+
+                        {{ "%.2f" | format(summary.delta) }}
+
+                    {% else %}
+
+                        0.00
+
+                    {% endif %}
+
+                </div>
+
+                <div class="tracking-caption">
+                    {% if summary.delta == 0 %}
+                        Sin variación respecto a la evaluación comparable.
+                    {% else %}
+                        Respecto a la evaluación anterior comparable.
+                    {% endif %}
+                </div>
+
+            {% endif %}
+
+        </div>
+
+        <div class="tracking-card">
+
+            <div class="tracking-label">
+                Progreso del plan
+            </div>
+
+            {% if plan.total == 0 %}
+
+                <div class="tracking-empty">
+                    Sin acciones
+                </div>
+
+                <div class="tracking-caption">
+                    No hay acciones de mejora registradas.
+                </div>
+
+            {% else %}
+
+                <div class="tracking-value">
+                    {{ "%.2f" | format(summary.progress) }}%
+                </div>
+
+                <div class="tracking-caption">
+                    {{ summary.completed_actions }}
+                    de {{ plan.active_total }} acciones computables completadas.
+                    {% if plan.cancelled %}{{ plan.cancelled }} {{ 'cancelada excluida' if plan.cancelled == 1 else 'canceladas excluidas' }}.{% endif %}
+                </div>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+    <h3 class="executive-heading">
+        Principales observaciones
+    </h3>
+
+    <div class="executive-observations">
+
+        {% for observation in summary.observations %}
+
+            <p>{{ observation }}</p>
+
+        {% else %}
+
+            <p>
+                No hay observaciones adicionales disponibles.
+            </p>
+
+        {% endfor %}
+
+    </div>
+
+</div>
+
+{% elif section.id == "asg-performance" and loop.first %}
+
+<div class="performance-content">
+
+    <div class="performance-radar">
+
+        <h3>Perfil de desempeño</h3>
+
+        <div class="performance-caption">
+            Distribución de las puntuaciones por ámbito
+        </div>
+
+        {% if performance.radar_available %}
+
+        <svg xmlns="http://www.w3.org/2000/svg"
+             width="100%"
+             height="76mm"
+             viewBox="0 0 440 220">
+
+            {% for ring in performance.rings %}
+
+            <polygon points="{{ ring }}"
+                     fill="none"
+                     stroke="#CBD5E1"
+                     stroke-width="1"/>
+
+            {% endfor %}
+
+            {% for axis in performance.axes %}
+
+            <line x1="220"
+                  y1="115"
+                  x2="{{ axis.x }}"
+                  y2="{{ axis.y }}"
+                  stroke="#CBD5E1"
+                  stroke-width="1"/>
+
+            {% endfor %}
+
+            <polygon points="{{ performance.polygon }}"
+                     fill="#5D9732"
+                     fill-opacity=".18"
+                     stroke="#5D9732"
+                     stroke-width="2.5"
+                     stroke-linejoin="round"/>
+
+            {% for point in performance.points %}
+
+            <circle cx="{{ point.x }}"
+                    cy="{{ point.y }}"
+                    r="4"
+                    fill="{{ point.color }}"/>
+
+            {% endfor %}
+
+            {% for tick in performance.radar_ticks %}
+
+            <text x="227"
+                  y="{{ tick.y }}"
+                  font-size="8"
+                  fill="#64748B">
+                {{ tick.label }}
+            </text>
+
+            {% endfor %}
+
+            {% for label in performance.labels %}
+
+            <text x="{{ label.x }}"
+                  y="{{ label.y }}"
+                  text-anchor="{{ label.anchor }}"
+                  font-size="12"
+                  font-weight="700"
+                  fill="{{ label.color }}">
+                {{ label.name }}
+            </text>
+
+            <text x="{{ label.x }}"
+                  y="{{ label.y + 15 }}"
+                  text-anchor="{{ label.anchor }}"
+                  font-size="11"
+                  font-weight="700"
+                  fill="#334155">
+                {{ label.score }}
+            </text>
+
+            {% endfor %}
+
+        </svg>
+
+        <div class="radar-legend">
+            <span class="radar-swatch"></span>
+            Perfil de la evaluación
+        </div>
+
+        {% else %}
+
+        <div class="performance-unavailable">
+
+            <strong>
+                Perfil completo no disponible
+            </strong>
+
+            <p>
+                No se dispone de todas las puntuaciones
+                necesarias para construir la gráfica radar.
+            </p>
+
+        </div>
+
+        {% endif %}
+
+    </div>
+
+    <h3 class="performance-heading">
+        Comparación por ámbito
+    </h3>
+
+    <div class="performance-bars">
+
+        {% for ambit in performance.ambits %}
+
+        <div class="performance-bar-row">
+
+            <div class="performance-bar-name">
+                <a class="performance-ambit-link"
+                   href="#ambit-performance-{{ ambit.letter }}">
+                    {{ ambit.name }}
+                </a>
+            </div>
+
+            <div class="performance-bar-track">
+
+                {% if ambit.score is not none %}
+
+                <svg xmlns="http://www.w3.org/2000/svg"
+                     width="100%"
+                     height="5mm"
+                     viewBox="0 0 200 12"
+                     preserveAspectRatio="none">
+
+                    <rect width="200"
+                          height="12"
+                          rx="3"
+                          fill="#E2E8F0"/>
+
+                    <rect width="{{ ambit.bar_width }}"
+                          height="12"
+                          rx="3"
+                          fill="{{ ambit.color }}"/>
+
+                </svg>
+
+                {% else %}
+
+                <div class="performance-bar-empty">
+                    Sin información
+                </div>
+
+                {% endif %}
+
+            </div>
+
+            <div class="performance-bar-value">
+
+                {% if ambit.score is not none %}
+                    {{ "%.2f" | format(ambit.score) }}
+                {% else %}
+                    &mdash;
+                {% endif %}
+
+            </div>
+
+        </div>
+
+        {% endfor %}
+
+        <div class="performance-axis-row">
+
+            <div class="performance-bar-name"></div>
+
+            <div class="performance-axis">
+
+                {% for tick in performance.axis_ticks %}
+                    <span>{{ tick }}</span>
+                {% endfor %}
+
+            </div>
+
+            <div class="performance-bar-value"></div>
+
+        </div>
+
+    </div>
+
+    <h3 class="performance-heading">
+        Lectura de resultados
+    </h3>
+
+    {% if performance.uniform %}
+
+        <div class="performance-uniform">
+
+            <strong>Desempeño uniforme</strong>
+
+            <p>
+                Los tres ámbitos presentan la misma
+                puntuación:
+                {{ "%.2f" | format(performance.maximum_score) }}.
+            </p>
+
+        </div>
+
+    {% elif performance.radar_available %}
+
+        <div class="performance-extremes">
+
+            <div class="performance-extreme highest">
+
+                <div class="extreme-label">
+                    Mayor puntuación
+                    {% if performance.highest | length > 1 %}
+                        · Empate
+                    {% endif %}
+                </div>
+
+                <div class="extreme-name">
+                    {{ performance.highest | join(' y ') }}
+                </div>
+
+                <div class="extreme-value">
+                    {{ "%.2f" | format(
+                        performance.maximum_score
+                    ) }}
+                </div>
+
+            </div>
+
+            <div class="performance-extreme lowest">
+
+                <div class="extreme-label">
+                    Menor puntuación
+                    {% if performance.lowest | length > 1 %}
+                        · Empate
+                    {% endif %}
+                </div>
+
+                <div class="extreme-name">
+                    {{ performance.lowest | join(' y ') }}
+                </div>
+
+                <div class="extreme-value">
+                    {{ "%.2f" | format(
+                        performance.minimum_score
+                    ) }}
+                </div>
+
+            </div>
+
+        </div>
+
+    {% else %}
+
+        <div class="performance-uniform">
+
+            <strong>Información parcial</strong>
+
+            <p>
+                No se establece una clasificación completa
+                entre ámbitos cuando faltan puntuaciones.
+            </p>
+
+        </div>
+
+    {% endif %}
+
+    <div class="performance-note">
+        Las puntuaciones no equivalen por sí mismas
+        a cumplimiento normativo.
+    </div>
+
+</div>
+
+{% elif section.id == "asg-performance" and not loop.first %}
+
+{% set detail = ambit_details[loop.index0 - 1] %}
+
+<div class="ambit-detail"
+     style="--ambit-color: {{ detail.color }};
+            --ambit-tint: {{ detail.tint }};">
+
+    <div class="ambit-result"
+         id="ambit-performance-{{ detail.letter }}"
+         style="background: {{ detail.tint }};
+                border-left: 1.5mm solid {{ detail.color }};">
+
+        <div class="ambit-result-main">
+
+            <div class="ambit-result-label">
+                Resultado del ámbito
+            </div>
+
+            <div class="ambit-result-score">
+                {{ "%.2f" | format(detail.score) }}
+                <span>/ {{ detail.maximum }}</span>
+            </div>
+
+            <div class="ambit-result-maturity">
+                {{ detail.maturity }}
+            </div>
+
+            <div class="ambit-result-caption">
+                {% if detail.indicators %}
+                    {{ detail.indicators | length }}
+                    indicadores con puntuación disponible
+                {% else %}
+                    Desglose individual no disponible
+                {% endif %}
+            </div>
+
+        </div>
+
+        <div class="ambit-result-gauge">
+
+            <svg xmlns="http://www.w3.org/2000/svg"
+                 width="35mm"
+                 height="35mm"
+                 viewBox="0 0 100 100">
+
+                <circle cx="50" cy="50" r="34"
+                        fill="none"
+                        stroke="#FFFFFF"
+                        stroke-width="9"/>
+
+                <circle cx="50" cy="50" r="34"
+                        fill="none"
+                        stroke="{{ detail.color }}"
+                        stroke-width="9"
+                        stroke-linecap="round"
+                        stroke-dasharray="{{ detail.gauge_length }}
+                                          213.6283"
+                        transform="rotate(-90 50 50)"/>
+
+                <text x="50"
+                      y="56"
+                      font-size="19"
+                      font-weight="700"
+                      text-anchor="middle"
+                      fill="#00245D">
+                    {{ detail.percentage }}%
+                </text>
+
+            </svg>
+
+            <div class="ambit-result-caption">
+                Puntuación / máximo
+            </div>
+
+        </div>
+
+    </div>
+
+    <h3 class="ambit-detail-heading">
+        Resultados por indicador
+    </h3>
+
+    {% if detail.indicators %}
+
+        {% if detail.groups %}
+
+            {% for group in detail.groups %}
+
+            <h4 class="ambit-group-title">
+                {{ group.name }}
+            </h4>
+
+            {% for indicator in group.indicators %}
+
+            <div class="ambit-indicator-row">
+
+                <div class="ambit-indicator-name">
+                    {{ indicator.code }}
+                    {{ indicator.title or "" }}
+                </div>
+
+                <div class="ambit-indicator-bar">
+
+                    <svg xmlns="http://www.w3.org/2000/svg"
+                         width="100%"
+                         height="3mm"
+                         viewBox="0 0 200 10"
+                         preserveAspectRatio="none">
+
+                        <rect width="200"
+                              height="10"
+                              rx="3"
+                              fill="#E2E8F0"/>
+
+                        <rect width="{{ indicator.bar_width }}"
+                              height="10"
+                              rx="3"
+                              fill="{{ detail.color }}"/>
+
+                    </svg>
+
+                </div>
+
+                <div class="ambit-indicator-value">
+                    {{ "%.2f" | format(indicator.score) }}
+                </div>
+
+            </div>
+
+            {% endfor %}
+            {% endfor %}
+
+        {% else %}
+
+            {% for indicator in detail.indicators %}
+
+            <div class="ambit-indicator-row">
+
+                <div class="ambit-indicator-name">
+                    {{ indicator.code }}
+                    {{ indicator.title or "" }}
+                </div>
+
+                <div class="ambit-indicator-bar">
+
+                    <svg xmlns="http://www.w3.org/2000/svg"
+                         width="100%"
+                         height="3mm"
+                         viewBox="0 0 200 10"
+                         preserveAspectRatio="none">
+
+                        <rect width="200"
+                              height="10"
+                              rx="3"
+                              fill="#E2E8F0"/>
+
+                        <rect width="{{ indicator.bar_width }}"
+                              height="10"
+                              rx="3"
+                              fill="{{ detail.color }}"/>
+
+                    </svg>
+
+                </div>
+
+                <div class="ambit-indicator-value">
+                    {{ "%.2f" | format(indicator.score) }}
+                </div>
+
+            </div>
+
+            {% endfor %}
+
+        {% endif %}
+
+        <div class="ambit-scale-note">
+            Escala documentada: {{ method_notes.minimum }} a {{ summary.maximum }} puntos.
+            Las barras representan la puntuación
+            respecto al máximo de la escala.
+        </div>
+
+    {% else %}
+
+        <div class="ambit-empty">
+            No se dispone del desglose individual
+            de los indicadores de este ámbito.
+        </div>
+
+    {% endif %}
+
+    <table class="ambit-feedback-table">
+
+        <thead>
+            <tr>
+                <th>
+                    <div class="ambit-feedback-label">
+                        {{ detail.name }}
+                    </div>
+                    Interpretación metodológica
+                </th>
+            </tr>
+        </thead>
+
+        <tbody>
+
+        {% if detail.feedback %}
+
+            {% for paragraph in detail.feedback %}
+
+            <tr>
+                <td style="border-left: 1.2mm solid {{ detail.color }};">
+                    {{ paragraph }}
+                </td>
+            </tr>
+
+            {% endfor %}
+
+        {% else %}
+
+            <tr>
+                <td style="border-left: 1.2mm solid {{ detail.color }};">
+                    No hay retroalimentación metodológica
+                    disponible para este resultado.
+                </td>
+            </tr>
+
+        {% endif %}
+
+        </tbody>
+
+    </table>
+
+    <div class="ambit-navigation">
+
+        <a href="#asg-performance">
+            Volver al desempeño ASG
+        </a>
+
+        {% if detail.indicators %}
+
+        <a href="#indicator-detail-{{ detail.letter }}">
+            Consultar detalle de indicadores
+        </a>
+
+        <a href="#report-index">
+            Volver al índice
+        </a>
+
+        {% endif %}
+
+    </div>
+
+</div>
+
+{% if detail.indicators %}
+
+<div class="ambit-indicator-detail">
+
+    <table class="ambit-indicator-table">
+
+        <colgroup>
+            <col style="width: 12%;">
+            <col style="width: 56%;">
+            <col style="width: 20%;">
+            <col style="width: 12%;">
+        </colgroup>
+
+        <thead>
+
+            <tr class="ambit-editorial-header">
+
+                <th colspan="4">
+
+                    <div class="ambit-continuation-label">
+                        {{ detail.name }} / Detalle de indicadores
+                    </div>
+
+                    <h3 class="ambit-detail-heading"
+                        id="indicator-detail-{{ detail.letter }}">
+                        Preguntas y resultados
+                    </h3>
+
+                    <div class="ambit-table-description">
+                        Puntuaciones individuales registradas
+                        en la evaluación.
+                    </div>
+
+                </th>
+
+            </tr>
+
+            <tr class="ambit-column-header">
+                <th>Código</th>
+                <th>Indicador evaluado</th>
+                <th>Nivel de madurez</th>
+                <th>Puntos</th>
+            </tr>
+
+        </thead>
+
+        <tbody>
+
+            {% for indicator in detail.indicators %}
+
+            <tr>
+                <td>{{ indicator.code }}</td>
+                <td>
+                    {% if indicator.title %}
+                        <strong>{{ indicator.title }}</strong>
+                    {% endif %}
+                    <div>{{ indicator.question }}</div>
+                </td>
+                <td class="indicator-maturity"
+                    style="color: {{ indicator.maturity_color }};">
+                    {{ indicator.maturity }}
+                </td>
+
+                <td>
+                    {{ "%.2f" | format(indicator.score) }}
+                </td>
+            </tr>
+
+            {% endfor %}
+
+        </tbody>
+
+    </table>
+
+    <div class="ambit-distribution"
+         style="background: {{ detail.tint }};">
+
+        <div class="ambit-distribution-title">
+            Distribución por nivel de madurez
+        </div>
+
+        <div class="ambit-distribution-items">
+
+            {% for level in detail.distribution %}
+
+            <div class="ambit-distribution-item">
+
+                <div class="ambit-distribution-value"
+                     style="color: {{ level.color }};">
+                    {{ level.count }}
+                </div>
+
+                <div class="ambit-distribution-name">
+                    {{ level.name }}
+                </div>
+
+            </div>
+
+            {% endfor %}
+
+        </div>
+
+    </div>
+
+    <div class="ambit-table-description">
+
+        {{ detail.indicators | length }}
+        indicadores con puntuación disponible
+        · Escala documentada de {{ method_notes.minimum }} a {{ summary.maximum }} puntos.
+
+    </div>
+
+    <div class="ambit-navigation">
+
+        <a href="#ambit-performance-{{ detail.letter }}">
+            Volver al desempeño del ámbito
+        </a>
+
+        <a href="#asg-performance">
+            Desempeño ASG general
+        </a>
+
+    </div>
+
+</div>
+
+{% endif %}
+
+{% elif section.id == "historical-analysis" and loop.first %}
+
+<div class="hist-kpis">
+{% for label,value,note in history.kpis %}
+<div class="hist-kpi{% if loop.last %} hist-variation {{ history.delta_state }}{% endif %}"><div class="hist-label">{{ label }}</div><strong>{{ value }}</strong><div class="hist-note">{{ note }}</div></div>
+{% endfor %}
+</div>
+<h3 class="hist-heading">Evolución global ASG</h3>
+{% if history.points %}
+<div class="hist-graph">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 170" style="width:100%;height:58mm">
+{% for tick in history.ticks %}
+<line x1="48" y1="{{ 130-(tick-method_notes.minimum)*108/(summary.maximum-method_notes.minimum) }}" x2="424" y2="{{ 130-(tick-method_notes.minimum)*108/(summary.maximum-method_notes.minimum) }}" stroke="#CBD5E1" stroke-dasharray="3 3"/>
+<text x="26" y="{{ 134-(tick-method_notes.minimum)*108/(summary.maximum-method_notes.minimum) }}" text-anchor="end" font-size="10" fill="#64748B">{{ tick }}</text>
+{% endfor %}
+{% for segment in history.segments %}
+<line x1="{{ segment[0].x }}" y1="{{ segment[0].y }}" x2="{{ segment[1].x }}" y2="{{ segment[1].y }}" stroke="#315D91" stroke-width="2.2"/>
+{% endfor %}
+{% for missing in history.missing %}
+<line x1="{{ missing.x }}" x2="{{ missing.x }}" y1="22" y2="130" stroke="#94A3B8" stroke-dasharray="3 3"/>
+{% if missing.label %}<text x="{{ missing.x }}" y="16" font-size="9" text-anchor="middle" fill="#64748B">N/D</text><text x="{{ missing.x }}" y="148" font-size="8" text-anchor="middle" fill="#64748B">{{ missing.date }}</text>{% endif %}
+{% endfor %}
+{% for point in history.points %}
+<circle cx="{{ point.x }}" cy="{{ point.y }}" r="3.5" fill="#315D91"/>
+{% if point.label %}
+<text x="{{ point.x }}" y="{{ point.y-8 }}" font-size="9" text-anchor="middle" fill="#00245D">{{ point.score }}</text>
+<text x="{{ point.x }}" y="148" font-size="8" text-anchor="middle" fill="#64748B">{{ point.date }}</text>
+{% endif %}
+{% endfor %}
+</svg>
+<div class="hist-note">Últimas {{ history.window_count }} de {{ history.series_count }} evaluaciones de la metodología seleccionada. Eje vertical: {{ method_notes.minimum }}–{{ summary.maximum }} puntos. Fechas a escala temporal. Los datos ausentes interrumpen la línea; N/D indica una puntuación no disponible.</div>
+</div>
+{% endif %}
+{% if history.message %}<div class="hist-notice">{{ history.message }}</div>{% endif %}
+<table class="hist-table">
+<thead><tr class="hist-editorial"><th colspan="6">Historial de evaluaciones</th></tr><tr><th>Evaluación</th><th>Fecha</th><th>Versión</th><th>Resultado</th><th>Madurez</th><th>Referencia</th></tr></thead>
+<tbody>
+{% for row in history.rows %}
+<tr {% if row.current %}class="hist-current"{% endif %}><td>{{ row.id_label }}</td><td>{{ row.date_label }}</td><td>{{ row.version }}</td><td>{{ row.score_label }}</td><td>{{ row.maturity_label }}</td><td>{{ row.reference }}</td></tr>
+{% endfor %}
+</tbody></table>
+<div class="hist-closure"><div class="hist-note"> Las versiones distintas no se comparan directamente.</div><div class="hist-closure-links"><a class="hist-link" href="#historical-comparison">Consultar comparativa</a><a class="hist-link" href="#report-index">Volver al índice</a></div></div>
+
+{% elif section.id == "historical-analysis" %}
+
+<div class="hist-kpis" id="historical-comparison">
+{% for label,value,note in history.kpis %}
+<div class="hist-kpi{% if loop.last %} hist-variation {{ history.delta_state }}{% endif %}"><div class="hist-label">{{ label }}</div><strong>{{ value }}</strong><div class="hist-note">{{ note }}</div></div>
+{% endfor %}
+</div>
+{% if history.valid %}
+<div class="hist-note">Referencia anterior: #{{ "%03d"|format(history.previous.evaluation_id) }} · Evaluación actual: #{{ evaluation_id }} · {{ history.previous.version }}</div>
+<h3 class="hist-heading">Comparación por ámbito</h3>
+<div class="hist-note">Anterior: gris · Actual: color del ámbito · Escala gráfica 0–{{ summary.maximum }}</div>
+{% for row in history.comparison %}
+<div class="hist-bars">
+<div class="hist-bar-title">{{ row.name }} <span style="color:{{ row.delta_color }}">{{ row.delta }} puntos</span></div>
+{% for label,value,color in [('Anterior',row.previous,'#94A3B8'),('Actual',row.current,row.color)] %}
+<div class="hist-bar-row"><span>{{ label }}</span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 9" preserveAspectRatio="none"><rect width="200" height="9" rx="2" fill="#E2E8F0"/><rect width="{{ value/summary.maximum*200 }}" height="9" rx="2" fill="{{ color }}"/></svg><b>{{ "%.2f"|format(value) }}</b></div>
+{% endfor %}
+</div>
+{% endfor %}
+<table class="hist-table"><thead><tr class="hist-editorial"><th colspan="4">Variaciones de madurez</th></tr><tr><th>Ámbito</th><th>Anterior</th><th>Actual</th><th>Cambio</th></tr></thead><tbody>
+{% for row in history.comparison %}<tr><td>{{ row.name }}</td><td>{{ row.previous_maturity }}</td><td>{{ row.current_maturity }}</td><td>{{ row.change }}</td></tr>{% endfor %}
+</tbody></table>
+<div class="hist-notice">Lectura de resultados: {{ history.insight }}</div>
+{% else %}
+<div class="hist-notice">{{ history.message }} No se calculan diferencias ni cambios de madurez.</div>
+<h3 class="hist-heading">Resultados actuales</h3>
+<div class="hist-note">Puntuaciones respecto al máximo de {{ summary.maximum }} puntos; no representan cumplimiento normativo.</div>
+{% for row in history.comparison %}
+<div class="hist-bars"><div class="hist-bar-title">{{ row.name }} <span>{{ row.current_maturity }}</span></div>
+<div class="hist-bar-row"><span>Actual</span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 9" preserveAspectRatio="none"><rect width="200" height="9" rx="2" fill="#E2E8F0"/><rect width="{{ row.current/summary.maximum*200 }}" height="9" rx="2" fill="{{ row.color }}"/></svg><b>{{ "%.2f"|format(row.current) }}</b></div></div>
+{% endfor %}
+{% endif %}
+<a class="hist-link" href="#historical-analysis">Volver a evolución histórica</a>
+
+{% elif section.id == "benchmark" %}
+
+<div class="bench-content">
+<div class="hist-kpis">
+{% for label,value,note in benchmark.kpis %}
+<div class="hist-kpi{% if loop.last %} hist-variation {{ benchmark.state }}{% endif %}"><div class="hist-label">{{ label }}</div><strong>{{ value }}</strong><div class="hist-note">{{ note }}</div></div>
+{% endfor %}
+</div>
+<h3 class="hist-heading">Grupo de referencia</h3>
+<div class="bench-context">
+<div><small>Sector económico</small><b>{{ sector }}</b></div>
+<div><small>Tamaño empresarial</small><b>{{ size }}</b></div>
+<div><small>Metodología</small><b>{{ methodology }}</b></div>
+<div><small>Disponibilidad</small><b>{{ benchmark.availability }}</b></div>
+</div>
+{% if not benchmark.available %}<div class="hist-notice">Comparación no disponible. No hay información agregada suficiente para publicar resultados de forma segura.</div>{% endif %}
+<h3 class="hist-heading">{% if benchmark.available %}Comparación por ámbito{% else %}Resultados propios{% endif %}</h3>
+<div class="hist-note">Empresa: color del ámbito · Grupo: gris · Escala gráfica 0–{{ summary.maximum }} puntos.</div>
+{% for row in benchmark.rows %}
+<div class="hist-bars bench-bars">
+<div class="hist-bar-title">{{ row.name }} <span style="color:{{ row.delta_color }}">{% if row.average is not none %}{{ row.delta }} puntos{% else %}Sin referencia{% endif %}</span></div>
+{% for label,value,color in [('Empresa',row.own,row.color),('Grupo',row.average,'#94A3B8')] %}
+<div class="hist-bar-row"><span>{{ label }}</span>{% if value is not none %}<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 9" preserveAspectRatio="none"><rect width="200" height="9" rx="2" fill="#E2E8F0"/><rect width="{{ value/summary.maximum*200 }}" height="9" rx="2" fill="{{ color }}"/></svg><b>{{ '%.2f'|format(value) }}</b>{% else %}<span class="bench-missing">N/D — referencia no disponible</span>{% endif %}</div>
+{% endfor %}
+</div>
+{% endfor %}
+<div class="hist-notice"><b>Lectura de resultados</b><div>{{ benchmark.insight }}</div></div>
+<div class="bench-closure"><div class="hist-note">Privacidad: únicamente se presentan estadísticas agregadas autorizadas. Se excluye la empresa evaluada. La referencia corresponde a la consulta, no necesariamente a la fecha de evaluación.</div><div class="hist-note">Consulta: {{ method_notes.cutoff }}.  No representan cumplimiento normativo.</div><div class="hist-closure-links"><a class="hist-link" href="#asg-performance">Volver al desempeño ASG</a><a class="hist-link" href="#report-index">Volver al índice</a></div></div>
+</div>
+
+{% elif section.id == "findings" and loop.first %}
+<div class="finding-nav"><a href="#recommendations">Consultar recomendaciones</a> · <a href="#report-index">Volver al índice</a></div>
+<div class="hist-kpis">{% for l in findings.levels %}<div class="hist-kpi"><div class="hist-label">{{ l.name }}</div><strong style="color:{{ l.color }}">{{ l.count }}</strong><div class="hist-note">Indicadores · {{ '%.1f'|format(l.percent) }}%</div></div>{% endfor %}</div>
+<h3 class="hist-heading">Distribución de madurez</h3>
+{% if findings.total %}<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 14" style="width:100%;height:7mm" preserveAspectRatio="none">{% for l in findings.levels %}<rect x="{{ l.x }}" width="{{ l.percent*4 }}" height="14" fill="{{ l.color }}"/>{% endfor %}</svg>{% endif %}
+<div class="hist-note">{{ findings.total }} indicadores con puntuación y madurez disponibles.{% if findings.missing %} Desglose no disponible: {{ findings.missing|join(', ') }}.{% endif %}{% if findings.unknown %} {{ findings.unknown }} registros sin datos suficientes.{% endif %}</div>
+<h3 class="hist-heading">Principales hallazgos</h3>
+{% for a in findings.ambits %}<div class="finding-card" style="border-left-color:{{ a.color }}"><b>{{ a.name }} · {{ a.score }} / {{ summary.maximum }} · {{ a.maturity }}</b><div>{% if a.total %}Nivel básico: {{ a.basic }} · Nivel avanzado: {{ a.advanced }} · Disponibles: {{ a.total }}.{% else %}Desglose individual no disponible.{% endif %}</div></div>{% endfor %}
+{% if findings.opportunities %}<table class="hist-table finding-table"><colgroup><col style="width:12%"/><col style="width:70%"/><col style="width:18%"/></colgroup><thead><tr class="hist-editorial"><th colspan="3">Oportunidades de mejora</th></tr><tr><th style="width:12%">Código</th><th style="width:67%">Indicador evaluado</th><th>Puntos</th></tr></thead><tbody>{% for r in findings.opportunities %}<tr><td>{{ r.code }}</td><td>{{ r.question }}</td><td>{{ '%.2f'|format(r.score) }}</td></tr>{% endfor %}</tbody></table>{% else %}<div class="hist-notice">No se identifican indicadores de nivel básico entre los datos disponibles.</div>{% endif %}
+<div class="hist-note">Oportunidades analíticas, no brechas formalmente registradas ni evidencia de incumplimiento normativo. </div>
+{% elif section.id == "findings" %}
+<div id="recommendations" class="finding-nav"><a href="#findings">Volver a hallazgos</a> · <a href="#improvement-plan">Consultar plan</a> · <a href="#report-index">Volver al índice</a></div>
+<h3 class="hist-heading">Orientaciones metodológicas</h3><div class="hist-note">Retroalimentación asociada al ámbito y nivel de madurez registrado. Consulte su interpretación completa en el desempeño individual.</div>
+{% for a in findings.ambits %}<div class="finding-card" style="border-left-color:{{ a.color }}"><b>{{ a.name }} · {{ a.maturity }}</b><div>{% if a.feedback %}<a href="#ambit-performance-{{ a.letter }}">Consultar retroalimentación metodológica</a>{% else %}Retroalimentación no disponible.{% endif %}</div></div>{% endfor %}
+{% if findings.authorized %}<h3 class="hist-heading">Propuestas asistidas por IA</h3><div class="hist-note">Propuestas registradas. Se muestra la propuesta original; la acción aceptada puede contener modificaciones humanas. No acredita cumplimiento normativo.</div>
+{% if not findings.recommendations %}<div class="hist-notice">No hay recomendaciones vigentes disponibles.</div>{% endif %}
+{% if findings.recommendations %}<table class="proposal-pages"><thead><tr><th><div class="proposal-repeat-title">Recomendaciones · Propuestas asistidas por IA</div><div class="proposal-repeat-nav"><a href="#recommendations">Volver a recomendaciones</a> · <a href="#improvement-plan">Consultar plan</a> · <a href="#report-index">Volver al índice</a></div></th></tr></thead><tbody>{% for r in findings.recommendations %}<tr><td><article class="finding-proposal"><h4>{{ r.title }}</h4><p class="finding-meta">{{ r.indicator_code or 'Sin indicador asociado' }} · Prioridad original: {{ {'HIGH':'Alta','MEDIUM':'Media','LOW':'Baja'}[r.priority] }} · {{ 'Aceptada' if r.status=='ACCEPTED' else 'Pendiente de revisión' }}</p><p><b>Brecha registrada:</b> {{ r.gap_description }}</p><p><b>Propuesta original:</b> {{ r.description }}</p><p><b>Justificación:</b> {{ r.justification }}</p>{% if r.status=='ACCEPTED' %}<p>{% if r.improvement_action_id is not none %}{% if r.improvement_action_id in plan.action_ids %}<a href="#action-{{ r.improvement_action_id }}">Acción vinculada #{{ r.improvement_action_id }}</a>{% else %}Acción vinculada no disponible.{% endif %}{% else %}Acción vinculada no disponible.{% endif %}</p>{% endif %}</article></td></tr>{% endfor %}</tbody></table>{% endif %}{% endif %}
+{% elif section.id == "improvement-plan" and loop.first %}
+<div class="finding-nav"><a href="#plan-detail">Consultar detalle de acciones</a> · <a href="#recommendations">Recomendaciones</a> · <a href="#report-index">Volver al índice</a></div>
+<div class="plan-hero"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" style="width:43mm;height:43mm"><circle cx="60" cy="60" r="47" fill="none" stroke="#DCE5EF" stroke-width="11"/>{% if plan.progress > 0 %}<circle cx="60" cy="60" r="47" fill="none" stroke="#5D9732" stroke-width="11" stroke-dasharray="{{ plan.progress*2.953097 }} 295.3097" transform="rotate(-90 60 60)"/>{% endif %}<text x="60" y="62" text-anchor="middle" font-size="16" font-weight="bold" fill="#00245D">{{ '%.2f'|format(plan.progress) }}%</text><text x="60" y="77" font-size="8" text-anchor="middle" fill="#64748B">Progreso</text></svg><div><b>{{ plan.completed }} de {{ plan.active_total }} acciones computables completadas</b><p>{{ plan.insight }}</p><small>Las canceladas no forman parte del denominador.</small></div></div>
+<div class="hist-kpis">{% for label,value in [('Registradas',plan.total),('Por completar',plan.pending+plan.in_progress),('Canceladas',plan.cancelled)] %}<div class="hist-kpi"><div class="hist-label">{{ label }}</div><strong>{{ value }}</strong></div>{% endfor %}</div>
+<h3 class="hist-heading">Distribución por estado</h3>
+{% for r in plan.states %}<div class="plan-bar"><span>{{ r.name }}</span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 8" preserveAspectRatio="none"><rect width="200" height="8" fill="#E2E8F0"/><rect width="{{ r.width }}" height="8" fill="{{ r.color }}"/></svg><b>{{ r.count }}</b></div>{% endfor %}
+<h3 class="hist-heading">Prioridades de acciones pendientes o en progreso</h3>
+<div class="plan-priorities">{% for r in plan.priorities %}<span style="color:{{ r.color }}">{{ r.name }}: <b>{{ r.count }}</b></span>{% endfor %}</div>
+<table class="hist-table plan-table"><thead><tr class="hist-editorial"><th colspan="5">Seguimiento por ámbito</th></tr><tr><th>Ámbito</th><th>Total</th><th>Canceladas</th><th>Completadas</th><th>Progreso</th></tr></thead><tbody>{% for r in plan.groups %}<tr><td>{{ r.name }}</td><td>{{ r.total }}</td><td>{{ r.cancelled }}</td><td>{{ r.completed }}</td><td>{{ '%.2f'|format(r.progress) }}%</td></tr>{% endfor %}</tbody></table>
+<h3 class="hist-heading">Seguimiento de fechas objetivo</h3><div class="plan-priorities"><span>Vencidas: <b>{{ plan.overdue }}</b></span><span>Próximas (0–7 días): <b>{{ plan.due }}</b></span><span>En plazo: <b>{{ plan.later }}</b></span></div>
+<div class="hist-note">Corte: {{ method_notes.cutoff }}. Solo pendientes y en progreso se incluyen en vencimientos. </div>
+{% elif section.id == "improvement-plan" and loop.index == 2 %}
+<div id="plan-detail"></div>
+{% if not plan.actions %}<div class="finding-nav"><a href="#improvement-plan">Volver al resumen del plan</a> · <a href="#recommendations">Recomendaciones</a> · <a href="#report-index">Volver al índice</a></div><div class="hist-notice">No hay acciones de mejora registradas para esta evaluación.</div>{% else %}
+<table class="proposal-pages action-pages"><thead><tr><th><div class="proposal-repeat-title">Detalle de acciones · {{ plan.total }} registradas</div><div class="proposal-repeat-nav"><a href="#improvement-plan">Volver al resumen del plan</a> · <a href="#recommendations">Recomendaciones</a> · <a href="#report-index">Volver al índice</a></div></th></tr></thead><tbody>
+{% for a in plan.actions %}<tr><td><article class="finding-proposal action-card" id="action-{{ a.id }}" style="border-left:1mm solid {{ a.ambit_color }}"><div class="finding-meta">ACCIÓN #{{ a.id }} · {{ a.ambit_name }}{% if a.indicator_code %} · {{ a.indicator_code }}{% endif %}</div><h4>{{ a.title }}</h4><p><b>Brecha registrada:</b> {{ a.gap_description }}</p><p><b>Acción definitiva:</b> {{ a.description }}</p><div class="action-meta"><div><b>Responsable:</b> {{ a.responsible }}</div><div><b>Fecha objetivo:</b> {{ a.date_label }}</div><div><b>Prioridad:</b> <span style="color:{{ a.priority_color }}">{{ a.priority_label }}</span></div><div><b>Estado:</b> <span style="color:{{ a.status_color }}">{{ a.status_label }}</span></div><div><b>Seguimiento temporal:</b> <span style="color:{{ a.temporal_color }}">{{ a.temporal_label }}</span></div></div></article></td></tr>{% endfor %}</tbody></table>{% endif %}
+{% elif section.id == "conclusions" %}
+<div class="finding-nav"><a href="#findings">Consultar hallazgos</a> · <a href="#improvement-plan">Consultar plan</a> · <a href="#methodology">Notas metodológicas</a> · <a href="#report-index">Volver al índice</a></div>
+<div class="hist-notice"><div class="hist-label">Resultado del diagnóstico</div><strong style="font-size:25pt;color:#00245D">{{ conclusion.score }}</strong> · <b>{{ conclusion.maturity }}</b><div>{{ conclusion.global_text }}</div></div>
+<h3 class="hist-heading">Balance del desempeño</h3>
+{% for title,body,color in conclusion.balance %}<div class="finding-card" style="border-left-color:{{ color }}"><b>{{ title }}</b><div>{{ body }}</div></div>{% endfor %}
+<h3 class="hist-heading">Evolución y posicionamiento</h3>
+{% for title,value,body,color in conclusion.references %}<div class="finding-card" style="border-left-color:{{ color }}"><b>{{ title }} · <span style="color:{{ color }}">{{ value }}</span></b><div>{{ body }}</div></div>{% endfor %}
+<h3 class="hist-heading">Perspectivas de seguimiento</h3>
+<div class="hist-kpis">{% for label,value in conclusion.kpis %}<div class="hist-kpi"><div class="hist-label">{{ label }}</div><strong style="font-size:19pt">{{ value }}</strong></div>{% endfor %}</div>
+<div class="finding-card"><b>Seguimiento del plan</b><div>{{ conclusion.plan_text }}</div><div>{{ conclusion.next_step }}</div></div>
+<div class="hist-note">Las conclusiones se derivan de los datos disponibles. No constituyen una certificación ni acreditan cumplimiento normativo. </div>
+{% elif section.id == "methodology" %}
+
+<div class="finding-nav"><a href="#conclusions">Volver a conclusiones</a> · <a href="#report-index">Volver al índice</a></div>
+<div class="method-notes">
+<div class="bench-context"><div><small>Metodología</small><b>{{ methodology }}</b></div><div><small>Evaluación</small><b>#{{ evaluation_id }}</b></div><div><small>Fecha de evaluación</small><b>{{ evaluation_date }}</b></div><div><small>Fecha de emisión</small><b>{{ generated_date }}</b></div></div>
+<h3>01 · Sistema de evaluación</h3>
+<p>La puntuación del indicador procede de la respuesta registrada y su nivel de madurez. El resultado del ámbito es la media aritmética de sus indicadores; los tres ámbitos tienen igual peso en el resultado global.</p>
+<div class="method-formula">ASG = (A + S + G) / 3</div>
+<p>El reporte utiliza puntuaciones y niveles registrados; no recalcula resultados históricos ni convierte datos ausentes en ceros.</p>
+<h3>02 · Escala y madurez</h3>
+<p>Configuración de la metodología seleccionada. Límite inferior incluido; límite superior excluido, salvo el último nivel.</p>
+<div class="method-scale">{% for row in method_notes.levels %}<div style="width:{{ row.width }}%;background:{{ row.color }}">{{ row.name }}</div>{% endfor %}</div>
+<table class="method-table"><thead><tr><th>Nivel</th><th>Intervalo de puntuación</th></tr></thead><tbody>{% for row in method_notes.levels %}<tr><td>{{ row.name }}</td><td>{{ row.interval }}</td></tr>{% endfor %}</tbody></table>
+<p>Los porcentajes de madurez utilizan solo indicadores con puntuación y nivel disponibles. N/D significa no disponible.</p>
+<h3>03 · Comparabilidad y benchmarking</h3>
+<p>Histórico: evaluaciones finalizadas de la misma empresa, hasta la seleccionada. Las diferencias requieren la misma metodología y resultados comparables; no se sustituye una referencia anterior incompleta por otra más antigua.</p>
+<p>Benchmarking: empresas activas del mismo sector, tamaño y metodología; se excluye la empresa evaluada. Se considera una evaluación finalizada por empresa (mayor identificador), con puntuación global disponible. Se requieren al menos cinco empresas para el promedio global y para cada ámbito. Solo se publican agregados de la consulta, no datos individuales; esto no garantiza anonimato absoluto.</p>
+<h3>04 · Plan de mejora</h3>
+<div class="method-formula">Progreso (%) = Completadas / (Total − Canceladas) × 100</div>
+<p>Si no hay acciones computables, el progreso es 0%. Solo pendientes y en progreso se clasifican por fecha objetivo: vencida antes del corte, próxima entre 0 y 7 días inclusive, en plazo después. Corte: {{ method_notes.cutoff }}.</p>
+<h3>05 · Alcance y limitaciones</h3>
+<p>Los hallazgos de madurez no son brechas formalmente registradas. Las propuestas asistidas por IA, cuando estén autorizadas, requieren revisión humana y no equivalen a acciones ejecutadas. Las conclusiones son deterministas.</p>
+<p class="method-caution">Documento confidencial. Los resultados dependen de los datos disponibles; no constituyen una certificación ni acreditan cumplimiento normativo.</p>
+</div>
+
+{% endif %}
+{% if not ((section.id == "historical-analysis" and loop.first) or section.id in ["benchmark", "findings"] or section.id in ["improvement-plan", "conclusions", "methodology"]) %}
+<a href="#report-index"
+           class="back-to-index">
+            Volver al índice
+        </a>
+{% endif %}
+
+    </section>
+
+    {% endfor %}
+
+{% endfor %}
+
+{% endblock %}

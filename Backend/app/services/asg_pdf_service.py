@@ -22,6 +22,7 @@ from app.reports.navigation import validate_report_navigation
 
 
 CORPORATE_TEMPLATE_NAME = "corporate_report.html"
+FULL_REPORT_TEMPLATE_NAME = "full_report.html"
 
 
 class AsgPdfRenderError(RuntimeError):
@@ -218,3 +219,35 @@ class AsgPdfService:
             html,
             resource_fetcher,
         )
+
+    def render_full_report_pdf(
+        self,
+        context: Mapping[str, Any],
+    ) -> bytes:
+        """Render the complete corporate report."""
+
+        try:
+            prepared = self._prepare_report_context(context)
+
+            template = self._environment.get_template(
+                FULL_REPORT_TEMPLATE_NAME
+            )
+
+            html = template.render(prepared)
+
+            validate_report_navigation(html)
+
+            resource_fetcher = RestrictedReportResourceFetcher()
+
+            return self._render_document(
+                html,
+                resource_fetcher,
+            )
+
+        except AsgPdfRenderError:
+            raise
+
+        except Exception as error:
+            raise AsgPdfRenderError(
+                "Unable to generate full corporate ASG report."
+            ) from error
