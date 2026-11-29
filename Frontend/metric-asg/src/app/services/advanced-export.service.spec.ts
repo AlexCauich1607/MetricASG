@@ -686,6 +686,7 @@ describe('AdvancedExportService - Improvement Actions', () => {
                 id: 1,
                 evaluation_id: 10,
                 indicator_id: 5,
+                title: 'Optimización energética',
                 gap_description: 'Falta de políticas ambientales',
                 description: 'Implementar una política ambiental',
                 priority: 'HIGH',
@@ -708,7 +709,8 @@ describe('AdvancedExportService - Improvement Actions', () => {
             'Fecha objetivo',
             'Estado',
             'Fecha de creación',
-            'Última actualización'
+            'Última actualización',
+            'Título'
         ]);
 
         expect(table.rows).toEqual([
@@ -723,7 +725,8 @@ describe('AdvancedExportService - Improvement Actions', () => {
                 '2026-12-15',
                 'En progreso',
                 '2026-11-01T10:00:00Z',
-                '2026-11-10T12:00:00Z'
+                '2026-11-10T12:00:00Z',
+                'Optimización energética'
             ]
         ]);
     });
@@ -741,6 +744,7 @@ describe('AdvancedExportService - Improvement Actions', () => {
             id: index + 1,
             evaluation_id: 10,
             indicator_id: null,
+            title: 'Optimización energética',
             gap_description: 'Brecha',
             description: 'Acción',
             priority: priorities[index % priorities.length],
@@ -774,6 +778,7 @@ describe('AdvancedExportService - Improvement Actions', () => {
                 id: 2,
                 evaluation_id: 10,
                 indicator_id: null,
+                title: 'Optimización energética',
                 gap_description: 'Brecha general',
                 description: 'Realizar capacitación',
                 priority: 'MEDIUM',
@@ -786,12 +791,13 @@ describe('AdvancedExportService - Improvement Actions', () => {
         ]);
 
         expect(table.rows[0][2]).toBeNull();
+        expect(table.rows[0][11]).toBe('Optimización energética');
     });
 
     it('should return headers and no rows for an empty action list', () => {
         const table = service.buildImprovementActionsTable([]);
 
-        expect(table.headers.length).toBe(11);
+        expect(table.headers.length).toBe(12);
         expect(table.rows).toEqual([]);
     });
 
@@ -801,6 +807,7 @@ describe('AdvancedExportService - Improvement Actions', () => {
                 id: 3,
                 evaluation_id: 20,
                 indicator_id: 8,
+                title: 'Optimización energética',
                 gap_description: 'Gestión de residuos, agua y energía',
                 description: 'Evaluar "indicadores" y diseñar mejoras',
                 priority: 'HIGH',

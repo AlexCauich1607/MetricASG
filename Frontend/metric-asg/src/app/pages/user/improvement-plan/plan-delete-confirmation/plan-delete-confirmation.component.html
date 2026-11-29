@@ -1,60 +1,133 @@
-<div class="plan-delete-confirmation" role="alert">
+<div class="modal d-block plan-delete-modal"
+    tabindex="-1"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="plan-delete-modal-title"
+    aria-describedby="plan-delete-modal-description plan-delete-action-title plan-delete-modal-warning">
 
-    <div class="plan-delete-confirmation__heading">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
 
-        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+        <div class="modal-content plan-delete-confirmation"
+            cdkTrapFocus
+            [cdkTrapFocusAutoCapture]="true"
+            [attr.aria-busy]="isDeleting">
 
-        <strong>
-            ¿Estás seguro de que deseas eliminar
-            esta acción de mejora?
-        </strong>
+            <header class="modal-header">
+
+                <span class="plan-delete-modal__icon"
+                    aria-hidden="true">
+
+                    <i class="bi bi-trash"></i>
+
+                </span>
+
+                <div class="plan-delete-modal__heading">
+
+                    <h2 id="plan-delete-modal-title"
+                        class="modal-title">
+
+                        Eliminar acción de mejora
+
+                    </h2>
+
+                    <p>Confirma la eliminación de esta acción.</p>
+
+                </div>
+
+            </header>
+
+            <div class="modal-body"
+                [attr.tabindex]="isDeleting ? 0 : -1"
+                [attr.cdkFocusInitial]="isDeleting ? '' : null"
+                aria-label="Confirmación de eliminación">
+
+                <p id="plan-delete-modal-description">
+
+                    ¿Estás seguro de que deseas eliminar la siguiente acción de mejora?
+
+                </p>
+
+                <div class="plan-delete-modal__action">
+
+                    <p id="plan-delete-action-title">
+                        {{ action.title }}
+                    </p>
+
+                </div>
+
+                <div class="plan-delete-modal__warning"
+                    id="plan-delete-modal-warning">
+
+                    <i class="bi bi-exclamation-triangle"
+                        aria-hidden="true"></i>
+
+                    <p>Esta operación no se puede deshacer.</p>
+
+                </div>
+
+                @if (deleteError) {
+
+                    <div class="alert alert-danger mb-0"
+                        role="alert">
+
+                        {{ deleteError }}
+
+                    </div>
+
+                }
+
+            </div>
+
+            <footer class="modal-footer">
+
+                <div class="plan-delete-confirmation__actions">
+
+                    <button type="button"
+                        class="asg-btn plan-action-button"
+                        [attr.cdkFocusInitial]="isDeleting ? null : ''"
+                        [disabled]="isDeleting"
+                        (click)="cancel()">
+
+                        Cancelar
+
+                    </button>
+
+                    <button type="button"
+                        class="asg-btn plan-action-button plan-action-button--danger-solid"
+                        [disabled]="isDeleting || !canDelete"
+                        (click)="confirm()">
+
+                        @if (isDeleting) {
+
+                            <span
+                                class="spinner-border spinner-border-sm"
+                                aria-hidden="true">
+
+                            </span>
+
+                        } @else {
+
+                            <i class="bi bi-trash"
+                                aria-hidden="true"></i>
+
+                        }
+
+                        {{ isDeleting
+                            ? 'Eliminando...'
+                            : 'Eliminar acción' }}
+
+                    </button>
+
+                </div>
+
+            </footer>
+
+        </div>
 
     </div>
 
-    <p>
-        Esta operación eliminará el registro
-        de forma permanente.
-    </p>
+</div>
 
-    @if (deleteError) {
-
-    <div class="alert alert-danger mb-0" role="alert">
-
-        {{ deleteError }}
-
-    </div>
-
-    }
-
-    <div class="plan-delete-confirmation__actions">
-
-        <button type="button" class="asg-btn plan-action-button" [disabled]="deletingActionId !== null"
-            (click)="cancelled.emit()">
-
-            Cancelar
-
-        </button>
-
-        <button type="button" class="asg-btn plan-action-button plan-action-button--danger-solid"
-            [disabled]="deletingActionId !== null" (click)="confirmed.emit()">
-
-            @if (deletingActionId === actionId) {
-
-            <span class="spinner-border spinner-border-sm" aria-hidden="true">
-            </span>
-
-            } @else {
-
-            <i class="bi bi-trash" aria-hidden="true"></i>
-
-            }
-
-            {{ deletingActionId === actionId
-            ? 'Eliminando...'
-            : 'Confirmar eliminación' }}
-
-        </button>
-
-    </div>
-
+<div class="modal-backdrop fade show plan-delete-backdrop"
+    aria-hidden="true">
 </div>

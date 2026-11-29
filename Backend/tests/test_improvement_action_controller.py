@@ -33,6 +33,7 @@ def test_create_improvement_action_http(client, db_session):
     response = client.post(
         f"/api/evaluations/{evaluation.id}/improvement-actions",
         json={
+            "title": "Accion de mejora de prueba",
             "gap_description": "Consumo energético elevado",
             "description": "Implementar iluminación LED",
             "priority": "HIGH",
@@ -48,6 +49,7 @@ def test_create_improvement_action_http(client, db_session):
     assert body["id"] is not None
     assert body["evaluation_id"] == evaluation.id
     assert body["indicator_id"] is None
+    assert body["title"] == "Accion de mejora de prueba"
     assert body["gap_description"] == "Consumo energético elevado"
     assert body["description"] == "Implementar iluminación LED"
     assert body["priority"] == "HIGH"
@@ -94,6 +96,7 @@ def test_list_and_get_improvement_actions_http(client, db_session):
 
     payloads = [
         {
+            "title": "Accion de mejora de prueba",
             "gap_description": "Consumo energético elevado",
             "description": "Implementar iluminación LED",
             "priority": "HIGH",
@@ -101,6 +104,7 @@ def test_list_and_get_improvement_actions_http(client, db_session):
             "target_date": "2026-12-15",
         },
         {
+            "title": "Accion de mejora de prueba",
             "gap_description": "Gestión de residuos insuficiente",
             "description": "Implementar separación de residuos",
             "priority": "MEDIUM",
@@ -138,6 +142,7 @@ def test_list_and_get_improvement_actions_http(client, db_session):
 
         assert action["id"] == action_id
         assert action["evaluation_id"] == evaluation.id
+        assert action["title"] == payload["title"]
         assert action["description"] == payload["description"]
         assert action["priority"] == payload["priority"]
 
@@ -160,6 +165,7 @@ def test_update_and_delete_improvement_action_http(client, db_session):
     response = client.post(
         base,
         json={
+            "title": "Accion de mejora de prueba",
             "gap_description": "Consumo energético elevado",
             "description": "Reducir consumo energético",
             "priority": "MEDIUM",
@@ -295,6 +301,7 @@ def test_update_and_delete_improvement_action_http(client, db_session):
     "method, endpoint, payload",
     [
         ("POST", "collection", {
+            "title": "Accion de mejora de prueba",
             "gap_description": "Consumo elevado",
             "description": "Reducir consumo",
             "responsible": "Operaciones",
@@ -331,6 +338,7 @@ def test_reject_improvement_action_from_another_user_http(
     response = client.post(
         base,
         json={
+            "title": "Accion de mejora de prueba",
             "gap_description": "Consumo energético elevado",
             "description": "Acción protegida",
             "responsible": "Operaciones",
@@ -392,6 +400,7 @@ def test_reject_improvement_action_in_draft_evaluation_http(
     response = client.post(
         base,
         json={
+            "title": "Accion de mejora de prueba",
             "gap_description": "Consumo energético elevado",
             "description": "Implementar iluminación LED",
             "priority": "HIGH",
@@ -458,6 +467,7 @@ def test_create_improvement_action_with_indicator_http(
         base,
         json={
             "indicator_id": indicator.id,
+            "title": "Accion de mejora de prueba",
             "gap_description": "Consumo energético elevado",
             "description": "Implementar iluminación LED",
             "priority": "HIGH",
@@ -508,6 +518,7 @@ def test_reject_improvement_action_without_indicator_response_http(
         base,
         json={
             "indicator_id": indicator.id,
+            "title": "Accion de mejora de prueba",
             "gap_description": "Consumo energético elevado",
             "description": "Implementar iluminación LED",
             "priority": "HIGH",
@@ -587,6 +598,7 @@ def test_reject_improvement_action_from_another_methodology_http(
         base,
         json={
             "indicator_id": other_indicator.id,
+            "title": "Accion de mejora de prueba",
             "gap_description": "Consumo energético elevado",
             "description": "Implementar iluminación LED",
             "priority": "HIGH",
@@ -628,6 +640,7 @@ def test_reject_update_to_indicator_without_response_http(
     response = client.post(
         base,
         json={
+            "title": "Accion de mejora de prueba",
             "gap_description": "Consumo energético elevado",
             "description": "Reducir consumo energético",
             "priority": "MEDIUM",
@@ -665,6 +678,7 @@ def test_reject_update_to_indicator_without_response_http(
 @pytest.mark.parametrize(
     "field",
     [
+        "title",
         "gap_description",
         "description",
         "priority",
@@ -693,6 +707,7 @@ def test_reject_null_required_fields_on_update_http(
     response = client.post(
         base,
         json={
+            "title": "Accion de mejora de prueba",
             "gap_description": "Consumo energético elevado",
             "description": "Reducir consumo energético",
             "priority": "MEDIUM",
@@ -775,6 +790,7 @@ def test_improvement_progress_metrics_with_mixed_statuses(db_session):
     for index, action_status in enumerate(statuses, start=1):
         db_session.add(
             ImprovementAction(
+                title="Accion de mejora de prueba",
                 evaluation_id=evaluation.id,
                 indicator_id=None,
                 gap_description=f"Brecha {index}",
@@ -831,6 +847,7 @@ def test_improvement_progress_metrics_edge_cases(
     for index in range(3):
         db_session.add(
             ImprovementAction(
+                title="Accion de mejora de prueba",
                 evaluation_id=evaluation.id,
                 indicator_id=None,
                 gap_description=f"Brecha {index}",
@@ -941,6 +958,7 @@ def test_improvement_progress_endpoint_with_mixed_statuses(
     for index, action_status in enumerate(statuses, start=1):
         db_session.add(
             ImprovementAction(
+                title="Accion de mejora de prueba",
                 evaluation_id=evaluation.id,
                 indicator_id=None,
                 gap_description=f"Brecha {index}",
@@ -1048,6 +1066,7 @@ def test_create_improvement_action_enforces_company_roles(
     response = client.post(
         f"/api/evaluations/{evaluation.id}/improvement-actions",
         json={
+            "title": "Accion de mejora de prueba",
             "gap_description": "Consumo energético elevado",
             "description": "Implementar iluminación LED",
             "priority": "HIGH",
@@ -1155,6 +1174,7 @@ def test_update_improvement_action_enforces_company_roles(
     data["membership"].role = role
 
     action = ImprovementAction(
+        title="Accion de mejora de prueba",
         evaluation_id=evaluation.id,
         indicator_id=None,
         gap_description="Consumo energético elevado",
@@ -1223,6 +1243,7 @@ def test_delete_improvement_action_enforces_company_roles(
     data["membership"].role = role
 
     action = ImprovementAction(
+        title="Accion de mejora de prueba",
         evaluation_id=evaluation.id,
         indicator_id=None,
         gap_description="Consumo energético elevado",
@@ -1285,6 +1306,7 @@ def test_improvement_action_reads_require_active_membership(
     data["membership"].role = role
 
     action = ImprovementAction(
+        title="Accion de mejora de prueba",
         evaluation_id=evaluation.id,
         indicator_id=None,
         gap_description="Consumo energético elevado",

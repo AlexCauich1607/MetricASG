@@ -24,11 +24,21 @@
 
             @if (evaluationId !== null) {
 
-            <div class="plan-header__evaluation">
+            <div class="plan-header__context">
 
-                <i class="bi bi-clipboard-data" aria-hidden="true"></i>
+                <div class="plan-header__evaluation">
+                    <i class="bi bi-clipboard-data"
+                       aria-hidden="true"></i>
 
-                Evaluación #{{ evaluationId }}
+                    Evaluación #{{ evaluationId }}
+                </div>
+
+                <a class="plan-header__change"
+                   routerLink="/user/improvement/plan">
+                    Cambiar evaluación
+                    <i class="bi bi-arrow-right"
+                       aria-hidden="true"></i>
+                </a>
 
             </div>
 
@@ -66,7 +76,7 @@
 
             <div class="plan-actions-header__content">
 
-                <h2>Acciones de mejora</h2>
+                <h2 id="plan-actions-heading" tabindex="-1">Acciones de mejora</h2>
 
                 <p>
                     Gestiona las acciones registradas
@@ -77,7 +87,7 @@
 
             <div class="plan-actions-toolbar">
 
-                <button type="button" class="asg-btn plan-export-button" [disabled]="!canExportActions"
+                <button type="button" class="asg-btn asg-btn--secondary asg-export-button plan-export-button" [disabled]="!canExportActions"
                     (click)="exportActions('csv')">
 
                     <i class="bi bi-filetype-csv" aria-hidden="true"></i>
@@ -86,7 +96,7 @@
 
                 </button>
 
-                <button type="button" class="asg-btn plan-export-button" [disabled]="!canExportActions"
+                <button type="button" class="asg-btn asg-btn--secondary asg-export-button plan-export-button" [disabled]="!canExportActions"
                     (click)="exportActions('xlsx')">
 
                     <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>
@@ -95,6 +105,7 @@
 
                 </button>
 
+                @if (canCreateAction) {
                 <button type="button" class="asg-btn asg-btn--primary plan-create-button"
                     [disabled]="saving || updating" (click)="toggleCreateForm()">
 
@@ -103,12 +114,177 @@
                     Nueva acción
 
                 </button>
+                }
 
             </div>
 
         </header>
 
         }
+
+        @if (
+            evaluationId !== null &&
+            !loading &&
+            !errorMessage &&
+            actions.length > 0
+        ) {
+
+            <section class="asg-card plan-filters"
+                aria-labelledby="plan-filters-title">
+
+                <header class="plan-filters__header">
+
+                    <div class="plan-filters__identity">
+
+                        <span class="plan-filters__icon"
+                            aria-hidden="true">
+
+                            <i class="bi bi-sliders"></i>
+
+                        </span>
+
+                        <h3 id="plan-filters-title">
+                            Filtrar acciones
+                        </h3>
+
+                    </div>
+
+                    <button type="button"
+                        class="plan-filters__clear"
+                        [disabled]="!hasActiveFilters"
+                        (click)="clearFilters()">
+
+                        <i class="bi bi-arrow-counterclockwise"
+                            aria-hidden="true"></i>
+
+                        Limpiar filtros
+
+                    </button>
+
+                </header>
+
+                <div class="plan-filters__controls">
+
+                    <div class="plan-filters__field">
+
+                        <label for="plan-action-search">
+                            Buscar acciones
+                        </label>
+
+                        <div class="plan-filters__search">
+
+                            <i class="bi bi-search"
+                                aria-hidden="true"></i>
+
+                            <input
+                                #searchInput
+                                id="plan-action-search"
+                                type="search"
+                                class="form-control"
+                                placeholder="Título, descripción o responsable..."
+                                autocomplete="off"
+                                [value]="searchQuery"
+                                (input)="setSearchQuery(searchInput.value)">
+
+                        </div>
+
+                    </div>
+
+                    <div class="plan-filters__field">
+
+                        <label for="plan-action-status">
+                            Estado
+                        </label>
+
+                        <select
+                            #statusInput
+                            id="plan-action-status"
+                            class="form-select"
+                            [value]="statusFilter"
+                            (change)="setStatusFilter(statusInput.value)">
+
+                            @for (
+                                option of statusFilterOptions;
+                                track option.value
+                            ) {
+                                <option [value]="option.value">
+                                    {{ option.label }}
+                                </option>
+                            }
+
+                        </select>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+            <div class="plan-filters-summary">
+
+                <p class="plan-filters__count"
+                    role="status"
+                    aria-live="polite"
+                    aria-atomic="true">
+
+                    Mostrando
+                    <strong>{{ filteredActions.length }}</strong>
+                    de {{ actions.length }} acciones
+
+                </p>
+
+                @if (hasActiveFilters) {
+
+                    <div class="plan-filters-summary__active"
+                        aria-label="Filtros activos">
+
+                        @if (searchQuery.trim()) {
+
+                            <button type="button"
+                                class="plan-filter-chip"
+                                data-testid="clear-search-filter"
+                                aria-label="Quitar filtro de búsqueda"
+                                (click)="setSearchQuery('')">
+
+                                <i class="bi bi-search"
+                                    aria-hidden="true"></i>
+
+                                <span>{{ searchQuery.trim() }}</span>
+
+                                <i class="bi bi-x"
+                                    aria-hidden="true"></i>
+
+                            </button>
+
+                        }
+
+                        @if (statusFilter !== 'ALL') {
+
+                            <button type="button"
+                                class="plan-filter-chip"
+                                data-testid="clear-status-filter"
+                                aria-label="Quitar filtro de estado"
+                                (click)="setStatusFilter('ALL')">
+
+                                <span>
+                                    {{ getStatusLabel(statusFilter) }}
+                                </span>
+
+                                <i class="bi bi-x"
+                                    aria-hidden="true"></i>
+
+                            </button>
+
+                        }
+
+                    </div>
+
+                }
+
+            </div>
+
+        }
+
 
         @if (loading) {
         <div class="bg-white rounded border shadow-sm p-4 text-center">
@@ -161,25 +337,59 @@
                 aparecerán aquí.
             </p>
         </div>
+        } @else if (filteredActions.length === 0) {
+
+            <section class="plan-filter-empty"
+                aria-labelledby="plan-filter-empty-title">
+
+                <span class="plan-filter-empty__icon"
+                    aria-hidden="true">
+
+                    <i class="bi bi-search"></i>
+
+                </span>
+
+                <h3 id="plan-filter-empty-title">
+                    No se encontraron acciones
+                </h3>
+
+                <p>
+                    Prueba con otros términos o cambia
+                    el estado seleccionado.
+                </p>
+
+                <button type="button"
+                    class="asg-btn asg-btn--secondary"
+                    (click)="clearFilters()">
+
+                    <i class="bi bi-arrow-counterclockwise"
+                        aria-hidden="true"></i>
+
+                    Limpiar filtros
+
+                </button>
+
+            </section>
+
         } @else {
 
         <div class="plan-action-list">
 
-            @for (action of actions; track action.id) {
+            @for (action of filteredActions; track action.id) {
 
             <app-plan-action-card
                 [action]="action"
                 [priorityLabel]="getPriorityLabel(action.priority)"
                 [statusLabel]="getStatusLabel(action.status)"
+                [canEdit]="canEditAction"
+                [canDelete]="canDeleteAction"
                 [saving]="saving"
                 [updating]="updating"
                 [deletingActionId]="deletingActionId"
-                [confirmDeleteActionId]="confirmDeleteActionId"
-                [deleteError]="deleteError"
+
+                (detailsRequested)="openDetails($event)"
                 (editRequested)="startEditing($event)"
-                (deleteRequested)="requestDelete($event)"
-                (deleteCancelled)="cancelDelete()"
-                (deleteConfirmed)="deleteAction()">
+                (deleteRequested)="requestDelete($event)">
             </app-plan-action-card>
 
             }
@@ -206,4 +416,40 @@
         (createSubmitted)="createAction()"
         (editSubmitted)="updateAction()">
     </app-plan-action-modal>
+}
+
+@if (activeModal === 'details') {
+@if (selectedDetailsAction; as selectedAction) {
+
+    <app-plan-action-details
+        [action]="selectedAction"
+        [statusLabel]="getStatusLabel(selectedAction.status)"
+        [priorityLabel]="getPriorityLabel(selectedAction.priority)"
+        [canEdit]="canEditAction"
+        [canDelete]="canDeleteAction"
+        (closed)="closeDetails()"
+        (editRequested)="editFromDetails($event)"
+        (deleteRequested)="deleteFromDetails($event)">
+
+    </app-plan-action-details>
+
+}
+}
+
+@if (activeModal === 'delete') {
+
+    @if (selectedDeleteAction; as selectedAction) {
+
+        <app-plan-delete-confirmation
+            [action]="selectedAction"
+            [canDelete]="canDeleteAction"
+            [deletingActionId]="deletingActionId"
+            [deleteError]="deleteError"
+            (cancelled)="cancelDelete()"
+            (confirmed)="deleteAction()">
+
+        </app-plan-delete-confirmation>
+
+    }
+
 }

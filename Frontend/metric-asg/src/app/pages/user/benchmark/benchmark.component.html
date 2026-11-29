@@ -1,145 +1,342 @@
-﻿<section class="benchmark-page container py-4">
-  <header class="mb-4">
-    <h1 class="benchmark-title">Benchmarking ASG</h1>
-    <p class="text-muted mb-0">
-      Compara el desempeño de tu empresa con los promedios
-      agregados de otras organizaciones.
+<section class="container benchmark-page">
+  <header class="benchmark-header">
+    <p class="benchmark-eyebrow asg-analysis-eyebrow">
+      <i class="bi bi-bar-chart-steps" aria-hidden="true"></i>
+      Referencia interempresarial
+    </p>
+
+    <h1 class="benchmark-title asg-analysis-title">Benchmarking ASG</h1>
+    <p class="benchmark-header__description asg-analysis-description">
+      Conoce el desempeño de tu empresa frente a otras
+      organizaciones comparables.
     </p>
   </header>
 
   @if (state().loading) {
-    <div class="benchmark-message" role="status">
-      <div class="spinner-border text-primary mb-3" aria-hidden="true"></div>
-      <p class="mb-0">Cargando datos de benchmarking...</p>
-    </div>
+
+    <section class="asg-card benchmark-loading asg-analysis-loading" role="status">
+
+      <span class="spinner-border" aria-hidden="true"></span>
+
+      <div>
+        <h2>Cargando datos de benchmarking...</h2>
+        <p>Consultando los resultados agregados disponibles.</p>
+      </div>
+
+    </section>
+
   } @else if (state().error) {
+
     <div class="alert alert-danger" role="alert">
       {{ state().error }}
     </div>
-  } @else if (!state().available) {
-    <div class="benchmark-message">
-      <i class="bi bi-bar-chart-line fs-1 text-muted"></i>
-      <h2 class="h5 mt-3">Comparación no disponible</h2>
-      <p class="text-muted mb-0">
-        No hay suficientes empresas comparables para mostrar
-        resultados agregados de forma segura.
-      </p>
-    </div>
+
   } @else {
-    <div class="benchmark-methodology mb-4">
-      <i class="bi bi-clipboard-data me-2"></i>
-      Metodología:
-      <strong>{{ state().methodologyVersion }}</strong>
-    </div>
 
-    <div class="row g-3 mb-4">
-      <div class="col-md-4">
-        <article class="benchmark-card">
-          <span class="benchmark-label">Mi empresa</span>
-          <span class="benchmark-value">
-            {{ state().companyScore | number:'1.2-2' }}
-          </span>
-          <span class="benchmark-description">
-            Puntuación global ASG
-          </span>
-        </article>
-      </div>
+    @if (state().available) {
 
-      <div class="col-md-4">
-        <article class="benchmark-card">
-          <span class="benchmark-label">Grupo comparable</span>
-          <span class="benchmark-value">
-            {{ state().benchmarkAverage | number:'1.2-2' }}
-          </span>
-          <span class="benchmark-description">
-            Promedio global agregado
-          </span>
-        </article>
-      </div>
+    <section class="asg-card benchmark-context"
+             aria-label="Contexto de benchmarking">
 
-      <div class="col-md-4">
-        <article class="benchmark-card">
-          <span class="benchmark-label">Diferencia global</span>
-          <span
-            class="benchmark-value"
-            [class.positive]="(state().globalDifference ?? 0) > 0"
-            [class.negative]="(state().globalDifference ?? 0) < 0">
-            {{ (state().globalDifference ?? 0) > 0 ? '+' : '' }}
-            {{ state().globalDifference | number:'1.2-2' }}
-          </span>
-          <span class="benchmark-description">
-            Respecto al promedio del grupo
-          </span>
-        </article>
-      </div>
-    </div>
+      <div class="benchmark-context__identity">
 
-    <section class="benchmark-panel">
-      <h2 class="h5 mb-2">Comparación por ámbito</h2>
-      <p class="text-muted small mb-4">
-        Las barras representan las puntuaciones de tu empresa
-        y los promedios agregados disponibles.
-      </p>
+        <span class="benchmark-context__icon asg-analysis-icon" aria-hidden="true">
+          <i class="bi bi-building"></i>
+        </span>
 
-      @if (state().comparisons.length === 0) {
-        <p class="text-muted mb-0">
-          No hay datos comparables por ámbito.
-        </p>
-      } @else {
-        <div class="benchmark-legend mb-4">
-          <span>
-            <i class="benchmark-dot company-dot"></i>
-            Mi empresa
-          </span>
-          <span>
-            <i class="benchmark-dot group-dot"></i>
-            Grupo comparable
-          </span>
+        <div class="benchmark-context__content">
+
+          <p class="benchmark-context__label">
+            Contexto empresarial
+          </p>
+
+          <h2>Empresa seleccionada</h2>
+
+          <p class="benchmark-context__description">
+            Referencia basada en la última evaluación disponible.
+          </p>
+
         </div>
 
-        @for (ambit of state().comparisons; track ambit.ambit_id) {
-          <article class="benchmark-ambit">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-              <h3 class="h6 mb-0">{{ ambit.name }}</h3>
-              <span
-                class="benchmark-difference"
-                [class.positive]="ambit.difference > 0"
-                [class.negative]="ambit.difference < 0">
-                {{ ambit.difference > 0 ? '+' : '' }}{{ ambit.difference | number:'1.2-2' }}
-              </span>
-            </div>
+      </div>
 
-            <div class="benchmark-bar-row">
-              <span class="benchmark-bar-label">Mi empresa</span>
-              <div class="benchmark-track">
-                <div
-                  class="benchmark-fill company-fill"
-                  [style.width.%]="Math.min(100, Math.max(0, ambit.companyScore * 10))">
-                </div>
-              </div>
-              <strong>{{ ambit.companyScore | number:'1.2-2' }}</strong>
-            </div>
+      <div class="benchmark-context__methodology">
 
-            <div class="benchmark-bar-row">
-              <span class="benchmark-bar-label">Promedio</span>
-              <div class="benchmark-track">
-                <div
-                  class="benchmark-fill group-fill"
-                  [style.width.%]="Math.min(100, Math.max(0, ambit.benchmarkAverage * 10))">
-                </div>
-              </div>
-              <strong>{{ ambit.benchmarkAverage | number:'1.2-2' }}</strong>
-            </div>
-          </article>
-        }
-      }
+        <span class="benchmark-context__icon asg-analysis-icon" aria-hidden="true">
+          <i class="bi bi-clipboard-data"></i>
+        </span>
+
+        <div>
+
+          <p class="benchmark-context__label">
+            Metodología
+          </p>
+
+          <strong>
+            {{ state().methodologyVersion ?? 'N/D' }}
+          </strong>
+
+        </div>
+
+      </div>
+
     </section>
 
-    <p class="benchmark-privacy-note mt-4">
-      <i class="bi bi-shield-lock me-2"></i>
-      Los promedios se muestran únicamente cuando existe un
-      grupo suficientemente amplio. No se presentan resultados
-      individuales de otras empresas.
-    </p>
+    <section class="benchmark-summary"
+             aria-labelledby="benchmark-summary-title">
+
+      <header class="benchmark-section-heading asg-analysis-section-heading">
+
+        <h2 id="benchmark-summary-title">
+          Desempeño comparativo
+        </h2>
+
+        <p>
+          Puntuación de tu empresa respecto al grupo comparable.
+        </p>
+
+      </header>
+
+      <div class="benchmark-summary__grid">
+
+        <article class="benchmark-kpi benchmark-kpi--featured">
+
+          <span class="benchmark-kpi__icon" aria-hidden="true">
+            <i class="bi bi-building"></i>
+          </span>
+
+          <h3>Mi empresa</h3>
+
+          <div class="benchmark-kpi__value">
+
+            <strong data-testid="benchmark-company-score">
+              {{ (state().companyScore | number:'1.2-2') ?? 'N/D' }}
+            </strong>
+
+            @if (state().companyScore !== null) {
+              <span>/ 10</span>
+            }
+
+          </div>
+
+          <p>Puntuación global ASG</p>
+
+        </article>
+
+        <article class="benchmark-kpi">
+
+          <span class="benchmark-kpi__icon" aria-hidden="true">
+            <i class="bi bi-people"></i>
+          </span>
+
+          <h3>Grupo comparable</h3>
+
+          <div class="benchmark-kpi__value">
+
+            <strong data-testid="benchmark-group-score">
+              {{ (state().benchmarkAverage | number:'1.2-2') ?? 'N/D' }}
+            </strong>
+
+            @if (state().benchmarkAverage !== null) {
+              <span>/ 10</span>
+            }
+
+          </div>
+
+          <p>Promedio global agregado</p>
+
+        </article>
+
+        <article class="benchmark-kpi benchmark-kpi--difference asg-analysis-delta"
+                 [attr.data-state]="getDifferenceState(state().globalDifference)">
+
+          <span class="benchmark-kpi__icon" aria-hidden="true">
+
+            <i [class]="getDifferenceIcon(state().globalDifference)"></i>
+
+          </span>
+
+          <h3>Diferencia global</h3>
+
+          <div class="benchmark-kpi__value">
+
+            <strong data-testid="benchmark-global-difference">
+
+              {{ (state().globalDifference ?? 0) > 0 ? '+' : '' }}{{ (state().globalDifference | number:'1.2-2') ?? 'N/D' }}
+
+            </strong>
+
+            @if (state().globalDifference !== null) {
+              <span>pts</span>
+            }
+
+          </div>
+
+          <p>Respecto al promedio del grupo</p>
+
+        </article>
+
+      </div>
+
+    </section>
+
+    <section class="asg-card benchmark-comparison"
+             aria-labelledby="benchmark-comparison-title">
+
+      <header class="benchmark-comparison__header asg-analysis-panel-header">
+
+        <div class="benchmark-section-heading asg-analysis-section-heading">
+
+          <h2 id="benchmark-comparison-title">
+            Comparación por ámbito
+          </h2>
+
+          <p>
+            Las barras representan las puntuaciones de tu empresa
+            y los promedios agregados disponibles.
+          </p>
+
+        </div>
+
+        <span class="benchmark-context__icon asg-analysis-icon" aria-hidden="true">
+          <i class="bi bi-bar-chart"></i>
+        </span>
+
+      </header>
+
+      @if (state().comparisons.length > 0) {
+
+      <div class="benchmark-comparison__legend asg-analysis-legend">
+
+        <span>
+          <i class="benchmark-comparison__marker asg-analysis-legend-marker" aria-hidden="true"></i>
+          Grupo comparable
+        </span>
+
+        <span>Mi empresa: color del ámbito</span>
+
+        <span>Escala de 0 a 10</span>
+
+      </div>
+
+      @for (ambit of state().comparisons; track ambit.ambit_id) {
+
+      <article class="benchmark-scope asg-analysis-ambit"
+               [style.--ambit-accent]="getAmbitColor(ambit.letter)">
+
+        <header class="benchmark-scope__header asg-analysis-ambit__header">
+
+          <div class="benchmark-scope__identity asg-analysis-ambit__identity">
+
+            <span class="benchmark-scope__icon asg-analysis-ambit-icon" aria-hidden="true">
+              <i [class]="getAmbitIcon(ambit.letter)"></i>
+            </span>
+
+            <h3>{{ ambit.name }}</h3>
+
+          </div>
+
+          <span class="benchmark-scope__difference asg-analysis-delta"
+                [attr.data-state]="getDifferenceState(ambit.difference)">
+
+            <i [class]="getDifferenceIcon(ambit.difference)"
+               aria-hidden="true"></i>
+
+            {{ ambit.difference > 0 ? '+' : '' }}{{ ambit.difference | number:'1.2-2' }} pts
+
+          </span>
+
+        </header>
+
+        <div class="benchmark-series asg-analysis-series">
+
+          <span class="benchmark-series__label asg-analysis-series-label">
+            Mi empresa
+          </span>
+
+          <div class="benchmark-series__track asg-analysis-track" aria-hidden="true">
+
+            <div class="benchmark-series__fill asg-analysis-fill benchmark-series__fill--company"
+                 [style.width.%]="getScorePercentage(ambit.companyScore)">
+            </div>
+
+          </div>
+
+          <strong class="benchmark-series__value asg-analysis-series-value">
+
+            {{ ambit.companyScore | number:'1.2-2' }}
+
+          </strong>
+
+        </div>
+
+        <div class="benchmark-series asg-analysis-series">
+
+          <span class="benchmark-series__label asg-analysis-series-label">
+            Promedio
+          </span>
+
+          <div class="benchmark-series__track asg-analysis-track" aria-hidden="true">
+
+            <div class="benchmark-series__fill asg-analysis-fill benchmark-series__fill--group"
+                 [style.width.%]="getScorePercentage(ambit.benchmarkAverage)">
+            </div>
+
+          </div>
+
+          <strong class="benchmark-series__value asg-analysis-series-value">
+
+            {{ ambit.benchmarkAverage | number:'1.2-2' }}
+
+          </strong>
+
+        </div>
+
+      </article>
+
+      }
+
+      } @else {
+
+      <p class="benchmark-comparison__empty">
+        No hay datos comparables por ámbito.
+      </p>
+
+      }
+
+    </section>
+
+    } @else {
+
+    <app-benchmark-empty-state
+      [methodologyVersion]="state().methodologyVersion">
+    </app-benchmark-empty-state>
+
+    }
+
+    <aside class="asg-card benchmark-privacy-note"
+           aria-labelledby="benchmark-privacy-title">
+
+      <span class="benchmark-privacy-note__icon" aria-hidden="true">
+        <i class="bi bi-shield-lock"></i>
+      </span>
+
+      <div>
+
+        <h2 id="benchmark-privacy-title">
+          Privacidad y confidencialidad
+        </h2>
+
+        <p>
+          Los promedios se muestran únicamente cuando existe un
+          grupo suficientemente amplio. No se presentan resultados
+          individuales de otras empresas.
+        </p>
+
+      </div>
+
+    </aside>
+
   }
+
 </section>

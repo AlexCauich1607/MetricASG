@@ -36,6 +36,7 @@ export interface HistoricalTrendDataset {
   label: string;
   data: HistoricalTrendPoint[];
   color: string;
+  borderDash?: number[];
 }
 
 @Component({
@@ -92,6 +93,7 @@ export class HistoricalTrendChartComponent
           data: dataset.data,
           borderColor: dataset.color,
           backgroundColor: dataset.color,
+          borderDash: dataset.borderDash ?? [],
           borderWidth: 2,
           tension: 0.25,
           pointRadius: 4,
@@ -112,8 +114,8 @@ export class HistoricalTrendChartComponent
             position: 'bottom',
 
             labels: {
-              boxWidth: 12,
-              boxHeight: 10,
+              boxWidth: 28,
+              boxHeight: 8,
               padding: 12,
 
               font: context => ({

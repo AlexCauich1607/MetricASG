@@ -1,4 +1,5 @@
-﻿import {
+import { BenchmarkEmptyStateComponent } from './benchmark-empty-state/benchmark-empty-state.component';
+import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
@@ -36,7 +37,7 @@ interface BenchmarkViewState {
 @Component({
   selector: 'app-benchmark',
   standalone: true,
-  imports: [DecimalPipe],
+  imports: [BenchmarkEmptyStateComponent, DecimalPipe],
   templateUrl: './benchmark.component.html',
   styleUrl: './benchmark.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -50,6 +51,86 @@ export class BenchmarkComponent {
 
   readonly state = signal<BenchmarkViewState>(this.emptyState());
   readonly Math = Math;
+
+  /* HU-060-T02.3 - Benchmark presentation */
+
+  getScorePercentage(
+    value: number | null | undefined
+  ): number {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      return 0;
+    }
+
+    return Math.min(100, Math.max(0, value * 10));
+  }
+
+  getDifferenceState(
+    value: number | null | undefined
+  ): 'positive' | 'negative' | 'neutral' | 'unavailable' {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      return 'unavailable';
+    }
+
+    if (value > 0) {
+      return 'positive';
+    }
+
+    if (value < 0) {
+      return 'negative';
+    }
+
+    return 'neutral';
+  }
+
+  getDifferenceIcon(
+    value: number | null | undefined
+  ): string {
+    switch (this.getDifferenceState(value)) {
+      case 'positive':
+        return 'bi bi-graph-up-arrow';
+
+      case 'negative':
+        return 'bi bi-graph-down-arrow';
+
+      case 'neutral':
+        return 'bi bi-dash-lg';
+
+      default:
+        return 'bi bi-info-circle';
+    }
+  }
+
+  getAmbitColor(letter: string | null | undefined): string {
+    switch ((letter ?? '').trim().toUpperCase()) {
+      case 'A':
+        return '#32A344';
+
+      case 'S':
+        return '#1464BC';
+
+      case 'G':
+        return '#442398';
+
+      default:
+        return '#64748B';
+    }
+  }
+
+  getAmbitIcon(letter: string | null | undefined): string {
+    switch ((letter ?? '').trim().toUpperCase()) {
+      case 'A':
+        return 'bi bi-tree';
+
+      case 'S':
+        return 'bi bi-people';
+
+      case 'G':
+        return 'bi bi-bank';
+
+      default:
+        return 'bi bi-bar-chart';
+    }
+  }
 
   constructor() {
     toObservable(this.companyContext.selectedCompanyId, {

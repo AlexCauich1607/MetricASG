@@ -1,0 +1,265 @@
+<div class="modal d-block plan-details-modal"
+    tabindex="-1"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="plan-details-modal-title">
+
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+
+        <div class="modal-content"
+            cdkTrapFocus
+            [cdkTrapFocusAutoCapture]="true">
+
+            <header class="modal-header">
+
+                <div class="plan-details-modal__identity">
+
+                    <span class="plan-details-modal__icon"
+                        aria-hidden="true">
+
+                        <i class="bi bi-clipboard-data"></i>
+
+                    </span>
+
+                    <div class="plan-details-modal__heading">
+
+                        <h2 id="plan-details-modal-title"
+                            class="modal-title">
+
+                            Detalles de la acción
+
+                        </h2>
+
+                        <p>Plan de mejora ASG</p>
+
+                    </div>
+
+                </div>
+
+                <div class="plan-details-modal__controls">
+
+                    @if (canEdit || canDelete) {
+
+                        <button type="button"
+                            class="plan-details-menu-trigger"
+                            aria-label="Opciones de la acción"
+                            [cdkMenuTriggerFor]="detailsMenu"
+                            (cdkMenuOpened)="menuOpen = true"
+                            (cdkMenuClosed)="menuOpen = false">
+
+                            <i class="bi bi-three-dots-vertical"
+                                aria-hidden="true"></i>
+
+                        </button>
+
+                        <ng-template #detailsMenu>
+
+                            <div cdkMenu
+                                class="plan-details-menu"
+                                aria-label="Operaciones de la acción">
+
+                                @if (canEdit) {
+
+                                    <button type="button"
+                                        cdkMenuItem
+                                        class="plan-details-menu__item"
+                                        data-testid="details-edit"
+                                        (cdkMenuItemTriggered)="requestEdit()">
+
+                                        <i class="bi bi-pencil-square"
+                                            aria-hidden="true"></i>
+
+                                        Editar acción
+
+                                    </button>
+
+                                }
+
+                                @if (canDelete) {
+
+                                    <button type="button"
+                                        cdkMenuItem
+                                        class="plan-details-menu__item plan-details-menu__item--danger"
+                                        data-testid="details-delete"
+                                        (cdkMenuItemTriggered)="requestDelete()">
+
+                                        <i class="bi bi-trash"
+                                            aria-hidden="true"></i>
+
+                                        Eliminar
+
+                                    </button>
+
+                                }
+
+                            </div>
+
+                        </ng-template>
+
+                    }
+
+                    <button type="button"
+                        class="btn-close"
+                        aria-label="Cerrar detalles"
+                        (click)="closed.emit()">
+
+                    </button>
+
+                </div>
+
+            </header>
+
+            <div class="modal-body"
+                tabindex="0"
+                cdkFocusInitial
+                aria-label="Información de la acción">
+
+                <div class="plan-details-modal__badges">
+
+                    <span class="plan-details-badge"
+                        [attr.data-status]="action.status">
+
+                        <span aria-hidden="true">
+
+                            @switch (action.status) {
+                                @case ('PENDING') {
+                                    <i class="bi bi-clock"></i>
+                                }
+                                @case ('IN_PROGRESS') {
+                                    <i class="bi bi-arrow-repeat"></i>
+                                }
+                                @case ('COMPLETED') {
+                                    <i class="bi bi-check-circle"></i>
+                                }
+                                @case ('CANCELLED') {
+                                    <i class="bi bi-x-circle"></i>
+                                }
+                            }
+
+                        </span>
+
+                        {{ statusLabel }}
+
+                    </span>
+
+                    <span class="plan-details-badge"
+                        [attr.data-priority]="action.priority">
+
+                        <i class="bi bi-flag"
+                            aria-hidden="true"></i>
+
+                        Prioridad {{ priorityLabel.toLowerCase() }}
+
+                    </span>
+
+                </div>
+
+                <h3 class="plan-details-modal__action-title">
+
+                    {{ action.title }}
+
+                </h3>
+
+                <section class="plan-details-section"
+                    aria-labelledby="plan-details-description-title">
+
+                    <h4 id="plan-details-description-title">
+                        Descripción de la acción
+                    </h4>
+
+                    <p class="plan-details-modal__description">
+
+                        {{ action.description }}
+
+                    </p>
+
+                </section>
+
+                <section class="plan-details-section plan-details-section--surface"
+                    aria-labelledby="plan-details-gap-title">
+
+                    <h4 id="plan-details-gap-title">
+
+                        <i class="bi bi-shield-exclamation"
+                            aria-hidden="true"></i>
+
+                        Brecha identificada
+
+                    </h4>
+
+                    <p class="plan-details-modal__gap">
+
+                        {{ action.gap_description }}
+
+                    </p>
+
+                </section>
+
+                <dl class="plan-details-metadata">
+
+                    <div class="plan-details-metadata__item">
+
+                        <dt>
+                            <i class="bi bi-person"
+                                aria-hidden="true"></i>
+                            Responsable
+                        </dt>
+
+                        <dd class="plan-details-modal__responsible">
+
+                            {{ action.responsible }}
+
+                        </dd>
+
+                    </div>
+
+                    <div class="plan-details-metadata__item">
+
+                        <dt>
+                            <i class="bi bi-calendar-event"
+                                aria-hidden="true"></i>
+                            Fecha objetivo
+                        </dt>
+
+                        <dd>
+                            <time [attr.datetime]="action.target_date">
+
+                                {{ action.target_date | date:'dd MMM yyyy':'UTC' }}
+
+                            </time>
+                        </dd>
+
+                    </div>
+
+                    @if (action.indicator_id !== null) {
+
+                        <div class="plan-details-metadata__item"
+                            data-testid="details-indicator">
+
+                            <dt>
+                                <i class="bi bi-bar-chart"
+                                    aria-hidden="true"></i>
+                                Indicador asociado
+                            </dt>
+
+                            <dd>
+                                Indicador #{{ action.indicator_id }}
+                            </dd>
+
+                        </div>
+
+                    }
+
+                </dl>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<div class="modal-backdrop fade show plan-details-backdrop"
+    aria-hidden="true">
+</div>

@@ -272,3 +272,91 @@
     display: none;
   }
 }
+
+/* HU-060-T02.1 - Historical KPI presentation */
+
+.dashboard-kpi--history {
+  gap: var(--asg-space-3);
+
+  .dashboard-kpi__content {
+    gap: var(--asg-space-3);
+  }
+
+  .dashboard-kpi__historical-footer {
+    display: grid;
+    gap: var(--asg-space-1);
+    min-width: 0;
+    margin-top: auto;
+    padding-top: var(--asg-space-3);
+    border-top: 1px solid #e8edf1;
+  }
+
+  .dashboard-kpi__historical-label {
+    color: var(--asg-color-text-muted);
+    font-size: var(--asg-font-size-xs);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .dashboard-kpi__historical-delta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--asg-space-2);
+    color: var(--asg-color-text-muted);
+
+    &--positive {
+      color: #26723e;
+    }
+
+    &--negative {
+      color: #b42318;
+    }
+
+    i {
+      flex-shrink: 0;
+      font-size: var(--asg-font-size-md);
+    }
+  }
+
+  .dashboard-kpi__historical-value {
+    font-size: var(--asg-font-size-md);
+    font-weight: var(--asg-font-weight-semibold);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .dashboard-kpi__historical-unit {
+    font-size: var(--asg-font-size-xs);
+  }
+
+  &.dashboard-kpi--featured {
+
+    .dashboard-kpi__main {
+      align-items: center;
+    }
+
+    .dashboard-kpi__gauge {
+      flex-basis: 88px;
+      width: 88px;
+      max-width: 35%;
+    }
+
+    .dashboard-kpi__historical-footer {
+      border-color: rgb(255 255 255 / 20%);
+    }
+
+    .dashboard-kpi__historical-label,
+    .dashboard-kpi__historical-delta {
+      color: #d8e6f7;
+    }
+
+    .dashboard-kpi__historical-delta--positive {
+      color: #b7e394;
+    }
+
+    .dashboard-kpi__historical-delta--negative {
+      color: #ffd0cc;
+    }
+  }
+}

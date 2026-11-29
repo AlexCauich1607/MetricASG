@@ -20,6 +20,11 @@ class ImprovementActionCreate(BaseModel):
 
     indicator_id: int | None = Field(default=None, gt=0)
 
+    title: str = Field(
+        min_length=1,
+        max_length=255,
+    )
+
     gap_description: str = Field(
         min_length=1,
         max_length=2000,
@@ -40,6 +45,7 @@ class ImprovementActionCreate(BaseModel):
     target_date: date
 
     @field_validator(
+        "title",
         "gap_description",
         "description",
         "responsible",
@@ -58,6 +64,12 @@ class ImprovementActionUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     indicator_id: int | None = Field(default=None, gt=0)
+
+    title: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=255,
+    )
 
     gap_description: str | None = Field(
         default=None,
@@ -84,6 +96,7 @@ class ImprovementActionUpdate(BaseModel):
     status: ImprovementStatus | None = None
 
     @field_validator(
+        "title",
         "gap_description",
         "description",
         "responsible",
@@ -120,6 +133,7 @@ class ImprovementActionResponse(BaseModel):
     evaluation_id: int
     indicator_id: int | None
 
+    title: str
     gap_description: str
     description: str
 

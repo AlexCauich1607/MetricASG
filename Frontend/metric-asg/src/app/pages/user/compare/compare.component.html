@@ -1,28 +1,45 @@
-<div class="sw-split-ly color-bg">
-  <div>
+<div class="compare-page">
+  <div class="container compare-page__content">
 
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-      <h4 class="text-my-purple fw-bold mb-0">
-        <span class="bg-white py-2 px-4 rounded-5 shadow-sm border">
-          <i class="bi bi-arrow-left-right me-2"></i>
-          Comparación de evaluaciones
-        </span>
-      </h4>
+    <header class="compare-page__header">
+      <div class="compare-page__heading">
 
-      <div class="d-flex flex-wrap gap-2">
-        <button type="button" class="btn btn-outline-primary" [disabled]="!canExportComparison"
+        <a class="compare-page__back"
+           routerLink="/user/analysis/evolution">
+          <i class="bi bi-arrow-left" aria-hidden="true"></i>
+          Volver a evolución
+        </a>
+
+        <p class="compare-page__eyebrow asg-analysis-eyebrow">
+          <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+          Análisis comparativo
+        </p>
+
+        <h1 class="compare-page__title asg-analysis-title">
+          Comparación temporal ASG
+        </h1>
+
+        <p class="compare-page__description asg-analysis-description">
+          Identifica los cambios en el desempeño de tu empresa
+          entre dos evaluaciones.
+        </p>
+
+      </div>
+
+      <div class="asg-export-actions" role="group" aria-label="Opciones de exportación">
+        <button type="button" class="asg-btn asg-btn--secondary asg-export-button" [disabled]="!canExportComparison"
           (click)="exportComparison('csv')">
-          <i class="bi bi-filetype-csv me-2"></i>
+          <i class="bi bi-filetype-csv" aria-hidden="true"></i>
           Exportar CSV
         </button>
 
-        <button type="button" class="btn btn-primary" [disabled]="!canExportComparison"
+        <button type="button" class="asg-btn asg-btn--secondary asg-export-button" [disabled]="!canExportComparison"
           (click)="exportComparison('xlsx')">
-          <i class="bi bi-file-earmark-excel me-2"></i>
+          <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>
           Exportar Excel
         </button>
       </div>
-    </div>
+    </header>
 
     @if (exportError) {
     <div class="alert alert-danger" role="alert" data-testid="comparison-export-error">
@@ -33,12 +50,19 @@
 
 
     @if (loading) {
-    <div class="bg-white border rounded shadow-sm p-4 text-center">
-      <div class="spinner-border text-primary" role="status">
-        <span class="visually-hidden">Cargando...</span>
+    <section class="asg-card comparison-loading asg-analysis-loading" role="status">
+
+      <span class="spinner-border" aria-hidden="true"></span>
+
+      <div>
+
+        <h2>Cargando comparación...</h2>
+
+        <p>Consultando las evaluaciones seleccionadas.</p>
+
       </div>
-      <p class="mt-3 mb-0">Cargando comparación...</p>
-    </div>
+
+    </section>
     } @else if (error) {
     <div class="alert alert-danger" role="alert">
       <i class="bi bi-exclamation-triangle me-2"></i>
@@ -53,98 +77,438 @@
     </div>
     }
 
-    <div class="row g-3 mb-4">
-      @for (evaluation of result.evaluations; track evaluation.evaluation_id; let i = $index) {
-      <div class="col-12 col-md-6">
-        <div class="bg-white border rounded shadow-sm p-4 h-100">
-          <h5 class="text-my-purple fw-bold mb-3">
-            Evaluación {{ i === 0 ? 'inicial' : 'final' }}
-          </h5>
+    <section class="asg-card comparison-overview"
+             aria-labelledby="comparison-overview-title">
 
-          <p class="text-muted mb-2">
-            Fecha: {{ evaluation.date | date:'dd/MM/yyyy' }}
-          </p>
+      <header class="comparison-section-header asg-analysis-panel-header">
 
-          <p class="text-muted mb-3">
-            Metodología: {{ evaluation.methodology_version }}
-          </p>
-
-          <p class="mb-1">Puntuación global</p>
-          <h2 class="text-my-purple fw-bold">
-            {{ evaluation.global_score.toFixed(1) }}
+        <div>
+          <h2 id="comparison-overview-title">
+            Evaluaciones comparadas
           </h2>
+
+          <p>
+            Conoce la variación global entre los periodos seleccionados.
+          </p>
         </div>
+
+        <span class="comparison-section-icon asg-analysis-icon" aria-hidden="true">
+          <i class="bi bi-arrow-left-right"></i>
+        </span>
+
+      </header>
+
+      <div class="comparison-overview__surface">
+
+        <div class="comparison-overview__grid">
+
+          @for (evaluation of result.evaluations;
+                track evaluation.evaluation_id;
+                let i = $index) {
+
+          <article
+            class="comparison-evaluation"
+            [class.comparison-evaluation--initial]="i === 0"
+            [class.comparison-evaluation--final]="i === 1">
+
+            <span class="comparison-evaluation__label">
+              Evaluación {{ i === 0 ? 'inicial' : 'final' }}
+            </span>
+
+            <div class="comparison-evaluation__value">
+
+              <span class="comparison-evaluation__score">
+                {{ formatScore(evaluation.global_score) }}
+              </span>
+
+              @if (formatScore(evaluation.global_score) !== 'N/D') {
+
+              <span class="comparison-evaluation__scale">
+                / 10
+              </span>
+
+              }
+
+            </div>
+
+            <p class="comparison-evaluation__date">
+
+              <i class="bi bi-calendar3" aria-hidden="true"></i>
+
+              {{ (evaluation.date | date:'dd/MM/yyyy') ?? 'Fecha no disponible' }}
+
+            </p>
+
+            <p class="comparison-evaluation__methodology">
+
+              Metodología: {{ evaluation.methodology_version }}
+
+            </p>
+
+          </article>
+
+          @if (i === 0) {
+
+          <div class="comparison-overview__change">
+
+            @if (result.comparable && result.differences;
+                 as differences) {
+
+            <div
+              class="comparison-delta asg-analysis-delta"
+              [attr.data-state]="getDeltaState(differences.global_score)">
+
+              <span class="comparison-delta__icon" aria-hidden="true">
+
+                <i class="bi bi-arrow-right"></i>
+
+              </span>
+
+              <span class="comparison-delta__label">
+                Diferencia global
+              </span>
+
+              <strong class="comparison-delta__value"
+                      data-testid="comparison-global-delta">
+
+                {{ formatDelta(differences.global_score) }}
+
+              </strong>
+
+              @if (getDeltaState(differences.global_score) !== 'unavailable') {
+
+              <span class="comparison-delta__unit">puntos</span>
+
+              }
+
+            </div>
+
+            } @else {
+
+            <div class="comparison-delta asg-analysis-delta" data-state="unavailable">
+
+              <span class="comparison-delta__icon" aria-hidden="true">
+                <i class="bi bi-info-circle"></i>
+              </span>
+
+              <span class="comparison-delta__label">
+                Diferencia global
+              </span>
+
+              <strong class="comparison-delta__value">N/D</strong>
+
+              <span class="comparison-delta__unit">
+                No comparable
+              </span>
+
+            </div>
+
+            }
+
+          </div>
+
+          }
+
+          }
+
+        </div>
+
       </div>
+
+      @if (result.comparable && result.differences;
+           as differences) {
+
+      <div
+        class="comparison-insight asg-analysis-delta"
+        [attr.data-state]="getDeltaState(differences.global_score)"
+        data-testid="comparison-insight">
+
+        <i [class]="getDeltaIcon(differences.global_score)"
+           aria-hidden="true"></i>
+
+        <div>
+
+          <h3>{{ getDeltaTitle(differences.global_score) }}</h3>
+
+          <p>{{ getDeltaDescription(differences.global_score) }}</p>
+
+        </div>
+
+      </div>
+
+      } @else {
+
+      <div class="comparison-insight asg-analysis-delta"
+           data-state="unavailable">
+
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+
+        <div>
+
+          <h3>Las evaluaciones no son comparables.</h3>
+
+          <p>
+            Se muestran sus puntuaciones individuales sin calcular diferencias.
+          </p>
+
+        </div>
+
+      </div>
+
       }
-    </div>
+
+    </section>
 
     @if (result.comparable && result.differences; as differences) {
-    <div class="bg-white border rounded shadow-sm p-4 mb-4">
-      <h5 class="text-my-purple fw-bold mb-3">
-        Diferencia global
-      </h5>
 
-      <h2 class="fw-bold" [class.text-success]="differences.global_score > 0"
-        [class.text-danger]="differences.global_score < 0" [class.text-secondary]="differences.global_score === 0">
-        {{ differences.global_score > 0 ? '+' : '' }}{{ differences.global_score.toFixed(1) }}
-      </h2>
+    <section class="asg-card comparison-bars"
+             aria-labelledby="comparison-bars-title"
+             data-testid="comparison-bars">
 
-      <p class="text-muted mb-0">
-        Diferencia entre la evaluación final y la inicial.
+      <header class="comparison-section-header asg-analysis-panel-header">
+
+        <div>
+
+          <h2 id="comparison-bars-title">
+            Comparación por ámbito
+          </h2>
+
+          <p>
+            Identifica los avances y las áreas de oportunidad.
+          </p>
+
+        </div>
+
+        <span class="comparison-section-icon asg-analysis-icon" aria-hidden="true">
+          <i class="bi bi-bar-chart"></i>
+        </span>
+
+      </header>
+
+      <div class="comparison-bars__legend asg-analysis-legend">
+
+        <span>
+          <i class="comparison-bars__legend-marker asg-analysis-legend-marker" aria-hidden="true"></i>
+          Evaluación inicial
+        </span>
+
+        <span>
+          Evaluación final: color del ámbito
+        </span>
+
+        <span>
+          Escala de 0 a 10
+        </span>
+
+      </div>
+
+      @for (ambit of differences.ambits; track ambit.ambit_id) {
+
+      <article class="comparison-ambit asg-analysis-ambit"
+               [style.--ambit-accent]="getAmbitColor(ambit.ambit_name)">
+
+        <header class="comparison-ambit__header asg-analysis-ambit__header">
+
+          <div class="comparison-ambit__identity asg-analysis-ambit__identity">
+
+            <span class="comparison-ambit__icon asg-analysis-ambit-icon" aria-hidden="true">
+              <i [class]="getAmbitIcon(ambit.ambit_name)"></i>
+            </span>
+
+            <h3>{{ ambit.ambit_name }}</h3>
+
+          </div>
+
+          <span class="comparison-badge asg-analysis-delta"
+                [attr.data-state]="getDeltaState(ambit.delta)">
+
+            <i [class]="getDeltaIcon(ambit.delta)"
+               aria-hidden="true"></i>
+
+            {{ formatDelta(ambit.delta) }}
+
+            @if (getDeltaState(ambit.delta) !== 'unavailable') {
+              pts
+            }
+
+          </span>
+
+        </header>
+
+        <div class="comparison-ambit__series">
+
+          <div class="comparison-series asg-analysis-series">
+
+            <span class="comparison-series__label asg-analysis-series-label">
+              Inicial
+            </span>
+
+            <div class="comparison-series__track asg-analysis-track" aria-hidden="true">
+
+              <div class="comparison-series__fill asg-analysis-fill comparison-series__fill--initial"
+                   [style.width.%]="getScorePercentage(getAmbitScore(0, ambit.ambit_id))">
+              </div>
+
+            </div>
+
+            <span class="comparison-series__value asg-analysis-series-value"
+                  data-testid="comparison-initial-score">
+
+              {{ formatScore(getAmbitScore(0, ambit.ambit_id)) }}
+
+            </span>
+
+          </div>
+
+          <div class="comparison-series asg-analysis-series">
+
+            <span class="comparison-series__label asg-analysis-series-label">
+              Final
+            </span>
+
+            <div class="comparison-series__track asg-analysis-track" aria-hidden="true">
+
+              <div class="comparison-series__fill asg-analysis-fill comparison-series__fill--final"
+                   [style.width.%]="getScorePercentage(getAmbitScore(1, ambit.ambit_id))">
+              </div>
+
+            </div>
+
+            <span class="comparison-series__value asg-analysis-series-value"
+                  data-testid="comparison-final-score">
+
+              {{ formatScore(getAmbitScore(1, ambit.ambit_id)) }}
+
+            </span>
+
+          </div>
+
+        </div>
+
+      </article>
+
+      } @empty {
+
+      <p class="comparison-empty">
+        No hay resultados por ámbito disponibles.
       </p>
-    </div>
 
-    <div class="bg-white border rounded shadow-sm p-4 mb-4">
-      <h5 class="text-my-purple fw-bold mb-3">
-        Diferencias por ámbito
-      </h5>
+      }
 
-      <div class="table-responsive">
-        <table class="table table-striped align-middle">
+    </section>
+
+
+    <section class="asg-card comparison-detail"
+             aria-labelledby="comparison-detail-title">
+
+      <header class="comparison-section-header asg-analysis-panel-header">
+
+        <div>
+
+          <h2 id="comparison-detail-title">
+            Diferencias por ámbito
+          </h2>
+
+          <p>
+            Consulta el detalle de las puntuaciones y sus variaciones.
+          </p>
+
+        </div>
+
+        <span class="comparison-section-icon asg-analysis-icon" aria-hidden="true">
+          <i class="bi bi-table"></i>
+        </span>
+
+      </header>
+
+      <div class="comparison-table-wrapper">
+
+        <table class="comparison-table"
+               data-testid="comparison-detail-table">
+
+          <caption class="visually-hidden">
+            Puntuaciones iniciales, finales y diferencias por ámbito ASG.
+          </caption>
+
           <thead>
+
             <tr>
               <th scope="col">Ámbito</th>
-              <th scope="col" class="text-end">Inicial</th>
-              <th scope="col" class="text-end">Final</th>
-              <th scope="col" class="text-end">Diferencia</th>
+              <th scope="col">Inicial</th>
+              <th scope="col">Final</th>
+              <th scope="col">Diferencia</th>
             </tr>
+
           </thead>
+
           <tbody>
+
             @for (ambit of differences.ambits; track ambit.ambit_id) {
+
             <tr>
-              <td>{{ ambit.ambit_name }}</td>
 
-              <td class="text-end">
-                {{ getAmbitScore(0, ambit.ambit_id)?.toFixed(1) ?? '—' }}
+              <th scope="row">
+
+                <span class="comparison-table__ambit">
+
+                  <span class="comparison-table__icon asg-analysis-ambit-icon"
+                        [style.--ambit-accent]="getAmbitColor(ambit.ambit_name)"
+                        aria-hidden="true">
+
+                    <i [class]="getAmbitIcon(ambit.ambit_name)"></i>
+
+                  </span>
+
+                  {{ ambit.ambit_name }}
+
+                </span>
+
+              </th>
+
+              <td>
+                {{ formatScore(getAmbitScore(0, ambit.ambit_id)) }}
               </td>
 
-              <td class="text-end">
-                {{ getAmbitScore(1, ambit.ambit_id)?.toFixed(1) ?? '—' }}
+              <td>
+                {{ formatScore(getAmbitScore(1, ambit.ambit_id)) }}
               </td>
 
-              <td class="text-end fw-bold" [class.text-success]="ambit.delta > 0" [class.text-danger]="ambit.delta < 0">
-                {{ ambit.delta > 0 ? '+' : '' }}{{ ambit.delta.toFixed(1) }}
+              <td>
+
+                <span class="comparison-table__delta asg-analysis-delta"
+                      [attr.data-state]="getDeltaState(ambit.delta)">
+
+                  {{ formatDelta(ambit.delta) }}
+
+                </span>
+
               </td>
+
             </tr>
+
             } @empty {
+
             <tr>
-              <td colspan="4" class="text-center text-muted">
+
+              <td colspan="4" class="comparison-empty">
                 No hay resultados por ámbito disponibles.
               </td>
+
             </tr>
+
             }
+
           </tbody>
+
         </table>
+
       </div>
-    </div>
-    } @else {
-    <div class="bg-white border rounded shadow-sm p-4 mb-4">
-      <p class="text-muted mb-0">
-        Las evaluaciones no son comparables.
-        Se muestran sus puntuaciones individuales sin calcular diferencias.
-      </p>
-    </div>
+
+    </section>
+
     }
+
     }
+
   </div>
 </div>

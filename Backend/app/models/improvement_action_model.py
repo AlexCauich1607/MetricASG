@@ -50,6 +50,8 @@ class ImprovementAction(Base):
         nullable=True,
     )
 
+    title = Column(String(255), nullable=False)
+
     gap_description = Column(Text, nullable=False)
 
     description = Column(Text, nullable=False)

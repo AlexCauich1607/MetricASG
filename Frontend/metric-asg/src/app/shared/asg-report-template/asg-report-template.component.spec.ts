@@ -41,6 +41,7 @@ describe('AsgReportTemplateComponent', () => {
                 id: 1,
                 evaluation_id: 20,
                 indicator_id: null,
+                title: 'Optimización energética',
                 gap_description: 'Falta documentar procesos ambientales.',
                 description: 'Documentar los procesos ambientales.',
                 priority: 'HIGH',
@@ -731,6 +732,7 @@ describe('AsgReportTemplateComponent', () => {
                 ...baseAction,
                 id: index + 1,
                 description: `Acción de prueba número ${index + 1}`,
+                title: 'Optimización energética',
                 gap_description:
                     `Brecha identificada número ${index + 1}. ` +
                     'Se requiere implementar mecanismos de seguimiento y mejora continua.',
@@ -801,6 +803,7 @@ describe('AsgReportTemplateComponent', () => {
         const action = {
             ...report.improvement_actions[0],
             description,
+            title: 'Optimización energética',
             gap_description: gapDescription,
             responsible: 'Área de Administración y Calidad',
             priority: 'HIGH' as const,
@@ -910,6 +913,7 @@ describe('AsgReportTemplateComponent', () => {
         const action = {
             ...report.improvement_actions[0],
             description,
+            title: 'Optimización energética',
             gap_description: gapDescription,
             responsible: 'Área de Sistemas',
             priority: 'HIGH' as const,

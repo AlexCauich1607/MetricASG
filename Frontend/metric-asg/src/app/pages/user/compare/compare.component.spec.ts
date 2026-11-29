@@ -545,4 +545,219 @@ describe('CompareComponent', () => {
     );
   });
 
+
+  /* HU-060-T02.2 - Comparison presentation tests */
+
+  it('should display the integrated global comparison panel', async () => {
+    await createComponent();
+
+    const element: HTMLElement = fixture.nativeElement;
+
+    expect(
+      element.querySelector('.comparison-overview')
+    ).not.toBeNull();
+
+    expect(
+      element.querySelectorAll('.comparison-evaluation').length
+    ).toBe(2);
+
+    expect(
+      element.querySelector('[data-testid="comparison-global-delta"]')
+        ?.textContent
+    ).toContain('+1.0');
+  });
+
+  it('should display positive global differences', async () => {
+    await createComponent();
+
+    const insight = fixture.nativeElement.querySelector(
+      '[data-testid="comparison-insight"]'
+    ) as HTMLElement;
+
+    expect(insight.getAttribute('data-state')).toBe('positive');
+
+    expect(insight.textContent)
+      .toContain('Mejora en el desempeño global');
+  });
+
+  it('should display negative global differences', async () => {
+    const response: EvaluationComparison = {
+      ...mockComparison,
+      differences: {
+        global_score: -1,
+        ambits: []
+      }
+    };
+
+    await createComponent('12', '15', of(response));
+
+    const insight = fixture.nativeElement.querySelector(
+      '[data-testid="comparison-insight"]'
+    ) as HTMLElement;
+
+    expect(insight.getAttribute('data-state')).toBe('negative');
+
+    expect(insight.textContent)
+      .toContain('Disminución en el desempeño global');
+  });
+
+  it('should display neutral global differences', async () => {
+    const response: EvaluationComparison = {
+      ...mockComparison,
+      differences: {
+        global_score: 0,
+        ambits: []
+      }
+    };
+
+    await createComponent('12', '15', of(response));
+
+    const insight = fixture.nativeElement.querySelector(
+      '[data-testid="comparison-insight"]'
+    ) as HTMLElement;
+
+    expect(insight.getAttribute('data-state')).toBe('neutral');
+
+    expect(insight.textContent)
+      .toContain('El desempeño global se mantiene');
+  });
+
+  it('should preserve the original backend difference', async () => {
+    const response: EvaluationComparison = {
+      ...mockComparison,
+      differences: {
+        global_score: 1.1,
+        ambits: []
+      }
+    };
+
+    await createComponent('12', '15', of(response));
+
+    expect(
+      fixture.nativeElement.querySelector(
+        '[data-testid="comparison-global-delta"]'
+      )?.textContent
+    ).toContain('+1.1');
+  });
+
+  it('should display the initial and final scores in the bars', async () => {
+    await createComponent();
+
+    const element: HTMLElement = fixture.nativeElement;
+
+    expect(
+      element.querySelector('[data-testid="comparison-initial-score"]')
+        ?.textContent
+    ).toContain('7.0');
+
+    expect(
+      element.querySelector('[data-testid="comparison-final-score"]')
+        ?.textContent
+    ).toContain('8.0');
+
+    const initialBar = element.querySelector(
+      '.comparison-series__fill--initial'
+    ) as HTMLElement;
+
+    const finalBar = element.querySelector(
+      '.comparison-series__fill--final'
+    ) as HTMLElement;
+
+    expect(initialBar.style.width).toBe('70%');
+    expect(finalBar.style.width).toBe('80%');
+  });
+
+  it('should assign ASG colors without relying on numeric IDs', async () => {
+    await createComponent();
+
+    expect(component.getAmbitColor('Ambiental')).toBe('#32A344');
+    expect(component.getAmbitColor('Social')).toBe('#1464BC');
+    expect(component.getAmbitColor('Gobernanza')).toBe('#442398');
+    expect(component.getAmbitColor('Otro')).toBe('#64748B');
+  });
+
+  it('should normalize ambit names', async () => {
+    await createComponent();
+
+    expect(component.getAmbitColor(' AMBIENTAL '))
+      .toBe('#32A344');
+
+    expect(component.getAmbitIcon('social'))
+      .toBe('bi bi-people');
+  });
+
+  it('should constrain only visual bar widths', async () => {
+    await createComponent();
+
+    expect(component.getScorePercentage(0)).toBe(0);
+    expect(component.getScorePercentage(7.5)).toBe(75);
+    expect(component.getScorePercentage(10)).toBe(100);
+    expect(component.getScorePercentage(-1)).toBe(0);
+    expect(component.getScorePercentage(12)).toBe(100);
+  });
+
+  it('should handle unavailable and invalid scores', async () => {
+    await createComponent();
+
+    expect(component.formatScore(null)).toBe('N/D');
+    expect(component.formatScore(Number.NaN)).toBe('N/D');
+    expect(component.formatDelta(null)).toBe('N/D');
+    expect(component.getDeltaState(Number.NaN)).toBe('unavailable');
+    expect(component.getScorePercentage(null)).toBe(0);
+    expect(component.getScorePercentage(Infinity)).toBe(0);
+  });
+
+  it('should hide differences for incompatible methodologies', async () => {
+    const response: EvaluationComparison = {
+      ...mockComparison,
+      comparable: false,
+      warning: 'Las metodologías no son comparables.',
+      differences: null
+    };
+
+    await createComponent('12', '15', of(response));
+
+    const element: HTMLElement = fixture.nativeElement;
+
+    expect(
+      element.querySelectorAll('.comparison-evaluation').length
+    ).toBe(2);
+
+    expect(
+      element.querySelector('[data-testid="comparison-global-delta"]')
+    ).toBeNull();
+
+    expect(
+      element.querySelector('[data-testid="comparison-bars"]')
+    ).toBeNull();
+
+    expect(
+      element.querySelector('[data-testid="comparison-detail-table"]')
+    ).toBeNull();
+
+    expect(element.textContent)
+      .toContain('No comparable');
+  });
+
+  it('should preserve accessible table headers', async () => {
+    await createComponent();
+
+    const element: HTMLElement = fixture.nativeElement;
+
+    const table = element.querySelector(
+      '[data-testid="comparison-detail-table"]'
+    );
+
+    expect(table).not.toBeNull();
+
+    expect(
+      table?.querySelectorAll('thead th[scope="col"]').length
+    ).toBe(4);
+
+    expect(
+      table?.querySelectorAll('tbody th[scope="row"]').length
+    ).toBe(1);
+
+    expect(table?.querySelector('caption')).not.toBeNull();
+  });
 });

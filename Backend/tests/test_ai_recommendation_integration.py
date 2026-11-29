@@ -58,6 +58,7 @@ def test_ai_recommendations_use_official_results_and_persist(
         evaluation_id=evaluation_id,
         user_id=data["user"].id,
         payload=ImprovementActionCreate(
+            title="Accion de mejora de prueba",
             indicator_id=data["indicators"][0].id,
             gap_description=(
                 "Falta seguimiento periódico "

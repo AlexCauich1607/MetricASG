@@ -115,4 +115,117 @@ describe('buildHistoricalChart', () => {
 
         expect(result.labels).toEqual(['2/11/2026']);
     });
+
+    /* HU-060-T02.1.1 - Historical series colors */
+
+    it('conserva el azul institucional en la primera serie global', () => {
+        const result = buildHistoricalChart(dashboard);
+
+        expect(result.datasets[0].color).toBe('#00245D');
+        expect(result.datasets[0].borderDash).toEqual([]);
+    });
+
+    it('utiliza el color base del ambito ambiental', () => {
+        const result = buildHistoricalChart(
+            dashboard,
+            1,
+            '#32A344'
+        );
+
+        expect(result.datasets[0].color).toBe('#32A344');
+    });
+
+    it('admite diferentes colores base de ambitos', () => {
+        const social = buildHistoricalChart(
+            dashboard,
+            1,
+            '#1464BC'
+        );
+
+        const governance = buildHistoricalChart(
+            dashboard,
+            1,
+            '#442398'
+        );
+
+        expect(social.datasets[0].color).toBe('#1464BC');
+        expect(governance.datasets[0].color).toBe('#442398');
+    });
+
+    it('diferencia metodologias mediante tonalidades', () => {
+        const result = buildHistoricalChart(
+            dashboard,
+            1,
+            '#32A344'
+        );
+
+        expect(result.datasets[0].color)
+            .not.toBe(result.datasets[1].color);
+
+        expect(result.datasets[1].color)
+            .toMatch(/^#[0-9a-f]{6}$/i);
+    });
+
+    it('diferencia metodologias mediante patrones de linea', () => {
+        const result = buildHistoricalChart(
+            dashboard,
+            1,
+            '#32A344'
+        );
+
+        expect(result.datasets[0].borderDash).toEqual([]);
+        expect(result.datasets[1].borderDash).toEqual([8, 5]);
+    });
+
+    it('conserva la paleta original si no existe color de ambito', () => {
+        const result = buildHistoricalChart(dashboard, 1, '');
+
+        expect(result.datasets[0].color).toBe('#00245D');
+        expect(result.datasets[1].color).toBe('#008C95');
+    });
+
+    it('utiliza la paleta original si el color es invalido', () => {
+        const result = buildHistoricalChart(
+            dashboard,
+            1,
+            'invalid-color'
+        );
+
+        expect(result.datasets[0].color).toBe('#00245D');
+        expect(result.datasets[1].color).toBe('#008C95');
+    });
+
+    it('acepta colores hexadecimales con espacios externos', () => {
+        const result = buildHistoricalChart(
+            dashboard,
+            1,
+            '  #32A344  '
+        );
+
+        expect(result.datasets[0].color).toBe('#32A344');
+    });
+
+    it('no modifica puntuaciones ni fechas al cambiar los colores', () => {
+        const original = buildHistoricalChart(dashboard, 1);
+
+        const colored = buildHistoricalChart(
+            dashboard,
+            1,
+            '#32A344'
+        );
+
+        expect(colored.labels).toEqual(original.labels);
+
+        expect(
+            colored.datasets.map(dataset => dataset.data)
+        ).toEqual(
+            original.datasets.map(dataset => dataset.data)
+        );
+
+        expect(
+            colored.datasets.map(dataset => dataset.label)
+        ).toEqual(
+            original.datasets.map(dataset => dataset.label)
+        );
+    });
 });

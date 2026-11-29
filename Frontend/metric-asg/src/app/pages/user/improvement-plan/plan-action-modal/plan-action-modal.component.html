@@ -54,6 +54,28 @@
 
                             <div class="plan-form-field plan-form-field--full">
 
+                                <label for="actionTitle" class="form-label">
+                                    <i class="bi bi-type" aria-hidden="true"></i>
+                                    Título de la acción *
+                                </label>
+
+                                <input id="actionTitle" name="title"
+                                    type="text" class="form-control"
+                                    maxlength="255" required cdkFocusInitial
+                                    pattern=".*\S.*"
+                                    aria-describedby="actionTitleHelp"
+                                    placeholder="Ej. Optimización energética"
+                                    [(ngModel)]="newAction.title">
+
+                                <div id="actionTitleHelp"
+                                    class="form-text text-end">
+                                    {{ newAction.title.length }}/255 caracteres
+                                </div>
+
+                            </div>
+
+                            <div class="plan-form-field plan-form-field--full">
+
                                 <label for="gapDescription" class="form-label">
                                     <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
                                     Brecha identificada *
@@ -61,7 +83,7 @@
                                 </label>
 
                                 <textarea id="gapDescription" name="gap_description" class="form-control" rows="3"
-                                    maxlength="2000" required cdkFocusInitial
+                                    maxlength="2000" required
                                     placeholder="Describe la situación o área de oportunidad identificada..."
                                     [(ngModel)]="newAction.gap_description">
                                     </textarea>
@@ -268,6 +290,28 @@
 
                             <div class="plan-form-field plan-form-field--full">
 
+                                <label for="editActionTitle" class="form-label">
+                                    <i class="bi bi-type" aria-hidden="true"></i>
+                                    Título de la acción *
+                                </label>
+
+                                <input id="editActionTitle" name="edit_title"
+                                    type="text" class="form-control"
+                                    maxlength="255" required cdkFocusInitial
+                                    pattern=".*\S.*"
+                                    aria-describedby="editActionTitleHelp"
+                                    placeholder="Ej. Optimización energética"
+                                    [(ngModel)]="editAction.title">
+
+                                <div id="editActionTitleHelp"
+                                    class="form-text text-end">
+                                    {{ (editAction.title?.length ?? 0) }}/255 caracteres
+                                </div>
+
+                            </div>
+
+                            <div class="plan-form-field plan-form-field--full">
+
                                 <label for="editGapDescription" class="form-label">
                                     <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
                                     Brecha identificada *
@@ -275,7 +319,7 @@
                                 </label>
 
                                 <textarea id="editGapDescription" name="edit_gap_description" class="form-control"
-                                    rows="3" maxlength="2000" required cdkFocusInitial
+                                    rows="3" maxlength="2000" required
                                     placeholder="Describe la situación o área de oportunidad identificada..."
                                     [(ngModel)]="editAction.gap_description">
                                     </textarea>

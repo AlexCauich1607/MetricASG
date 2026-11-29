@@ -1,4 +1,4 @@
-﻿import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 
 import { BenchmarkComponent } from './benchmark.component';
@@ -157,7 +157,7 @@ describe('BenchmarkComponent', () => {
 
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Comparación no disponible');
-    expect(text).toContain('No hay suficientes empresas comparables');
+    expect(text).toContain('Aún no hay suficientes empresas comparables.');
   });
 
   it('should show an error when historical dashboard fails', () => {

@@ -1,8 +1,9 @@
-@if (variant === 'dashboard') {
+@if (variant === 'dashboard' || variant === 'history') {
 
 <article
   class="dashboard-kpi"
   [class.dashboard-kpi--featured]="featured"
+  [class.dashboard-kpi--history]="variant === 'history'"
   [style.--kpi-accent]="color || 'var(--asg-color-brand-primary)'">
 
     <div class="dashboard-kpi__main">
@@ -54,7 +55,9 @@
 
             }
 
-            <div class="dashboard-kpi__maturity">
+            @if (variant === 'dashboard') {
+
+<div class="dashboard-kpi__maturity">
 
                 <span class="dashboard-kpi__label">
                     Nivel de madurez
@@ -70,6 +73,8 @@
                 </span>
 
             </div>
+
+            }
 
         </div>
 
@@ -97,7 +102,47 @@
 
     </div>
 
-    @if (showDelta) {
+    @if (variant === 'history' && showDelta) {
+
+    <div class="dashboard-kpi__historical-footer">
+
+        <span class="dashboard-kpi__historical-label">
+            Variación histórica
+        </span>
+
+        <div class="dashboard-kpi__historical-delta"
+             [class.dashboard-kpi__historical-delta--positive]="hasValidDelta && delta! > 0"
+             [class.dashboard-kpi__historical-delta--negative]="hasValidDelta && delta! < 0">
+
+            <i [class]="historicalDeltaIcon"
+               aria-hidden="true">
+            </i>
+
+            <span class="dashboard-kpi__historical-value">
+                {{ historicalDeltaLabel }}
+            </span>
+
+            @if (hasValidDelta) {
+
+            <span class="dashboard-kpi__historical-unit">
+                puntos
+            </span>
+
+            }
+
+        </div>
+
+        @if (hasValidDelta) {
+
+        <span class="dashboard-kpi__historical-label">
+            Respecto a la evaluación anterior
+        </span>
+
+        }
+
+    </div>
+
+    } @else if (showDelta) {
 
     <div class="dashboard-kpi__footer">
 
@@ -119,7 +164,7 @@
 
     }
 
-    @if (featured) {
+    @if (featured && variant === 'dashboard') {
 
     <div class="dashboard-kpi__footer">
 

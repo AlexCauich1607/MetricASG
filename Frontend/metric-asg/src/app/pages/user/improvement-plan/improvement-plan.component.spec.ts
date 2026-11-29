@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { CompanyRole } from '../../../models/company_membership';
 
 import { CompanyContextService } from
   '../../../services/company-context.service';
@@ -33,6 +34,9 @@ describe('ImprovementPlanComponent', () => {
   let improvementActionService: jasmine.SpyObj<ImprovementActionService>;
   let routeParams: Subject<ReturnType<typeof convertToParamMap>>;
   let selectedCompanyId: ReturnType<typeof signal<number | null>>;
+  let selectedRole: ReturnType<typeof signal<CompanyRole | null>>;
+  let contextLoading: ReturnType<typeof signal<boolean>>;
+  let contextError: ReturnType<typeof signal<boolean>>;
   let evaluationService:
     jasmine.SpyObj<EvaluationService>;
 
@@ -42,6 +46,7 @@ describe('ImprovementPlanComponent', () => {
     id: 5,
     evaluation_id: 10,
     indicator_id: null,
+    title: 'Optimización energética',
     gap_description: 'Consumo energético elevado',
     description: 'Implementar iluminación LED',
     priority: 'HIGH',
@@ -110,6 +115,11 @@ describe('ImprovementPlanComponent', () => {
     );
 
     selectedCompanyId = signal<number | null>(1);
+    selectedRole = signal<CompanyRole | null>(
+      CompanyRole.COMPANY_ADMIN
+    );
+    contextLoading = signal(false);
+    contextError = signal(false);
 
     router = jasmine.createSpyObj(
       'Router',
@@ -146,7 +156,10 @@ describe('ImprovementPlanComponent', () => {
         {
           provide: CompanyContextService,
           useValue: {
-            selectedCompanyId
+            selectedCompanyId,
+            selectedRole,
+            loading: contextLoading,
+            error: contextError
           }
         },
         {
@@ -163,6 +176,1369 @@ describe('ImprovementPlanComponent', () => {
     fixture = TestBed.createComponent(ImprovementPlanComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  [
+    {
+      role: CompanyRole.COMPANY_ADMIN,
+      modify: true,
+      remove: true
+    },
+    {
+      role: CompanyRole.ASG_MANAGER,
+      modify: true,
+      remove: false
+    },
+    {
+      role: CompanyRole.COLLABORATOR,
+      modify: false,
+      remove: false
+    },
+    {
+      role: CompanyRole.AUDITOR,
+      modify: false,
+      remove: false
+    },
+    {
+      role: null,
+      modify: false,
+      remove: false
+    }
+  ].forEach(({ role, modify, remove }) => {
+    it(`should enforce improvement action permissions for ${role}`, () => {
+      selectedRole.set(role);
+
+      improvementActionService.getActions.and.returnValue(
+        of([action])
+      );
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '10' })
+      );
+
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(component.canCreateAction).toBe(modify);
+      expect(component.canEditAction).toBe(modify);
+      expect(component.canDeleteAction).toBe(remove);
+
+      expect(
+        !!el.querySelector('.plan-create-button')
+      ).toBe(modify);
+
+      const trigger = el.querySelector<HTMLButtonElement>(
+        '.plan-action-menu-trigger'
+      );
+
+      expect(!!trigger).toBe(modify || remove);
+
+      if (trigger) {
+        trigger.click();
+        fixture.detectChanges();
+
+        expect(
+          !!document.querySelector(
+            '.plan-action-menu .plan-edit-button'
+          )
+        ).toBe(modify);
+
+        expect(
+          !!document.querySelector(
+            '.plan-action-menu .plan-action-button--danger'
+          )
+        ).toBe(remove);
+
+        trigger.click();
+        fixture.detectChanges();
+      }
+
+      expect(
+        el.querySelector('.plan-action-card')
+      ).not.toBeNull();
+
+      expect(component.canExportActions).toBeTrue();
+    });
+  });
+
+  it('should block unauthorized mutation handlers', () => {
+    selectedRole.set(CompanyRole.AUDITOR);
+
+    routeParams.next(
+      convertToParamMap({ evaluationId: '10' })
+    );
+
+    fixture.detectChanges();
+
+    component.toggleCreateForm();
+    component.startEditing(action);
+    component.requestDelete(action.id);
+
+    expect(component.activeModal).toBeNull();
+    expect(component.confirmDeleteActionId).toBeNull();
+
+    component.newAction = {
+      indicator_id: null,
+      title: action.title,
+      gap_description: action.gap_description,
+      description: action.description,
+      priority: action.priority,
+      responsible: action.responsible,
+      target_date: action.target_date
+    };
+
+    component.editingActionId = action.id;
+
+    component.editAction = {
+      ...component.newAction,
+      status: action.status
+    };
+
+    component.confirmDeleteActionId = action.id;
+
+    component.createAction();
+    component.updateAction();
+    component.deleteAction();
+
+    expect(
+      improvementActionService.createAction
+    ).not.toHaveBeenCalled();
+
+    expect(
+      improvementActionService.updateAction
+    ).not.toHaveBeenCalled();
+
+    expect(
+      improvementActionService.deleteAction
+    ).not.toHaveBeenCalled();
+  });
+
+  it('should prevent ASG managers from deleting actions', () => {
+    selectedRole.set(CompanyRole.ASG_MANAGER);
+
+    routeParams.next(
+      convertToParamMap({ evaluationId: '10' })
+    );
+
+    fixture.detectChanges();
+
+    component.requestDelete(action.id);
+
+    expect(component.confirmDeleteActionId).toBeNull();
+
+    component.confirmDeleteActionId = action.id;
+    component.deleteAction();
+
+    expect(
+      improvementActionService.deleteAction
+    ).not.toHaveBeenCalled();
+  });
+
+  it('should revoke permissions immediately when the company changes', () => {
+    routeParams.next(
+      convertToParamMap({ evaluationId: '10' })
+    );
+
+    fixture.detectChanges();
+
+    expect(component.canDeleteAction).toBeTrue();
+
+    selectedCompanyId.set(2);
+
+    expect(component.canCreateAction).toBeFalse();
+    expect(component.canEditAction).toBeFalse();
+    expect(component.canDeleteAction).toBeFalse();
+  });
+
+  it('should hide mutation controls while membership data is loading', () => {
+    improvementActionService.getActions.and.returnValue(
+      of([action])
+    );
+
+    routeParams.next(
+      convertToParamMap({ evaluationId: '10' })
+    );
+
+    contextLoading.set(true);
+
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(component.canCreateAction).toBeFalse();
+    expect(component.canEditAction).toBeFalse();
+    expect(component.canDeleteAction).toBeFalse();
+
+    expect(
+      el.querySelector('.plan-create-button')
+    ).toBeNull();
+
+    expect(
+      el.querySelector('.plan-action-menu-trigger')
+    ).toBeNull();
+  });
+
+  it('should deny mutations when the membership context has an error', () => {
+    routeParams.next(
+      convertToParamMap({ evaluationId: '10' })
+    );
+
+    contextError.set(true);
+
+    fixture.detectChanges();
+
+    expect(component.canCreateAction).toBeFalse();
+    expect(component.canEditAction).toBeFalse();
+    expect(component.canDeleteAction).toBeFalse();
+  });
+
+  it('should close an idle edit modal after a role downgrade', () => {
+    routeParams.next(
+      convertToParamMap({ evaluationId: '10' })
+    );
+
+    component.startEditing(action);
+
+    fixture.detectChanges();
+
+    expect(component.activeModal).toBe('edit');
+
+    selectedRole.set(CompanyRole.AUDITOR);
+
+    fixture.detectChanges();
+
+    expect(component.activeModal).toBeNull();
+    expect(component.editingActionId).toBeNull();
+    expect(component.canEditAction).toBeFalse();
+  });
+
+  describe('improvement action filters', () => {
+    beforeEach(() => {
+      improvementActionService.getActions.and.returnValue(
+        of([
+          {
+            ...action,
+            id: 101,
+            title: 'Optimización energética',
+            description: 'Implementar iluminación LED',
+            responsible: 'Operaciones',
+            status: 'PENDING'
+          },
+          {
+            ...action,
+            id: 102,
+            title: 'Gestión de residuos',
+            description: 'Separación de residuos',
+            responsible: 'Gestión Ambiental',
+            status: 'IN_PROGRESS'
+          },
+          {
+            ...action,
+            id: 103,
+            title: 'Capacitación',
+            description: 'Formación sostenible',
+            responsible: 'Recursos Humanos',
+            status: 'COMPLETED'
+          },
+          {
+            ...action,
+            id: 104,
+            title: 'Políticas internas',
+            description: 'Actualizar procedimientos',
+            responsible: 'Dirección General',
+            status: 'CANCELLED'
+          }
+        ])
+      );
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '10' })
+      );
+
+      fixture.detectChanges();
+    });
+
+    it('should show all actions without active filters', () => {
+      expect(component.filteredActions.length).toBe(4);
+      expect(component.hasActiveFilters).toBeFalse();
+    });
+
+    it('should search titles ignoring accents and case', () => {
+      component.setSearchQuery('OPTIMIZACION ENERGETICA');
+
+      expect(
+        component.filteredActions.map(item => item.id)
+      ).toEqual([101]);
+    });
+
+    it('should search action descriptions', () => {
+      component.setSearchQuery('iluminacion LED');
+
+      expect(
+        component.filteredActions.map(item => item.id)
+      ).toEqual([101]);
+    });
+
+    it('should search action owners', () => {
+      component.setSearchQuery('gestion ambiental');
+
+      expect(
+        component.filteredActions.map(item => item.id)
+      ).toEqual([102]);
+    });
+
+    it('should ignore leading and trailing search spaces', () => {
+      component.setSearchQuery('   operaciones   ');
+
+      expect(
+        component.filteredActions.map(item => item.id)
+      ).toEqual([101]);
+    });
+
+    [
+      { status: 'PENDING', id: 101 },
+      { status: 'IN_PROGRESS', id: 102 },
+      { status: 'COMPLETED', id: 103 },
+      { status: 'CANCELLED', id: 104 }
+    ].forEach(({ status, id }) => {
+      it(`should filter actions with status ${status}`, () => {
+        component.setStatusFilter(status);
+
+        expect(
+          component.filteredActions.map(item => item.id)
+        ).toEqual([id]);
+      });
+    });
+
+    it('should combine search and status filters', () => {
+      component.setSearchQuery('gestion');
+      component.setStatusFilter('IN_PROGRESS');
+
+      expect(
+        component.filteredActions.map(item => item.id)
+      ).toEqual([102]);
+
+      component.setStatusFilter('COMPLETED');
+
+      expect(component.filteredActions).toEqual([]);
+    });
+
+    it('should restore all actions when filters are cleared', () => {
+      component.setSearchQuery('residuos');
+      component.setStatusFilter('IN_PROGRESS');
+
+      component.clearFilters();
+
+      expect(component.searchQuery).toBe('');
+      expect(component.statusFilter).toBe('ALL');
+      expect(component.filteredActions.length).toBe(4);
+      expect(component.hasActiveFilters).toBeFalse();
+    });
+
+    it('should handle invalid status filters safely', () => {
+      component.setStatusFilter('INVALID');
+
+      expect(component.statusFilter).toBe('ALL');
+      expect(component.filteredActions.length).toBe(4);
+    });
+
+    it('should preserve source actions and progress', () => {
+      const originalActions = [...component.actions];
+      const originalProgress = component.progress;
+
+      component.setSearchQuery('capacitacion');
+      component.setStatusFilter('COMPLETED');
+
+      expect(component.filteredActions.length).toBe(1);
+      expect(component.actions).toEqual(originalActions);
+      expect(component.progress).toEqual(originalProgress);
+    });
+
+    it('should filter cards through the search input', () => {
+      const el: HTMLElement = fixture.nativeElement;
+
+      const input = el.querySelector<HTMLInputElement>(
+        '#plan-action-search'
+      )!;
+
+      input.value = 'residuos';
+      input.dispatchEvent(new Event('input'));
+
+      fixture.detectChanges();
+
+      expect(
+        el.querySelectorAll('app-plan-action-card').length
+      ).toBe(1);
+
+      expect(
+        el.querySelector('.plan-filters__count')?.textContent
+      ).toMatch(/Mostrando\s+1\s+de 4 acciones/);
+    });
+
+    it('should filter cards through the status selector', () => {
+      const el: HTMLElement = fixture.nativeElement;
+
+      const select = el.querySelector<HTMLSelectElement>(
+        '#plan-action-status'
+      )!;
+
+      select.value = 'CANCELLED';
+      select.dispatchEvent(new Event('change'));
+
+      fixture.detectChanges();
+
+      expect(
+        el.querySelectorAll('app-plan-action-card').length
+      ).toBe(1);
+
+      expect(
+        el.querySelector('.plan-action-card__title')?.textContent
+      ).toContain('Políticas internas');
+    });
+
+    it('should show a dedicated empty state without matches', () => {
+      component.setSearchQuery('sin coincidencias');
+
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(
+        el.querySelector('.plan-filter-empty')
+      ).not.toBeNull();
+
+      expect(
+        el.querySelectorAll('app-plan-action-card').length
+      ).toBe(0);
+
+      expect(component.actions.length).toBe(4);
+      expect(component.canExportActions).toBeTrue();
+    });
+
+    it('should clear filters using the empty-state button', () => {
+      component.setSearchQuery('sin coincidencias');
+
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      el.querySelector<HTMLButtonElement>(
+        '.plan-filter-empty button'
+      )!.click();
+
+      fixture.detectChanges();
+
+      expect(
+        el.querySelector('.plan-filter-empty')
+      ).toBeNull();
+
+      expect(
+        el.querySelectorAll('app-plan-action-card').length
+      ).toBe(4);
+    });
+
+    it('should reset filters when the evaluation changes', () => {
+      component.setSearchQuery('residuos');
+      component.setStatusFilter('IN_PROGRESS');
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '11' })
+      );
+
+      fixture.detectChanges();
+
+      expect(component.searchQuery).toBe('');
+      expect(component.statusFilter).toBe('ALL');
+    });
+
+    it('should keep filters when the action list is refreshed', () => {
+      component.setSearchQuery('residuos');
+      component.setStatusFilter('IN_PROGRESS');
+
+      component.loadActions();
+
+      fixture.detectChanges();
+
+      expect(component.searchQuery).toBe('residuos');
+      expect(component.statusFilter).toBe('IN_PROGRESS');
+      expect(component.filteredActions.length).toBe(1);
+    });
+
+    it('should remove the search filter independently', () => {
+      component.setSearchQuery('residuos');
+      component.setStatusFilter('IN_PROGRESS');
+
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      el.querySelector<HTMLButtonElement>(
+        '[data-testid="clear-search-filter"]'
+      )!.click();
+
+      fixture.detectChanges();
+
+      expect(component.searchQuery).toBe('');
+      expect(component.statusFilter).toBe('IN_PROGRESS');
+      expect(component.filteredActions.length).toBe(1);
+
+      expect(
+        el.querySelector('[data-testid="clear-search-filter"]')
+      ).toBeNull();
+
+      expect(
+        el.querySelector('[data-testid="clear-status-filter"]')
+      ).not.toBeNull();
+    });
+
+    it('should remove the status filter independently', () => {
+      component.setSearchQuery('residuos');
+      component.setStatusFilter('IN_PROGRESS');
+
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      el.querySelector<HTMLButtonElement>(
+        '[data-testid="clear-status-filter"]'
+      )!.click();
+
+      fixture.detectChanges();
+
+      expect(component.searchQuery).toBe('residuos');
+      expect(component.statusFilter).toBe('ALL');
+      expect(component.filteredActions.length).toBe(1);
+
+      expect(
+        el.querySelector('[data-testid="clear-status-filter"]')
+      ).toBeNull();
+
+      expect(
+        el.querySelector('[data-testid="clear-search-filter"]')
+      ).not.toBeNull();
+    });
+
+    it('should not display filter chips without active filters', () => {
+      component.clearFilters();
+
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(
+        el.querySelectorAll('.plan-filter-chip').length
+      ).toBe(0);
+    });
+
+    it('should display the results count outside the filter card', () => {
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(
+        el.querySelector('.plan-filters .plan-filters__count')
+      ).toBeNull();
+
+      expect(
+        el.querySelector(
+          '.plan-filters-summary .plan-filters__count'
+        )
+      ).not.toBeNull();
+    });
+
+    it('should preserve the complete action title in the DOM', () => {
+      const longTitle =
+        'Actualizar las políticas internas de cumplimiento empresarial y establecer responsabilidades para todos los departamentos.';
+
+      component.actions = [
+        {
+          ...action,
+          title: longTitle
+        }
+      ];
+
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(
+        el.querySelector(
+          '.plan-action-card__title'
+        )?.textContent?.trim()
+      ).toBe(longTitle);
+
+      expect(component.actions[0].title).toBe(longTitle);
+    });
+
+    it('should keep filtering available for read-only users', () => {
+      selectedRole.set(CompanyRole.AUDITOR);
+
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(
+        el.querySelector('#plan-action-search')
+      ).not.toBeNull();
+
+      expect(
+        el.querySelector('#plan-action-status')
+      ).not.toBeNull();
+
+      expect(
+        el.querySelector('.plan-create-button')
+      ).toBeNull();
+    });
+  });
+
+  describe('improvement action details', () => {
+    beforeEach(() => {
+      improvementActionService.getActions.and.returnValue(
+        of([action])
+      );
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '10' })
+      );
+
+      fixture.detectChanges();
+    });
+
+    it('should open action details using the card button', () => {
+      const el: HTMLElement = fixture.nativeElement;
+
+      el.querySelector<HTMLButtonElement>(
+        '.plan-action-card__details-button'
+      )!.click();
+
+      fixture.detectChanges();
+
+      expect(component.activeModal).toBe('details');
+      expect(component.selectedDetailsAction).toEqual(action);
+
+      expect(
+        el.querySelector('.plan-details-modal')
+      ).not.toBeNull();
+    });
+
+    it('should display complete action information', () => {
+      const longAction = {
+        ...action,
+        title: 'Título de acción '.repeat(12).trim(),
+        description: 'Descripción detallada '.repeat(60).trim(),
+        gap_description: 'Brecha identificada '.repeat(50).trim()
+      };
+
+      component.actions = [longAction];
+
+      component.openDetails(longAction);
+
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(
+        el.querySelector('.plan-details-modal__action-title')
+          ?.textContent?.trim()
+      ).toBe(longAction.title);
+
+      expect(
+        el.querySelector('.plan-details-modal__description')
+          ?.textContent?.trim()
+      ).toBe(longAction.description);
+
+      expect(
+        el.querySelector('.plan-details-modal__gap')
+          ?.textContent?.trim()
+      ).toBe(longAction.gap_description);
+
+      expect(
+        el.querySelector('.plan-details-modal__responsible')
+          ?.textContent?.trim()
+      ).toBe(longAction.responsible);
+    });
+
+    it('should show the semantic target date', () => {
+      component.openDetails(action);
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(
+        el.querySelector('.plan-details-modal time')
+          ?.getAttribute('datetime')
+      ).toBe(action.target_date);
+    });
+
+    it('should omit the indicator section without an association', () => {
+      component.openDetails(action);
+      fixture.detectChanges();
+
+      expect(
+        fixture.nativeElement.querySelector(
+          '[data-testid="details-indicator"]'
+        )
+      ).toBeNull();
+    });
+
+    it('should display the associated indicator identifier', () => {
+      const linkedAction = {
+        ...action,
+        indicator_id: 42
+      };
+
+      component.actions = [linkedAction];
+      component.openDetails(linkedAction);
+
+      fixture.detectChanges();
+
+      expect(
+        fixture.nativeElement.querySelector(
+          '[data-testid="details-indicator"]'
+        )?.textContent
+      ).toContain('Indicador #42');
+    });
+
+    it('should close details using the header close button', () => {
+      component.openDetails(action);
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      el.querySelector<HTMLButtonElement>(
+        '.plan-details-modal .btn-close'
+      )!.click();
+
+      fixture.detectChanges();
+
+      expect(component.activeModal).toBeNull();
+      expect(component.selectedDetailsAction).toBeNull();
+
+      expect(
+        el.querySelector('.plan-details-modal')
+      ).toBeNull();
+    });
+
+    it('should close details with Escape', () => {
+      component.openDetails(action);
+      fixture.detectChanges();
+
+      component.onEscapeKey();
+      fixture.detectChanges();
+
+      expect(component.activeModal).toBeNull();
+      expect(component.selectedDetailsAction).toBeNull();
+    });
+
+    it('should preserve filters after opening and closing details', () => {
+      component.setSearchQuery('energética');
+      component.setStatusFilter('PENDING');
+
+      component.openDetails(action);
+      component.closeDetails();
+
+      expect(component.searchQuery).toBe('energética');
+      expect(component.statusFilter).toBe('PENDING');
+    });
+
+    it('should lock and restore body scrolling', () => {
+      const originalOverflow = document.body.style.overflow;
+
+      try {
+        document.body.style.overflow = 'auto';
+
+        component.openDetails(action);
+
+        expect(document.body.style.overflow).toBe('hidden');
+
+        component.closeDetails();
+
+        expect(document.body.style.overflow).toBe('auto');
+      } finally {
+        component.closeDetails();
+        document.body.style.overflow = originalOverflow;
+      }
+    });
+
+    it('should make the background content inert', () => {
+      component.openDetails(action);
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(
+        el.querySelector('.improvement-plan-shell')
+          ?.hasAttribute('inert')
+      ).toBeTrue();
+
+      component.closeDetails();
+      fixture.detectChanges();
+
+      expect(
+        el.querySelector('.improvement-plan-shell')
+          ?.hasAttribute('inert')
+      ).toBeFalse();
+    });
+
+    it('should close details after an evaluation change', () => {
+      component.openDetails(action);
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '11' })
+      );
+
+      fixture.detectChanges();
+
+      expect(component.activeModal).toBeNull();
+      expect(component.selectedDetailsAction).toBeNull();
+    });
+
+    it('should close details after a company change', () => {
+      component.openDetails(action);
+
+      selectedCompanyId.set(2);
+
+      TestBed.tick();
+      fixture.detectChanges();
+
+      expect(component.activeModal).toBeNull();
+      expect(component.selectedDetailsAction).toBeNull();
+    });
+
+    it('should reject an action outside the current evaluation', () => {
+      component.openDetails({
+        ...action,
+        evaluation_id: 20
+      });
+
+      expect(component.activeModal).toBeNull();
+    });
+
+    it('should reject an action outside the loaded list', () => {
+      component.openDetails({
+        ...action,
+        id: 99999
+      });
+
+      expect(component.activeModal).toBeNull();
+    });
+
+    it('should not issue additional requests when opening details', () => {
+      const actionsRequests =
+        improvementActionService.getActions.calls.count();
+
+      const progressRequests =
+        improvementActionService.getProgressMetrics.calls.count();
+
+      component.openDetails(action);
+      component.closeDetails();
+
+      expect(
+        improvementActionService.getActions.calls.count()
+      ).toBe(actionsRequests);
+
+      expect(
+        improvementActionService.getProgressMetrics.calls.count()
+      ).toBe(progressRequests);
+    });
+
+    [
+      {
+        role: CompanyRole.COMPANY_ADMIN,
+        edit: true,
+        remove: true
+      },
+      {
+        role: CompanyRole.ASG_MANAGER,
+        edit: true,
+        remove: false
+      },
+      {
+        role: CompanyRole.COLLABORATOR,
+        edit: false,
+        remove: false
+      },
+      {
+        role: CompanyRole.AUDITOR,
+        edit: false,
+        remove: false
+      }
+    ].forEach(({ role, edit, remove }) => {
+      it(`should enforce details menu permissions for ${role}`, () => {
+        selectedRole.set(role);
+
+        component.openDetails(action);
+        fixture.detectChanges();
+
+        const el: HTMLElement = fixture.nativeElement;
+
+        expect(component.activeModal).toBe('details');
+
+        const trigger = el.querySelector<HTMLButtonElement>(
+          '.plan-details-menu-trigger'
+        );
+
+        expect(!!trigger).toBe(edit || remove);
+
+        if (trigger) {
+          trigger.click();
+          fixture.detectChanges();
+
+          expect(
+            !!document.querySelector(
+              '[data-testid="details-edit"]'
+            )
+          ).toBe(edit);
+
+          expect(
+            !!document.querySelector(
+              '[data-testid="details-delete"]'
+            )
+          ).toBe(remove);
+
+          trigger.click();
+          fixture.detectChanges();
+        }
+      });
+    });
+
+    it('should switch from details to the edit modal', () => {
+      component.openDetails(action);
+      component.editFromDetails(action);
+
+      fixture.detectChanges();
+
+      expect(component.activeModal).toBe('edit');
+      expect(component.selectedDetailsAction).toBeNull();
+      expect(component.editingActionId).toBe(action.id);
+
+      expect(
+        fixture.nativeElement.querySelectorAll('[role="dialog"]').length
+      ).toBe(1);
+    });
+
+    it('should forward deletion from details without deleting immediately', () => {
+      component.openDetails(action);
+      component.deleteFromDetails(action.id);
+
+      fixture.detectChanges();
+
+      expect(component.activeModal).toBe('delete');
+      expect(component.selectedDetailsAction).toBeNull();
+      expect(component.confirmDeleteActionId).toBe(action.id);
+
+      expect(
+        improvementActionService.deleteAction
+      ).not.toHaveBeenCalled();
+    });
+
+    it('should block unauthorized operations from details', () => {
+      selectedRole.set(CompanyRole.AUDITOR);
+
+      component.openDetails(action);
+      component.editFromDetails(action);
+      component.deleteFromDetails(action.id);
+
+      expect(component.activeModal).toBe('details');
+      expect(component.editingActionId).toBeNull();
+      expect(component.confirmDeleteActionId).toBeNull();
+
+      expect(
+        improvementActionService.deleteAction
+      ).not.toHaveBeenCalled();
+    });
+
+    it('should expose an accessible modal without a footer', () => {
+      component.openDetails(action);
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      const modal = el.querySelector<HTMLElement>(
+        '.plan-details-modal'
+      )!;
+
+      expect(modal.getAttribute('role')).toBe('dialog');
+      expect(modal.getAttribute('aria-modal')).toBe('true');
+
+      expect(
+        modal.querySelector(
+          '#' + modal.getAttribute('aria-labelledby')
+        )
+      ).not.toBeNull();
+
+      expect(modal.querySelector('.modal-footer')).toBeNull();
+
+      expect(
+        modal.querySelector('.btn-close')
+          ?.getAttribute('aria-label')
+      ).toBe('Cerrar detalles');
+    });
+  });
+
+  describe('improvement action deletion modal', () => {
+    beforeEach(() => {
+      improvementActionService.getActions.and.returnValue(
+        of([action])
+      );
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '10' })
+      );
+
+      fixture.detectChanges();
+    });
+
+    it('should display deletion as an independent modal', () => {
+      component.requestDelete(action.id);
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(component.activeModal).toBe('delete');
+
+      expect(
+        el.querySelector('.plan-delete-modal')
+      ).not.toBeNull();
+
+      expect(
+        el.querySelector(
+          '.plan-action-card .plan-delete-confirmation'
+        )
+      ).toBeNull();
+
+      expect(
+        el.querySelectorAll('app-plan-delete-confirmation').length
+      ).toBe(1);
+    });
+
+    it('should identify the selected action by its full title', () => {
+      const longTitle = 'Título de eliminación '.repeat(10).trim();
+
+      component.actions = [
+        { ...action, title: longTitle }
+      ];
+
+      component.requestDelete(action.id);
+      fixture.detectChanges();
+
+      expect(
+        fixture.nativeElement.querySelector(
+          '#plan-delete-action-title'
+        )?.textContent?.trim()
+      ).toBe(longTitle);
+    });
+
+    it('should expose valid alertdialog accessibility references', () => {
+      component.requestDelete(action.id);
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+      const modal = el.querySelector<HTMLElement>(
+        '.plan-delete-modal'
+      )!;
+
+      expect(modal.getAttribute('role')).toBe('alertdialog');
+      expect(modal.getAttribute('aria-modal')).toBe('true');
+
+      expect(
+        modal.querySelector(
+          '#' + modal.getAttribute('aria-labelledby')
+        )
+      ).not.toBeNull();
+
+      const ids = modal.getAttribute('aria-describedby')!.split(' ');
+
+      ids.forEach(id => {
+        expect(modal.querySelector('#' + id)).not.toBeNull();
+      });
+
+      expect(modal.querySelector('.btn-close')).toBeNull();
+
+      expect(
+        modal.querySelector('button[cdkFocusInitial]:not(:disabled)')
+      ).not.toBeNull();
+    });
+
+    it('should replace details without opening overlapping dialogs', () => {
+      component.openDetails(action);
+      fixture.detectChanges();
+
+      component.deleteFromDetails(action.id);
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(component.activeModal).toBe('delete');
+      expect(component.selectedDetailsAction).toBeNull();
+
+      expect(
+        el.querySelector('.plan-details-modal')
+      ).toBeNull();
+
+      expect(
+        el.querySelectorAll(
+          '[role="dialog"], [role="alertdialog"]'
+        ).length
+      ).toBe(1);
+
+      expect(document.body.style.overflow).toBe('hidden');
+    });
+
+    it('should close deletion with Escape when idle', () => {
+      component.requestDelete(action.id);
+
+      component.onEscapeKey();
+      fixture.detectChanges();
+
+      expect(component.activeModal).toBeNull();
+      expect(component.confirmDeleteActionId).toBeNull();
+
+      expect(
+        improvementActionService.deleteAction
+      ).not.toHaveBeenCalled();
+    });
+
+    it('should lock and restore body scrolling for deletion', () => {
+      const originalOverflow = document.body.style.overflow;
+
+      try {
+        document.body.style.overflow = 'auto';
+
+        component.requestDelete(action.id);
+
+        expect(document.body.style.overflow).toBe('hidden');
+
+        component.cancelDelete();
+
+        expect(document.body.style.overflow).toBe('auto');
+        expect(component.activeModal).toBeNull();
+      } finally {
+        component.cancelDelete();
+        document.body.style.overflow = originalOverflow;
+      }
+    });
+
+    it('should make the background inert during deletion', () => {
+      component.requestDelete(action.id);
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(
+        el.querySelector('.improvement-plan-shell')
+          ?.hasAttribute('inert')
+      ).toBeTrue();
+
+      component.cancelDelete();
+      fixture.detectChanges();
+
+      expect(
+        el.querySelector('.improvement-plan-shell')
+          ?.hasAttribute('inert')
+      ).toBeFalse();
+    });
+
+    it('should reject unknown actions for deletion', () => {
+      component.requestDelete(99999);
+
+      expect(component.activeModal).toBeNull();
+      expect(component.confirmDeleteActionId).toBeNull();
+    });
+
+    it('should reject deletion without an active confirmation modal', () => {
+      component.confirmDeleteActionId = action.id;
+
+      component.deleteAction();
+
+      expect(
+        improvementActionService.deleteAction
+      ).not.toHaveBeenCalled();
+    });
+
+    it('should prevent overlapping create or edit modals', () => {
+      component.requestDelete(action.id);
+
+      component.toggleCreateForm();
+      component.startEditing(action);
+
+      expect(component.activeModal).toBe('delete');
+      expect(component.editingActionId).toBeNull();
+      expect(component.showCreateForm).toBeFalse();
+    });
+
+    it('should preserve active filters when cancelling deletion', () => {
+      component.setSearchQuery('energética');
+      component.setStatusFilter('PENDING');
+
+      component.requestDelete(action.id);
+      component.cancelDelete();
+
+      expect(component.searchQuery).toBe('energética');
+      expect(component.statusFilter).toBe('PENDING');
+    });
+
+    it('should preserve filters after successful deletion', () => {
+      improvementActionService.deleteAction.and.returnValue(
+        of(undefined)
+      );
+
+      improvementActionService.getActions.and.returnValue(
+        of([])
+      );
+
+      component.setSearchQuery('energética');
+      component.setStatusFilter('PENDING');
+
+      component.requestDelete(action.id);
+      component.deleteAction();
+
+      fixture.detectChanges();
+
+      expect(component.activeModal).toBeNull();
+      expect(component.actions).toEqual([]);
+      expect(component.searchQuery).toBe('energética');
+      expect(component.statusFilter).toBe('PENDING');
+    });
+
+    it('should retain the modal and display server errors', () => {
+      improvementActionService.deleteAction.and.returnValue(
+        throwError(() => new Error('Request failed'))
+      );
+
+      component.requestDelete(action.id);
+      component.deleteAction();
+
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(component.activeModal).toBe('delete');
+      expect(component.deletingActionId).toBeNull();
+      expect(component.confirmDeleteActionId).toBe(action.id);
+
+      expect(
+        el.querySelector('.plan-delete-modal [role="alert"]')
+          ?.textContent
+      ).toContain('No se pudo eliminar');
+
+      expect(component.actions).toEqual([action]);
+    });
+
+    it('should prevent duplicate confirmation and cancellation while deleting', () => {
+      const pendingDelete = new Subject<void>();
+
+      improvementActionService.deleteAction.and.returnValue(
+        pendingDelete.asObservable()
+      );
+
+      component.requestDelete(action.id);
+      component.deleteAction();
+
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+
+      const buttons = Array.from(
+        el.querySelectorAll<HTMLButtonElement>(
+          '.plan-delete-modal .modal-footer button'
+        )
+      );
+
+      expect(buttons.length).toBe(2);
+      expect(buttons.every(button => button.disabled)).toBeTrue();
+
+      const busyFocusTarget =
+        el.querySelector<HTMLElement>(
+          '.plan-delete-modal .modal-body[cdkFocusInitial]'
+        );
+
+      expect(busyFocusTarget).not.toBeNull();
+      expect(busyFocusTarget?.tabIndex).toBe(0);
+
+      expect(
+        el.querySelector(
+          '.plan-delete-modal button[cdkFocusInitial]'
+        )
+      ).toBeNull();
+
+      expect(
+        el.querySelector('.plan-action-button--danger-solid')
+          ?.textContent
+      ).toContain('Eliminando...');
+
+      component.deleteAction();
+      component.cancelDelete();
+      component.onEscapeKey();
+
+      expect(component.activeModal).toBe('delete');
+
+      expect(
+        improvementActionService.deleteAction
+      ).toHaveBeenCalledOnceWith(10, action.id);
+
+      pendingDelete.next(undefined);
+      pendingDelete.complete();
+
+      fixture.detectChanges();
+
+      expect(component.activeModal).toBeNull();
+    });
+
+    it('should close deletion when administrator permissions are revoked', () => {
+      component.requestDelete(action.id);
+      fixture.detectChanges();
+
+      selectedRole.set(CompanyRole.ASG_MANAGER);
+
+      fixture.detectChanges();
+
+      expect(component.activeModal).toBeNull();
+      expect(component.confirmDeleteActionId).toBeNull();
+
+      expect(
+        improvementActionService.deleteAction
+      ).not.toHaveBeenCalled();
+    });
+
+    it('should close deletion after a company change', () => {
+      component.requestDelete(action.id);
+
+      selectedCompanyId.set(2);
+
+      TestBed.tick();
+      fixture.detectChanges();
+
+      expect(component.activeModal).toBeNull();
+      expect(component.confirmDeleteActionId).toBeNull();
+      expect(component.selectedDeleteAction).toBeNull();
+    });
+
+    it('should close deletion after an evaluation change', () => {
+      component.requestDelete(action.id);
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '11' })
+      );
+
+      fixture.detectChanges();
+
+      expect(component.activeModal).toBeNull();
+      expect(component.confirmDeleteActionId).toBeNull();
+    });
+
+    it('should block deletion when permissions change before confirmation', () => {
+      component.requestDelete(action.id);
+
+      selectedRole.set(CompanyRole.AUDITOR);
+
+      component.deleteAction();
+
+      expect(
+        improvementActionService.deleteAction
+      ).not.toHaveBeenCalled();
+    });
   });
 
   it('should load actions for a valid evaluation ID', () => {
@@ -225,6 +1601,7 @@ describe('ImprovementPlanComponent', () => {
 
     component.newAction = {
       indicator_id: null,
+      title: ' Optimización energética ',
       gap_description: ' Consumo energético elevado ',
       description: ' Implementar iluminación LED ',
       priority: 'HIGH',
@@ -239,6 +1616,7 @@ describe('ImprovementPlanComponent', () => {
       10,
       {
         indicator_id: null,
+        title: 'Optimización energética',
         gap_description: 'Consumo energético elevado',
         description: 'Implementar iluminación LED',
         priority: 'HIGH',
@@ -252,6 +1630,7 @@ describe('ImprovementPlanComponent', () => {
     expect(component.saving).toBeFalse();
     expect(component.showCreateForm).toBeFalse();
     expect(component.formError).toBeNull();
+    expect(component.newAction.title).toBe('');
     expect(component.newAction.description).toBe('');
     expect(
       improvementActionService.getProgressMetrics
@@ -259,6 +1638,7 @@ describe('ImprovementPlanComponent', () => {
   });
 
   [
+    'title',
     'gap_description',
     'description',
     'responsible',
@@ -270,6 +1650,7 @@ describe('ImprovementPlanComponent', () => {
 
       component.newAction = {
         indicator_id: null,
+        title: 'Optimización energética',
         gap_description: 'Consumo energético elevado',
         description: 'Implementar iluminación LED',
         priority: 'MEDIUM',
@@ -301,6 +1682,7 @@ describe('ImprovementPlanComponent', () => {
 
     const payload = {
       indicator_id: null,
+      title: 'Optimización energética',
       gap_description: 'Consumo energético elevado',
       description: 'Implementar iluminación LED',
       priority: 'HIGH' as const,
@@ -341,6 +1723,7 @@ describe('ImprovementPlanComponent', () => {
   it('should update an improvement action and reload the list', () => {
     const updatedAction: ImprovementAction = {
       ...action,
+      title: 'Seguimiento energético',
       description: 'Reducir el consumo energético',
       priority: 'MEDIUM',
       status: 'IN_PROGRESS'
@@ -365,6 +1748,8 @@ describe('ImprovementPlanComponent', () => {
       'Implementar iluminación LED'
     );
 
+    expect(component.editAction.title).toBe(action.title);
+    component.editAction.title = ' Seguimiento energético ';
     component.editAction.description = ' Reducir el consumo energético ';
     component.editAction.priority = 'MEDIUM';
     component.editAction.status = 'IN_PROGRESS';
@@ -377,6 +1762,7 @@ describe('ImprovementPlanComponent', () => {
       5,
       {
         indicator_id: null,
+        title: 'Seguimiento energético',
         gap_description: 'Consumo energético elevado',
         description: 'Reducir el consumo energético',
         priority: 'MEDIUM',
@@ -462,7 +1848,7 @@ describe('ImprovementPlanComponent', () => {
       .not.toHaveBeenCalled();
 
     expect(fixture.nativeElement.textContent).toContain(
-      '¿Estás seguro de que deseas eliminar esta acción de mejora?'
+      '¿Estás seguro de que deseas eliminar la siguiente acción de mejora?'
     );
 
     // Confirmar la eliminación.
@@ -548,6 +1934,8 @@ describe('ImprovementPlanComponent', () => {
   });
 
   it('should close the create modal when Escape is pressed', () => {
+    routeParams.next(convertToParamMap({ evaluationId: '10' }));
+    fixture.detectChanges();
     component.toggleCreateForm();
 
     expect(component.activeModal).toBe('create');
@@ -564,6 +1952,8 @@ describe('ImprovementPlanComponent', () => {
   });
 
   it('should close the edit modal when Escape is pressed', () => {
+    routeParams.next(convertToParamMap({ evaluationId: '10' }));
+    fixture.detectChanges();
     component.startEditing(action);
 
     expect(component.activeModal).toBe('edit');
@@ -581,6 +1971,8 @@ describe('ImprovementPlanComponent', () => {
   });
 
   it('should not close modals with Escape while saving or updating', () => {
+    routeParams.next(convertToParamMap({ evaluationId: '10' }));
+    fixture.detectChanges();
     component.toggleCreateForm();
     component.saving = true;
 
@@ -601,6 +1993,8 @@ describe('ImprovementPlanComponent', () => {
   });
 
   it('should lock and restore body scroll for the create modal', () => {
+    routeParams.next(convertToParamMap({ evaluationId: '10' }));
+    fixture.detectChanges();
     const originalOverflow = document.body.style.overflow;
 
     try {
@@ -622,6 +2016,8 @@ describe('ImprovementPlanComponent', () => {
   });
 
   it('should lock and restore body scroll for the edit modal', () => {
+    routeParams.next(convertToParamMap({ evaluationId: '10' }));
+    fixture.detectChanges();
     const originalOverflow = document.body.style.overflow;
 
     try {
@@ -1083,6 +2479,7 @@ describe('ImprovementPlanComponent', () => {
 
     expect(component.saving).toBeFalse();
 
+    expect(component.newAction.title).toBe('');
     expect(component.newAction.description).toBe('');
 
   });
@@ -1367,6 +2764,7 @@ describe('ImprovementPlanComponent', () => {
 
     component.newAction = {
       indicator_id: null,
+      title: 'Optimización energética',
       gap_description: 'Brecha de prueba',
       description: 'Acción de prueba',
       priority: 'HIGH',
@@ -1484,19 +2882,261 @@ describe('ImprovementPlanComponent', () => {
   });
 
 
+  it('should display the action title and description separately', () => {
+    improvementActionService.getActions.and.returnValue(of([action]));
+
+    routeParams.next(convertToParamMap({ evaluationId: '10' }));
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+
+    const title = el.querySelector<HTMLElement>(
+      '.plan-action-card__title'
+    )!;
+
+    const description = el.querySelector<HTMLElement>(
+      '.plan-action-card__description'
+    )!;
+
+    expect(title.textContent?.trim()).toBe(action.title);
+    expect(description.textContent?.trim()).toBe(action.description);
+  });
+
+  it('should display the responsible person directly on the card', () => {
+    improvementActionService.getActions.and.returnValue(of([action]));
+
+    routeParams.next(convertToParamMap({ evaluationId: '10' }));
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+
+    const responsible = el.querySelector<HTMLElement>(
+      '.plan-action-card__responsible'
+    )!;
+
+    expect(responsible.textContent?.trim()).toBe(action.responsible);
+    expect(responsible.closest('.plan-action-card')).not.toBeNull();
+  });
+
+  it('should preserve long responsible names and descriptions', () => {
+    const longAction: ImprovementAction = {
+      ...action,
+      responsible: 'Departamento de operaciones '.repeat(5).trim(),
+      description: 'Detailed improvement description '.repeat(30).trim()
+    };
+
+    improvementActionService.getActions.and.returnValue(
+      of([longAction])
+    );
+
+    routeParams.next(convertToParamMap({ evaluationId: '10' }));
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(
+      el.querySelector('.plan-action-card__responsible')
+        ?.textContent?.trim()
+    ).toBe(longAction.responsible);
+
+    expect(
+      el.querySelector('.plan-action-card__description')
+        ?.textContent?.trim()
+    ).toBe(longAction.description);
+  });
+
+  it('should render semantic status and priority attributes', () => {
+    const statuses = [
+      'PENDING',
+      'IN_PROGRESS',
+      'COMPLETED',
+      'CANCELLED'
+    ] as const;
+
+    const actions: ImprovementAction[] = statuses.map(
+      (status, index) => ({
+        ...action,
+        id: index + 1,
+        status
+      })
+    );
+
+    improvementActionService.getActions.and.returnValue(of(actions));
+
+    routeParams.next(convertToParamMap({ evaluationId: '10' }));
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+
+    const cards = Array.from(
+      el.querySelectorAll<HTMLElement>('.plan-action-card')
+    );
+
+    expect(cards.length).toBe(4);
+
+    cards.forEach((card, index) => {
+      expect(card.dataset['status']).toBe(statuses[index]);
+
+      expect(
+        card.querySelector('.plan-action-badge--status')
+          ?.textContent?.trim()
+      ).toBe(component.getStatusLabel(statuses[index]));
+
+      expect(
+        card.querySelector('.plan-action-badge--priority')
+          ?.getAttribute('data-priority')
+      ).toBe(action.priority);
+    });
+  });
+
+  it('should expose the target date as a semantic time element', () => {
+    improvementActionService.getActions.and.returnValue(of([action]));
+
+    routeParams.next(convertToParamMap({ evaluationId: '10' }));
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+
+    const date = el.querySelector<HTMLTimeElement>(
+      '.plan-action-card__metadata time'
+    )!;
+
+    expect(date.getAttribute('datetime')).toBe(action.target_date);
+    expect(date.textContent?.trim()).toBeTruthy();
+  });
+
+  it('should associate the action card with its unique title', () => {
+    improvementActionService.getActions.and.returnValue(
+      of([action, { ...action, id: 6 }])
+    );
+
+    routeParams.next(convertToParamMap({ evaluationId: '10' }));
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+
+    const cards = Array.from(
+      el.querySelectorAll<HTMLElement>('.plan-action-card')
+    );
+
+    expect(cards.length).toBe(2);
+
+    cards.forEach((card, index) => {
+      const id = `plan-action-title-${index + 5}`;
+
+      expect(card.getAttribute('aria-labelledby')).toBe(id);
+      expect(card.querySelector('#' + id)).not.toBeNull();
+    });
+  });
+
+  it('should close the contextual menu after requesting edit', () => {
+    improvementActionService.getActions.and.returnValue(
+      of([action])
+    );
+
+    routeParams.next(
+      convertToParamMap({ evaluationId: '10' })
+    );
+
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+
+    const trigger = el.querySelector<HTMLButtonElement>(
+      '.plan-action-menu-trigger'
+    )!;
+
+    trigger.click();
+    fixture.detectChanges();
+
+    expect(
+      document.querySelector('.plan-action-menu')
+    ).not.toBeNull();
+
+    document.querySelector<HTMLButtonElement>(
+      '.plan-action-menu .plan-edit-button'
+    )!.click();
+
+    fixture.detectChanges();
+
+    expect(component.activeModal).toBe('edit');
+
+    expect(
+      document.querySelector('.plan-action-menu')
+    ).toBeNull();
+  });
+
+  it('should provide an accessible name for the contextual menu', () => {
+    improvementActionService.getActions.and.returnValue(
+      of([action])
+    );
+
+    routeParams.next(
+      convertToParamMap({ evaluationId: '10' })
+    );
+
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+
+    const trigger = el.querySelector<HTMLButtonElement>(
+      '.plan-action-menu-trigger'
+    )!;
+
+    expect(
+      trigger.getAttribute('aria-label')
+    ).toBe('Opciones de ' + action.title);
+
+    expect(
+      trigger.getAttribute('aria-haspopup')
+    ).toBe('menu');
+  });
+
+  it('should disable the contextual menu during mutations', () => {
+    improvementActionService.getActions.and.returnValue(
+      of([action])
+    );
+
+    routeParams.next(
+      convertToParamMap({ evaluationId: '10' })
+    );
+
+    component.saving = true;
+
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(
+      el.querySelector<HTMLButtonElement>(
+        '.plan-action-menu-trigger'
+      )!.disabled
+    ).toBeTrue();
+  });
+
   it('should route card edit and delete clicks to the parent', () => {
     improvementActionService.getActions.and.returnValue(of([action]));
     routeParams.next(convertToParamMap({ evaluationId: '10' }));
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
-    el.querySelector<HTMLButtonElement>('.plan-edit-button')!.click();
+    el.querySelector<HTMLButtonElement>('.plan-action-menu-trigger')!.click();
+    fixture.detectChanges();
+
+    document.querySelector<HTMLButtonElement>(
+      '.plan-action-menu .plan-edit-button'
+    )!.click();
     fixture.detectChanges();
     expect(component.activeModal).toBe('edit');
     expect(component.editingActionId).toBe(action.id);
     el.querySelector<HTMLButtonElement>('.plan-modal .btn-close')!.click();
     fixture.detectChanges();
     expect(component.activeModal).toBeNull();
-    el.querySelector<HTMLButtonElement>('.plan-action-card__footer .plan-action-button--danger')!.click();
+    el.querySelector<HTMLButtonElement>('.plan-action-menu-trigger')!.click();
+    fixture.detectChanges();
+
+    document.querySelector<HTMLButtonElement>(
+      '.plan-action-menu .plan-action-button--danger'
+    )!.click();
     fixture.detectChanges();
     expect(component.confirmDeleteActionId).toBe(action.id);
     el.querySelector<HTMLButtonElement>('.plan-delete-confirmation__actions .plan-action-button')!.click();
@@ -1540,6 +3180,7 @@ describe('ImprovementPlanComponent', () => {
     component.toggleCreateForm();
     component.newAction = {
       indicator_id: null,
+      title: 'Optimización energética',
       gap_description: action.gap_description,
       description: action.description,
       priority: action.priority,
@@ -1567,13 +3208,151 @@ describe('ImprovementPlanComponent', () => {
     expect(component.activeModal).toBeNull();
   });
 
+  it('should reject an action title longer than 255 characters', () => {
+    routeParams.next(convertToParamMap({ evaluationId: '10' }));
+
+    component.newAction = {
+      title: 'x'.repeat(256),
+      indicator_id: null,
+      gap_description: action.gap_description,
+      description: action.description,
+      priority: action.priority,
+      responsible: action.responsible,
+      target_date: action.target_date
+    };
+
+    component.createAction();
+
+    expect(improvementActionService.createAction)
+      .not.toHaveBeenCalled();
+
+    expect(component.formError)
+      .toContain('255 caracteres');
+  });
+
+  it('should reject an empty title when editing', () => {
+    routeParams.next(convertToParamMap({ evaluationId: '10' }));
+
+    component.startEditing(action);
+    component.editAction.title = '   ';
+
+    component.updateAction();
+
+    expect(improvementActionService.updateAction)
+      .not.toHaveBeenCalled();
+
+    expect(component.editError)
+      .toBe('Completa todos los campos obligatorios.');
+  });
+
+  it('should reject an oversized title when editing', () => {
+    routeParams.next(convertToParamMap({ evaluationId: '10' }));
+
+    component.startEditing(action);
+    component.editAction.title = 'x'.repeat(256);
+
+    component.updateAction();
+
+    expect(improvementActionService.updateAction)
+      .not.toHaveBeenCalled();
+
+    expect(component.editError)
+      .toContain('255 caracteres');
+  });
+
+  it('should accept a title with exactly 255 characters', () => {
+    routeParams.next(convertToParamMap({ evaluationId: '10' }));
+
+    improvementActionService.createAction.and.returnValue(of(action));
+
+    component.newAction = {
+      title: 'x'.repeat(255),
+      indicator_id: null,
+      gap_description: action.gap_description,
+      description: action.description,
+      priority: action.priority,
+      responsible: action.responsible,
+      target_date: action.target_date
+    };
+
+    component.createAction();
+
+    expect(improvementActionService.createAction)
+      .toHaveBeenCalledOnceWith(
+        10,
+        jasmine.objectContaining({
+          title: 'x'.repeat(255)
+        })
+      );
+  });
+
+  it('should render the required title input in the create modal', async () => {
+    routeParams.next(convertToParamMap({ evaluationId: '10' }));
+
+    component.toggleCreateForm();
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const element: HTMLElement = fixture.nativeElement;
+
+    const input = element.querySelector<HTMLInputElement>(
+      '#actionTitle'
+    )!;
+
+    expect(input).not.toBeNull();
+    expect(input.required).toBeTrue();
+    expect(input.maxLength).toBe(255);
+
+    input.value = 'Nuevo título';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+
+    fixture.detectChanges();
+
+    expect(component.newAction.title).toBe('Nuevo título');
+  });
+
+  it('should populate the title input in the edit modal', async () => {
+    routeParams.next(convertToParamMap({ evaluationId: '10' }));
+
+    component.startEditing(action);
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const element: HTMLElement = fixture.nativeElement;
+
+    const input = element.querySelector<HTMLInputElement>(
+      '#editActionTitle'
+    )!;
+
+    expect(input).not.toBeNull();
+    expect(input.value).toBe(action.title);
+    expect(input.required).toBeTrue();
+    expect(input.maxLength).toBe(255);
+
+    input.value = 'Título actualizado';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+
+    fixture.detectChanges();
+
+    expect(component.editAction.title).toBe('Título actualizado');
+  });
+
   it('should forward the deletion confirmation to the parent', () => {
     improvementActionService.getActions.and.returnValues(of([action]), of([]));
     improvementActionService.deleteAction.and.returnValue(of(undefined));
     routeParams.next(convertToParamMap({ evaluationId: '10' }));
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
-    el.querySelector<HTMLButtonElement>('.plan-action-card__footer .plan-action-button--danger')!.click();
+    el.querySelector<HTMLButtonElement>('.plan-action-menu-trigger')!.click();
+    fixture.detectChanges();
+
+    document.querySelector<HTMLButtonElement>(
+      '.plan-action-menu .plan-action-button--danger'
+    )!.click();
     fixture.detectChanges();
     el.querySelector<HTMLButtonElement>('.plan-delete-confirmation .plan-action-button--danger-solid')!.click();
     fixture.detectChanges();
