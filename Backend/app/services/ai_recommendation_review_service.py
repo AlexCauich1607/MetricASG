@@ -77,6 +77,7 @@ class AIRecommendationReviewService:
             human_edits = {}
             if payload.decision == "ACCEPT":
                 action_payload = ImprovementActionCreate(
+                    title=recommendation.title,
                     indicator_id=recommendation.indicator_id,
                     gap_description=recommendation.gap_description,
                     description=(

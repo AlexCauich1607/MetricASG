@@ -88,6 +88,7 @@ def test_accepts_recommendation_with_human_edits(db_session):
     )
 
     assert action is not None
+    assert action.title == result.title
     assert action.description == "Implementar seguimiento semanal"
     assert action.priority.value == "MEDIUM"
     assert action.responsible == "Coordinador ASG"

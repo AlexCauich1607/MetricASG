@@ -173,6 +173,7 @@ class ImprovementActionService:
             action = ImprovementAction(
                 evaluation_id=evaluation.id,
                 indicator_id=payload.indicator_id,
+                title=payload.title,
                 gap_description=payload.gap_description,
                 description=payload.description,
                 priority=payload.priority,
@@ -311,6 +312,7 @@ class ImprovementActionService:
                 )
 
             required_fields = {
+                "title",
                 "gap_description",
                 "description",
                 "priority",

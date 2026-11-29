@@ -90,6 +90,7 @@ def test_accept_recommendation_with_human_edits(
         )
 
         assert action is not None
+        assert action.title == recommendation.title
         assert action.description == (
             "Realizar monitoreo energético semanal"
         )

@@ -1,4 +1,4 @@
-﻿from datetime import date, timedelta
+from datetime import date, timedelta
 
 import pytest
 
@@ -36,6 +36,7 @@ def improvement_notification_data(db_session):
     membership.role = CompanyRole.ASG_MANAGER
 
     action = ImprovementAction(
+        title="Accion de mejora de prueba",
         evaluation_id=data["evaluation"].id,
         gap_description="Consumo elevado de energía",
         description="Implementar iluminación LED",

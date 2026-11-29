@@ -109,6 +109,7 @@ def create_outsider(db_session):
 
 def improvement_payload():
     return {
+        "title": "Accion de mejora de prueba",
         "gap_description": "Falta seguimiento energético",
         "description": "Registrar consumos mensuales",
         "priority": "HIGH",

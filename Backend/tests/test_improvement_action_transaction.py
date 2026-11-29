@@ -16,6 +16,7 @@ from tests.test_evaluation_evidence import create_evidence_data
 
 def build_payload():
     return ImprovementActionCreate(
+        title="Accion de mejora de prueba",
         indicator_id=None,
         gap_description="Consumo energético elevado",
         description="Implementar iluminación LED",
