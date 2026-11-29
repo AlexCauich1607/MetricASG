@@ -1,4 +1,8 @@
 from fastapi import Depends, HTTPException, status
+from fastapi.responses import Response
+from app.services.asg_report_service import AsgReportService
+from app.services.asg_pdf_service import AsgPdfService, AsgPdfRenderError
+import logging
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 from ..controllers.base_controller import BaseController
@@ -120,6 +124,63 @@ class EvaluationsController(BaseController):
             return EvaluationService(db).get_latest_results(
                 user_id=current_user.id,
                 company_id=company_id,
+            )
+
+        @self.router.get(
+            "/{evaluation_id}/report/pdf",
+            response_class=Response,
+            responses={
+                200: {
+                    "description": "Corporate ASG report",
+                    "content": {"application/pdf": {}},
+                },
+                401: {"description": "Authentication required"},
+                403: {"description": "Access denied"},
+                404: {"description": "Evaluation not found"},
+                409: {"description": "Report unavailable"},
+                500: {"description": "Report generation failed"},
+            },
+        )
+        def download_corporate_report(
+            evaluation_id: int,
+            current_user: User = Depends(get_current_user),
+            db: Session = Depends(get_db),
+        ):
+            try:
+                context = AsgReportService(db).collect(
+                    evaluation_id,
+                    current_user.id,
+                )
+            except ValueError as error:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Evaluation report data unavailable",
+                ) from error
+
+            try:
+                pdf = AsgPdfService().render_full_report_pdf(
+                    context
+                )
+            except AsgPdfRenderError as error:
+                logging.getLogger(__name__).exception(
+                    "Corporate report generation failed"
+                )
+
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Unable to generate corporate report",
+                ) from error
+
+            return Response(
+                content=pdf,
+                media_type="application/pdf",
+                headers={
+                    "Content-Disposition": (
+                        f'attachment; filename="reporte-asg-{evaluation_id}.pdf"'
+                    ),
+                    "Cache-Control": "private, no-store",
+                    "X-Content-Type-Options": "nosniff",
+                },
             )
 
         @self.router.get("/{evaluation_id}/results")

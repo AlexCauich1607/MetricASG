@@ -113,6 +113,18 @@ export class EvaluationService extends BaseService<Evaluation> {
     );
   }
 
+  downloadCorporateReport(
+    evaluationId: number
+  ): Observable<Blob> {
+    return this.http.get(
+      `http://localhost:8000/api/${this.endpoint}/${evaluationId}/report/pdf`,
+      {
+        responseType: 'blob'
+      }
+    );
+  }
+
+
   generateAIExplanation(
     evaluationId: number
   ): Observable<AIExplanationResponse> {
