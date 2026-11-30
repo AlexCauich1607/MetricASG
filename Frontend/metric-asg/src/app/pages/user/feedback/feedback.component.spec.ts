@@ -25,6 +25,14 @@ import { CompanyContextService } from
 import { ResultEvaluation } from
   '../../../models/evaluation_result';
 
+import {
+  AIRecommendation,
+  AIRecommendationListResponse
+} from '../../../models/ai_recommendation';
+
+import { AIRecommendationService } from
+  '../../../services/ai-recommendation.service';
+
 describe('FeedbackComponent', () => {
 
   let component: FeedbackComponent;
@@ -34,6 +42,26 @@ describe('FeedbackComponent', () => {
     jasmine.SpyObj<EvaluationService>;
 
   let router: jasmine.SpyObj<Router>;
+
+  let aiService: jasmine.SpyObj<AIRecommendationService>;
+
+  let selectedRole: ReturnType<typeof signal<
+    'COMPANY_ADMIN' | 'ASG_MANAGER' | 'COLLABORATOR' | null
+  >>;
+
+  const aiRecommendation: AIRecommendation = {
+    id: 25,
+    indicator_id: null,
+    title: 'Energy monitoring',
+    gap_description: 'Energy consumption',
+    description: 'Register monthly consumption',
+    justification: 'Addresses an environmental gap',
+    priority: 'HIGH',
+    status: 'PENDING',
+    reviewed_by: null,
+    reviewed_at: null,
+    improvement_action_id: null
+  };
 
   let selectedCompanyId:
     ReturnType<typeof signal<number | null>>;
@@ -58,6 +86,26 @@ describe('FeedbackComponent', () => {
 
     selectedCompanyId =
       signal<number | null>(null);
+
+    selectedRole = signal<
+      'COMPANY_ADMIN' | 'ASG_MANAGER' | 'COLLABORATOR' | null
+    >('COMPANY_ADMIN');
+
+    aiService = jasmine.createSpyObj<AIRecommendationService>(
+      'AIRecommendationService',
+      [
+        'getRecommendations',
+        'generateRecommendations',
+        'reviewRecommendation'
+      ]
+    );
+
+    aiService.getRecommendations.and.callFake(
+      evaluationId => of({
+        evaluation_id: evaluationId,
+        recommendations: []
+      })
+    );
 
     evaluationService =
       jasmine.createSpyObj<EvaluationService>(
@@ -91,8 +139,13 @@ describe('FeedbackComponent', () => {
         {
           provide: CompanyContextService,
           useValue: {
-            selectedCompanyId
+            selectedCompanyId,
+            selectedRole
           }
+        },
+        {
+          provide: AIRecommendationService,
+          useValue: aiService
         },
         {
           provide: Router,
@@ -493,4 +546,220 @@ describe('FeedbackComponent', () => {
 
   });
 
+
+  // HU-060C: persisted AI recommendations.
+
+  it('should not request AI recommendations without a company', async () => {
+    await fixture.whenStable();
+
+    expect(aiService.getRecommendations).not.toHaveBeenCalled();
+    expect(component.aiState().status).toBe('idle');
+  });
+
+  it('should query persisted AI recommendations for the current evaluation', async () => {
+    aiService.getRecommendations.and.returnValue(of({
+      evaluation_id: 10,
+      recommendations: [aiRecommendation]
+    }));
+
+    await selectCompany(3);
+
+    expect(aiService.getRecommendations).toHaveBeenCalledOnceWith(10);
+    expect(component.aiState().status).toBe('ready');
+    expect(component.aiRecommendations()).toEqual([aiRecommendation]);
+
+    expect(fixture.nativeElement.textContent)
+      .toContain(aiRecommendation.title);
+
+    expect(aiService.generateRecommendations).not.toHaveBeenCalled();
+    expect(aiService.reviewRecommendation).not.toHaveBeenCalled();
+  });
+
+  it('should show an empty AI recommendation list', async () => {
+    await selectCompany(3);
+
+    expect(component.aiState().status).toBe('empty');
+    expect(component.aiRecommendations()).toEqual([]);
+  });
+
+  it('should allow ASG managers to query AI recommendations', async () => {
+    selectedRole.set('ASG_MANAGER');
+
+    await selectCompany(3);
+
+    expect(aiService.getRecommendations).toHaveBeenCalledOnceWith(10);
+  });
+
+  it('should not query AI recommendations for collaborators', async () => {
+    selectedRole.set('COLLABORATOR');
+
+    await selectCompany(3);
+
+    expect(aiService.getRecommendations).not.toHaveBeenCalled();
+    expect(component.aiState().status).toBe('idle');
+    expect(component.results()).toEqual(companyAResults);
+  });
+
+  it('should not query AI recommendations with an unresolved role', async () => {
+    selectedRole.set(null);
+
+    await selectCompany(3);
+
+    expect(aiService.getRecommendations).not.toHaveBeenCalled();
+  });
+
+  it('should not query AI recommendations for an invalid evaluation', async () => {
+    evaluationService.getLastEvaluationResult.and.returnValue(of({
+      ...companyAResults,
+      evaluation_id: 0
+    }));
+
+    await selectCompany(3);
+
+    expect(aiService.getRecommendations).not.toHaveBeenCalled();
+  });
+
+  it('should preserve conventional results when the AI query fails', async () => {
+    aiService.getRecommendations.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 500 }))
+    );
+
+    await selectCompany(3);
+
+    expect(component.aiState().status).toBe('error');
+    expect(component.state().status).toBe('ready');
+    expect(component.results()).toEqual(companyAResults);
+  });
+
+  it('should retry only the AI recommendation query', async () => {
+    aiService.getRecommendations.and.returnValues(
+      throwError(() => new HttpErrorResponse({ status: 503 })),
+      of({
+        evaluation_id: 10,
+        recommendations: [aiRecommendation]
+      })
+    );
+
+    await selectCompany(3);
+
+    expect(component.aiState().status).toBe('error');
+
+    component.retryAIRecommendations();
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.aiState().status).toBe('ready');
+    expect(aiService.getRecommendations).toHaveBeenCalledTimes(2);
+    expect(evaluationService.getLastEvaluationResult)
+      .toHaveBeenCalledTimes(1);
+    expect(aiService.generateRecommendations).not.toHaveBeenCalled();
+  });
+
+  it('should clear AI recommendations immediately when switching companies', async () => {
+    evaluationService.getLastEvaluationResult.and.returnValues(
+      of(companyAResults),
+      of(companyBResults)
+    );
+
+    aiService.getRecommendations.and.returnValues(
+      of({
+        evaluation_id: 10,
+        recommendations: [aiRecommendation]
+      }),
+      of({
+        evaluation_id: 20,
+        recommendations: []
+      })
+    );
+
+    await selectCompany(3);
+
+    expect(component.aiRecommendations().length).toBe(1);
+
+    selectedCompanyId.set(7);
+
+    expect(component.aiRecommendations()).toEqual([]);
+
+    await selectCompany(7);
+
+    expect(aiService.getRecommendations).toHaveBeenCalledWith(20);
+    expect(component.aiState().status).toBe('empty');
+  });
+
+  it('should ignore delayed AI responses from a previous company', async () => {
+    const previous = new Subject<AIRecommendationListResponse>();
+
+    evaluationService.getLastEvaluationResult.and.returnValues(
+      of(companyAResults),
+      of(companyBResults)
+    );
+
+    aiService.getRecommendations.and.returnValues(
+      previous.asObservable(),
+      of({
+        evaluation_id: 20,
+        recommendations: []
+      })
+    );
+
+    await selectCompany(3);
+
+    expect(component.aiState().status).toBe('loading');
+
+    await selectCompany(7);
+
+    previous.next({
+      evaluation_id: 10,
+      recommendations: [aiRecommendation]
+    });
+
+    expect(component.aiRecommendations()).toEqual([]);
+    expect(component.aiState().context?.evaluationId).toBe(20);
+  });
+
+  it('should hide AI recommendations when permissions are removed', async () => {
+    aiService.getRecommendations.and.returnValue(of({
+      evaluation_id: 10,
+      recommendations: [aiRecommendation]
+    }));
+
+    await selectCompany(3);
+
+    expect(component.aiRecommendations().length).toBe(1);
+
+    selectedRole.set('COLLABORATOR');
+
+    expect(component.aiRecommendations()).toEqual([]);
+    expect(component.aiState().status).toBe('idle');
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.results()).toEqual(companyAResults);
+  });
+
+  it('should reject a response for an unexpected evaluation', async () => {
+    aiService.getRecommendations.and.returnValue(of({
+      evaluation_id: 99,
+      recommendations: [aiRecommendation]
+    }));
+
+    await selectCompany(3);
+
+    expect(component.aiState().status).toBe('error');
+    expect(component.aiRecommendations()).toEqual([]);
+  });
+
+  it('should treat forbidden AI queries as errors instead of empty lists', async () => {
+    aiService.getRecommendations.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 403 }))
+    );
+
+    await selectCompany(3);
+
+    expect(component.aiState().status).toBe('error');
+    expect(component.results()).toEqual(companyAResults);
+  });
 });

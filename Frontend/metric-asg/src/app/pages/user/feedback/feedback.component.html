@@ -290,6 +290,100 @@
 
       }
 
+      <!-- HU-060C: recomendaciones IA persistidas -->
+
+      @if (canAccessAIRecommendations() && aiState().status !== 'idle') {
+        <section
+          class="asg-card"
+          aria-labelledby="feedback-ai-title"
+          [attr.aria-busy]="aiState().status === 'loading'">
+
+          <h2 id="feedback-ai-title">
+            Recomendaciones generadas con IA
+          </h2>
+
+          <p>
+            Propuestas de mejora basadas en tu evaluación ASG.
+            Requieren revisión humana antes de incorporarse al plan.
+          </p>
+
+          @switch (aiState().status) {
+            @case ('loading') {
+              <p role="status">
+                Cargando recomendaciones IA...
+              </p>
+            }
+
+            @case ('empty') {
+              <p role="status">
+                Aún no hay recomendaciones IA para esta evaluación.
+              </p>
+            }
+
+            @case ('error') {
+              <div role="alert">
+                <p>
+                  No pudimos consultar las recomendaciones IA.
+                </p>
+
+                <button
+                  type="button"
+                  class="asg-btn asg-btn--primary"
+                  (click)="retryAIRecommendations()">
+                  Reintentar consulta
+                </button>
+              </div>
+            }
+
+            @case ('ready') {
+              <div class="d-grid gap-3">
+                @for (
+                  recommendation of aiRecommendations();
+                  track recommendation.id
+                ) {
+                  <article class="asg-card text-break">
+                    <h3>{{ recommendation.title }}</h3>
+
+                    <p>
+                      <strong>Brecha:</strong>
+                      {{ recommendation.gap_description }}
+                    </p>
+
+                    <p>
+                      <strong>Propuesta:</strong>
+                      {{ recommendation.description }}
+                    </p>
+
+                    <p>
+                      <strong>Justificación:</strong>
+                      {{ recommendation.justification }}
+                    </p>
+
+                    <p>
+                      <strong>Prioridad:</strong>
+                      @switch (recommendation.priority) {
+                        @case ('HIGH') { Alta }
+                        @case ('MEDIUM') { Media }
+                        @case ('LOW') { Baja }
+                      }
+                    </p>
+
+                    <p>
+                      <strong>Estado:</strong>
+                      @switch (recommendation.status) {
+                        @case ('PENDING') { Pendiente de revisión }
+                        @case ('ACCEPTED') { Aceptada }
+                        @case ('REJECTED') { Rechazada }
+                      }
+                    </p>
+                  </article>
+                }
+              </div>
+            }
+          }
+        </section>
+      }
+
       <!-- Acceso al plan de mejora -->
 
       <section
