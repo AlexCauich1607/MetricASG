@@ -77,7 +77,7 @@ cuando corresponda, en las restricciones SQL.
 
 ## 6. Migracion y compatibilidad
 
-La migracion sera aditiva.
+La migracion c60b8a2f419e es aditiva.
 
 - Crear ambit_components.
 - Incorporar title y component_id como campos nullable.
@@ -169,3 +169,236 @@ No introducir nuevas ponderaciones.
 No alterar permisos empresariales.
 No sustituir el versionado metodologico existente.
 No introducir dependencias externas innecesarias.
+
+## 12. Implementacion definitiva
+
+### 12.1. Persistencia
+
+- Migracion: c60b8a2f419e.
+- Componentes almacenados en ambit_components.
+- Titulos descriptivos almacenados en indicators.title.
+- Asociacion opcional mediante indicators.component_id.
+- Restricciones de integridad entre componente y ambito.
+- Conservacion de las relaciones historicas existentes.
+
+### 12.2. Administracion metodologica
+
+La administracion permite:
+
+- Crear, consultar, editar y eliminar componentes.
+- Configurar nombre, descripcion y orden.
+- Asociar y desasociar indicadores.
+- Configurar titulos descriptivos opcionales.
+- Filtrar indicadores por componente.
+- Consultar componentes e indicadores no asociados.
+- Restringir modificaciones a metodologias DRAFT.
+- Conservar las protecciones de PUBLISHED y ARCHIVED.
+- Registrar las operaciones mediante auditoria.
+
+### 12.3. Cuestionario
+
+El cuestionario conserva las preguntas originales,
+las opciones de respuesta y las reglas de evaluacion.
+
+Cuando existen componentes o titulos descriptivos,
+se incorpora contexto metodologico adicional.
+
+El contexto incluye, cuando corresponde:
+
+- Ambito.
+- Componente tematico.
+- Descripcion del componente.
+- Titulo descriptivo del indicador.
+- Progreso dentro del componente.
+
+Las metodologias tradicionales conservan su
+comportamiento sin requerir reclasificacion.
+
+### 12.4. Resultados y analisis
+
+El analisis por componentes utiliza las respuestas
+persistidas de la evaluacion y su metodologia asociada.
+
+Se presentan:
+
+- Componentes ordenados.
+- Puntuaciones analiticas.
+- Cobertura de indicadores respondidos.
+- Titulos y preguntas originales.
+- Respuestas y niveles de madurez.
+- Indicadores no asociados a componentes.
+
+Los componentes vacios o sin respuestas muestran
+una puntuacion no disponible.
+
+Las puntuaciones oficiales de ambito y global
+no se recalculan a partir de los componentes.
+
+Los indicadores con titulo y sin componente tambien
+pueden visualizarse sin crear agrupaciones artificiales.
+
+### 12.5. Reporte corporativo PDF
+
+El reporte incorpora analisis tematico cuando
+la metodologia contiene componentes.
+
+Incluye:
+
+- Graficas de componentes.
+- Puntuaciones y cobertura.
+- Descripciones metodologicas.
+- Detalle de indicadores.
+- Titulos, preguntas y respuestas.
+- Indicadores sin componente.
+
+Se conserva el diseno corporativo existente.
+
+Los indicadores con titulo y sin componente se
+presentan sin generar graficas artificiales.
+
+La paginacion admite contenido extenso y conserva
+la navegacion interna del documento.
+
+### 12.6. Interpretacion y recomendaciones IA
+
+Los contextos enviados a los proveedores IA incorporan
+informacion metodologica cuando esta disponible.
+
+El contexto puede incluir:
+
+- Ambito.
+- Componente.
+- Titulo del indicador.
+- Pregunta original.
+- Puntuacion persistida.
+- Nivel de madurez.
+- Cobertura del componente.
+
+Las recomendaciones preservan las referencias a
+indicadores y las brechas previamente identificadas.
+
+La IA no modifica las puntuaciones oficiales,
+no introduce nuevas ponderaciones y no sustituye
+los resultados persistidos de una evaluacion.
+
+### 12.7. Plan de mejora
+
+Las tarjetas y los detalles de las acciones muestran
+el contexto metodologico del indicador asociado.
+
+La informacion se obtiene de la evaluacion seleccionada,
+respetando su metodologia y contexto empresarial.
+
+Los formularios permiten:
+
+- Crear acciones con un indicador asociado.
+- Reasignar indicadores.
+- Eliminar la asociacion sin eliminar la accion.
+- Conservar acciones sin indicador asociado.
+
+El selector agrupa los indicadores respondidos por ambito.
+
+El color del ambito se obtiene de la metodologia.
+Se aplica un ajuste de contraste cuando corresponde,
+con una relacion objetivo de 4.5:1 sobre fondo blanco.
+
+El diseno original de los modales se conserva.
+
+## 13. Validacion definitiva
+
+Fecha de validacion: 2026-11-29.
+Commit funcional validado: 72922a3.
+
+| Suite | Aprobadas | Fallidas |
+| --- | ---: | ---: |
+| Backend - pytest | 1596 | 0 |
+| Frontend - Jasmine/Karma | 1319 | 0 |
+| E2E - Playwright | 42 | 0 |
+| Total | 2957 | 0 |
+
+Las cifras corresponden a las ejecuciones finales
+de cada suite, sin sumar ejecuciones repetidas.
+
+La compilacion de produccion finalizo correctamente.
+
+Metricas de compilacion:
+
+- Bundle inicial: 864.45 kB.
+- Transferencia inicial estimada: 185.93 kB.
+- Resultados: 742.08 kB.
+- Cuestionario: 75.10 kB.
+- Plan de mejora: 129.33 kB.
+
+La regresion E2E se ejecuto con un servidor Angular
+independiente y la API de desarrollo aislada.
+
+Los 42 escenarios finalizaron sin reintentos.
+
+Las 18 pruebas responsive no registraron
+desbordamiento horizontal.
+
+La validacion visual de indicadores con titulo
+y sin componente obtuvo 9 de 9 comprobaciones
+satisfactorias mediante simulacion en el navegador.
+
+## 14. Integridad historica
+
+La auditoria final de la base de desarrollo
+se realizo mediante una transaccion de solo lectura.
+
+Estado observado:
+
+- Una metodologia publicada y activa.
+- Tres ambitos.
+- Treinta indicadores tradicionales.
+- Noventa opciones de respuesta.
+- Ocho evaluaciones.
+- Ciento treinta respuestas de evaluaciones.
+- Quince puntuaciones de ambito.
+- Nueve acciones de mejora.
+- Cero componentes registrados.
+- Cero indicadores reclasificados.
+- Cero asociaciones invalidas.
+
+No se detectaron componentes temporales residuales.
+
+Las pruebas de integracion verifican la conservacion
+de puntuaciones oficiales durante las operaciones
+de asociacion y analisis metodologico.
+
+Las huellas de integridad de la auditoria final
+constituyen una referencia del estado observado.
+No se declara una comparacion criptografica completa
+con el estado anterior a la historia.
+
+## 15. Limitaciones y observaciones
+
+- Persisten advertencias de dependencias de Backend.
+- Persisten advertencias de presupuestos Angular.
+- Persisten advertencias de dependencias CommonJS.
+- Se observo NG0956 durante las pruebas Angular.
+- Algunos escenarios unitarios registran errores HTTP
+  y mensajes de iconos sin producir pruebas fallidas.
+- El contraste de colores se calcula sobre fondo blanco.
+- La calidad linguistica de proveedores IA reales
+  no fue evaluada mediante estas pruebas.
+- La regresion Playwright no sustituye una prueba
+  integral contra una API y base de datos reales.
+- Las validaciones visuales enriquecidas utilizaron
+  simulaciones y no reclasificaron datos oficiales.
+- El downgrade de la migracion elimina los campos
+  y componentes incorporados; requiere respaldo
+  si existen datos enriquecidos.
+
+## 16. Historial de implementacion
+
+| Commit | Alcance |
+| --- | --- |
+| d369541 | Modelos y migracion |
+| f20378c | CRUD y validaciones |
+| a83fa7d | Administracion metodologica |
+| 20dfc69 | Cuestionario enriquecido |
+| f782cba | Resultados por componentes |
+| 7718aac | Indicadores con titulo sin componente |
+| ddbce0f | Reporte corporativo PDF |
+| 72922a3 | Contexto IA y plan de mejora |
