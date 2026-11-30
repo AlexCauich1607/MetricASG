@@ -1,5 +1,11 @@
 
-from datetime import datetime
+from datetime import datetime, date
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from uuid import uuid4
+
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
 
 import pytest
 from fastapi import HTTPException
@@ -384,3 +390,632 @@ def test_generation_rolls_back_when_audit_fails(
 
     assert recommendations == []
     assert events == []
+
+
+def save_test_proposals(db_session, data, response=None):
+    evaluation = data["evaluation"]
+
+    if response is None:
+        response = build_response()
+
+    return AIRecommendationPersistenceService(
+        db_session
+    ).save_recommendations(
+        evaluation_id=evaluation.id,
+        user_id=data["user"].id,
+        context=build_context(evaluation),
+        response=response,
+    )
+
+
+def stored_proposals(db_session, evaluation_id):
+    return db_session.execute(
+        select(AIRecommendation).where(
+            AIRecommendation.evaluation_id == evaluation_id
+        )
+    ).scalars().all()
+
+
+def test_repeated_generation_does_not_duplicate_proposals(
+    db_session,
+):
+    data = prepare_evaluation(db_session)
+
+    first = save_test_proposals(db_session, data)
+    second = save_test_proposals(db_session, data)
+
+    assert len(first) == 1
+    assert second == []
+
+    stored = stored_proposals(
+        db_session,
+        data["evaluation"].id,
+    )
+
+    assert len(stored) == 1
+    assert stored[0].id == first[0].id
+
+
+def test_generation_ignores_case_and_whitespace_duplicates(
+    db_session,
+):
+    data = prepare_evaluation(db_session)
+
+    first = save_test_proposals(db_session, data)
+
+    response = build_response()
+
+    response.recommendations[0].title = (
+        "  MONITOREO ENERGÉTICO  "
+    )
+
+    response.recommendations[0].description = (
+        "Registrar  consumos\nmensuales"
+    )
+
+    repeated = save_test_proposals(
+        db_session,
+        data,
+        response,
+    )
+
+    assert len(first) == 1
+    assert repeated == []
+
+    stored = stored_proposals(
+        db_session,
+        data["evaluation"].id,
+    )
+
+    assert len(stored) == 1
+    assert stored[0].title == "Monitoreo energético"
+    assert stored[0].description == (
+        "Registrar consumos mensuales"
+    )
+
+
+def test_generation_persists_only_new_proposals(
+    db_session,
+):
+    data = prepare_evaluation(db_session)
+
+    first = save_test_proposals(db_session, data)
+
+    response = build_response()
+
+    complementary = response.recommendations[0].model_copy(
+        update={
+            "title": "Auditoria energetica",
+            "description": (
+                "Realizar una auditoria anual de eficiencia"
+            ),
+        }
+    )
+
+    response.recommendations.append(complementary)
+
+    second = save_test_proposals(
+        db_session,
+        data,
+        response,
+    )
+
+    assert len(first) == 1
+    assert len(second) == 1
+
+    assert second[0].title == "Auditoria energetica"
+
+    stored = stored_proposals(
+        db_session,
+        data["evaluation"].id,
+    )
+
+    assert len(stored) == 2
+
+
+def test_generation_does_not_repeat_accepted_proposal(
+    db_session,
+):
+    from app.models.ai_recommendation_acceptance_request import (
+        AIRecommendationAcceptanceRequest,
+    )
+    from app.services.ai_recommendation_review_service import (
+        AIRecommendationReviewService,
+    )
+
+    data = prepare_evaluation(db_session)
+
+    first = save_test_proposals(db_session, data)
+
+    proposal_id = first[0].id
+
+    AIRecommendationReviewService(db_session).review(
+        evaluation_id=data["evaluation"].id,
+        user_id=data["user"].id,
+        payload=AIRecommendationAcceptanceRequest(
+            decision="ACCEPT",
+            recommendation_id=proposal_id,
+            responsible="Coordinador ASG",
+            target_date=date(2027, 1, 31),
+        ),
+    )
+
+    repeated = save_test_proposals(db_session, data)
+
+    assert repeated == []
+
+    stored = stored_proposals(
+        db_session,
+        data["evaluation"].id,
+    )
+
+    assert len(stored) == 1
+    assert stored[0].id == proposal_id
+    assert stored[0].status == (
+        AIRecommendationStatus.ACCEPTED
+    )
+    assert stored[0].improvement_action_id is not None
+
+
+def test_generation_does_not_repeat_rejected_proposal(
+    db_session,
+):
+    from app.models.ai_recommendation_acceptance_request import (
+        AIRecommendationAcceptanceRequest,
+    )
+    from app.services.ai_recommendation_review_service import (
+        AIRecommendationReviewService,
+    )
+
+    data = prepare_evaluation(db_session)
+
+    first = save_test_proposals(db_session, data)
+
+    proposal_id = first[0].id
+
+    AIRecommendationReviewService(db_session).review(
+        evaluation_id=data["evaluation"].id,
+        user_id=data["user"].id,
+        payload=AIRecommendationAcceptanceRequest(
+            decision="REJECT",
+            recommendation_id=proposal_id,
+        ),
+    )
+
+    repeated = save_test_proposals(db_session, data)
+
+    assert repeated == []
+
+    stored = stored_proposals(
+        db_session,
+        data["evaluation"].id,
+    )
+
+    assert len(stored) == 1
+    assert stored[0].id == proposal_id
+    assert stored[0].status == (
+        AIRecommendationStatus.REJECTED
+    )
+    assert stored[0].improvement_action_id is None
+
+
+def test_generation_allows_complementary_proposals(
+    db_session,
+):
+    data = prepare_evaluation(db_session)
+
+    first = save_test_proposals(db_session, data)
+
+    response = build_response()
+
+    response.recommendations[0].title = (
+        "Auditoria energetica"
+    )
+
+    response.recommendations[0].description = (
+        "Identificar oportunidades de eficiencia"
+    )
+
+    second = save_test_proposals(
+        db_session,
+        data,
+        response,
+    )
+
+    assert len(first) == 1
+    assert len(second) == 1
+
+    stored = stored_proposals(
+        db_session,
+        data["evaluation"].id,
+    )
+
+    assert len(stored) == 2
+
+
+def test_duplicate_generation_does_not_create_audit_events(
+    db_session,
+):
+    data = prepare_evaluation(db_session)
+
+    first = save_test_proposals(db_session, data)
+    second = save_test_proposals(db_session, data)
+
+    assert len(first) == 1
+    assert second == []
+
+    events = db_session.execute(
+        select(AuditLog).where(
+            AuditLog.action == "ai_recommendation.generated",
+            AuditLog.resource_type == "ai_recommendation",
+            AuditLog.company_id
+            == data["evaluation"].company_id,
+            AuditLog.context["evaluation_id"].as_integer()
+            == data["evaluation"].id,
+        )
+    ).scalars().all()
+
+    assert len(events) == 1
+    assert events[0].resource_id == first[0].id
+
+
+def test_duplicate_filter_uses_current_database_history(
+    db_session,
+):
+    data = prepare_evaluation(db_session)
+
+    stale_context = build_context(data["evaluation"])
+
+    assert stale_context.previous_recommendations == []
+
+    first = save_test_proposals(db_session, data)
+
+    repeated = AIRecommendationPersistenceService(
+        db_session
+    ).save_recommendations(
+        evaluation_id=data["evaluation"].id,
+        user_id=data["user"].id,
+        context=stale_context,
+        response=build_response(),
+    )
+
+    assert len(first) == 1
+    assert repeated == []
+
+    assert len(
+        stored_proposals(
+            db_session,
+            data["evaluation"].id,
+        )
+    ) == 1
+
+
+@pytest.fixture
+def isolated_generation_engine():
+    from tests.conftest import engine
+
+    if engine.url.database != "metricasg_test_db":
+        raise RuntimeError(
+            "Concurrency tests require metricasg_test_db"
+        )
+
+    schema_name = f"test_ai_generation_{uuid4().hex}"
+
+    with engine.begin() as connection:
+        database_name = connection.execute(
+            text("SELECT current_database()")
+        ).scalar_one()
+
+        assert database_name == "metricasg_test_db"
+
+        isolation_level = connection.execute(
+            text("SHOW transaction_isolation")
+        ).scalar_one()
+
+        assert isolation_level == "read committed"
+
+        connection.exec_driver_sql(
+            f'CREATE SCHEMA "{schema_name}"'
+        )
+
+    isolated_engine = None
+
+    try:
+        isolated_engine = create_engine(
+            engine.url,
+            connect_args={
+                "options": (
+                    f"-csearch_path={schema_name} "
+                    "-c lock_timeout=10000 "
+                    "-c statement_timeout=20000"
+                ),
+            },
+        )
+
+        AIRecommendation.metadata.create_all(
+            bind=isolated_engine
+        )
+
+        yield isolated_engine
+
+    finally:
+        if isolated_engine is not None:
+            isolated_engine.dispose()
+
+        # Remove only the schema created by this fixture.
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                f'DROP SCHEMA IF EXISTS "{schema_name}" CASCADE'
+            )
+
+
+def prepare_concurrent_evaluation(engine):
+    with Session(engine) as session:
+        data = prepare_evaluation(session)
+
+        evaluation_id = data["evaluation"].id
+        user_id = data["user"].id
+
+        context = build_context(
+            data["evaluation"]
+        )
+
+        session.commit()
+
+        return (
+            evaluation_id,
+            user_id,
+            context.model_dump_json(),
+        )
+
+
+def execute_concurrent_generations(
+    engine,
+    evaluation_id,
+    user_id,
+    context_json,
+    responses,
+):
+    barrier = Barrier(2)
+
+    def generate(response_json):
+        with Session(engine) as session:
+            context = (
+                AIRecommendationRequest.model_validate_json(
+                    context_json
+                )
+            )
+
+            response = (
+                AIRecommendationResponse.model_validate_json(
+                    response_json
+                )
+            )
+
+            barrier.wait(timeout=10)
+
+            saved = AIRecommendationPersistenceService(
+                session
+            ).save_recommendations(
+                evaluation_id=evaluation_id,
+                user_id=user_id,
+                context=context,
+                response=response,
+            )
+
+            return len(saved)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [
+            executor.submit(
+                generate,
+                response.model_dump_json(),
+            )
+            for response in responses
+        ]
+
+        return [
+            future.result(timeout=40)
+            for future in futures
+        ]
+
+
+def test_concurrent_identical_generations_save_once(
+    isolated_generation_engine,
+):
+    engine = isolated_generation_engine
+
+    evaluation_id, user_id, context_json = (
+        prepare_concurrent_evaluation(engine)
+    )
+
+    results = execute_concurrent_generations(
+        engine,
+        evaluation_id,
+        user_id,
+        context_json,
+        [
+            build_response(),
+            build_response(),
+        ],
+    )
+
+    assert sorted(results) == [0, 1]
+
+    with Session(engine) as session:
+        recommendations = stored_proposals(
+            session,
+            evaluation_id,
+        )
+
+        assert len(recommendations) == 1
+
+        recommendation = recommendations[0]
+
+        assert recommendation.status == (
+            AIRecommendationStatus.PENDING
+        )
+
+        assert recommendation.improvement_action_id is None
+
+        events = session.execute(
+            select(AuditLog).where(
+                AuditLog.action
+                == "ai_recommendation.generated",
+                AuditLog.resource_type
+                == "ai_recommendation",
+                AuditLog.context["evaluation_id"].as_integer()
+                == evaluation_id,
+            )
+        ).scalars().all()
+
+        assert len(events) == 1
+        assert events[0].resource_id == recommendation.id
+
+
+def test_concurrent_distinct_generations_preserve_both(
+    isolated_generation_engine,
+):
+    engine = isolated_generation_engine
+
+    evaluation_id, user_id, context_json = (
+        prepare_concurrent_evaluation(engine)
+    )
+
+    first = build_response()
+    second = build_response()
+
+    second.recommendations[0].title = (
+        "Auditoria de eficiencia"
+    )
+
+    second.recommendations[0].description = (
+        "Identificar oportunidades de ahorro energetico"
+    )
+
+    results = execute_concurrent_generations(
+        engine,
+        evaluation_id,
+        user_id,
+        context_json,
+        [first, second],
+    )
+
+    assert sorted(results) == [1, 1]
+
+    with Session(engine) as session:
+        recommendations = stored_proposals(
+            session,
+            evaluation_id,
+        )
+
+        assert len(recommendations) == 2
+
+        assert {
+            proposal.title
+            for proposal in recommendations
+        } == {
+            first.recommendations[0].title,
+            second.recommendations[0].title,
+        }
+
+        events = session.execute(
+            select(AuditLog).where(
+                AuditLog.action
+                == "ai_recommendation.generated",
+                AuditLog.context["evaluation_id"].as_integer()
+                == evaluation_id,
+            )
+        ).scalars().all()
+
+        assert len(events) == 2
+
+
+def test_identical_proposals_are_allowed_in_distinct_evaluations(
+    isolated_generation_engine,
+):
+    engine = isolated_generation_engine
+
+    first_id, first_user, first_context = (
+        prepare_concurrent_evaluation(engine)
+    )
+
+    # Create a second evaluation using the same owner and
+    # methodology, avoiding duplicate fixture identities.
+    from app.models.evaluation_model import Evaluation
+
+    with Session(engine) as session:
+        original = session.get(Evaluation, first_id)
+
+        assert original is not None
+
+        from sqlalchemy import inspect
+
+        mapper = inspect(Evaluation)
+
+        values = {
+            column.key: getattr(original, column.key)
+            for column in mapper.column_attrs
+            if column.key != "id"
+        }
+
+        second_evaluation = Evaluation(**values)
+
+        session.add(second_evaluation)
+        session.flush()
+
+        second_id = second_evaluation.id
+
+        second_context = build_context(
+            second_evaluation
+        ).model_dump_json()
+
+        session.commit()
+
+    assert first_id != second_id
+
+    for evaluation_id, context_json in (
+        (first_id, first_context),
+        (second_id, second_context),
+    ):
+        with Session(engine) as session:
+            context = (
+                AIRecommendationRequest.model_validate_json(
+                    context_json
+                )
+            )
+
+            saved = AIRecommendationPersistenceService(
+                session
+            ).save_recommendations(
+                evaluation_id=evaluation_id,
+                user_id=first_user,
+                context=context,
+                response=build_response(),
+            )
+
+            assert len(saved) == 1
+
+    with Session(engine) as session:
+        first_proposals = stored_proposals(
+            session,
+            first_id,
+        )
+
+        second_proposals = stored_proposals(
+            session,
+            second_id,
+        )
+
+        assert len(first_proposals) == 1
+        assert len(second_proposals) == 1
+
+        assert (
+            first_proposals[0].id
+            != second_proposals[0].id
+        )
+
+        assert (
+            first_proposals[0].title
+            == second_proposals[0].title
+        )

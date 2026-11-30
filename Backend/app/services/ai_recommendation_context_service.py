@@ -10,11 +10,15 @@ from app.models.evaluation_indicator_response_model import (
     EvaluationIndicatorResponse,
 )
 from app.models.evaluation_model import Evaluation
+from app.models.ai_recommendation_model import AIRecommendation
 from app.models.indicator_answer_model import IndicatorAnswer
 from app.models.ambit_model import Ambit
 from app.models.indicator_model import Indicator
 from app.models.maturity_level_model import MaturityLevel
 from app.services.evaluations_service import EvaluationService
+from app.services.ai_recommendation_gap_service import (
+    AIRecommendationGapService,
+)
 from app.services.improvement_action_service import (
     ImprovementActionService,
 )
@@ -24,6 +28,34 @@ class AIRecommendationContextService:
 
     def __init__(self, db: Session):
         self.db = db
+
+    def _load_previous_recommendations(
+        self,
+        evaluation_id: int,
+    ) -> list[dict]:
+        """Load proposal history after evaluation authorization."""
+
+        recommendations = (
+            self.db.query(AIRecommendation)
+            .filter(
+                AIRecommendation.evaluation_id == evaluation_id
+            )
+            .order_by(AIRecommendation.id)
+            .all()
+        )
+
+        return [
+            {
+                "id": recommendation.id,
+                "indicator_id": recommendation.indicator_id,
+                "gap_description": recommendation.gap_description,
+                "title": recommendation.title,
+                "description": recommendation.description,
+                "priority": recommendation.priority.value,
+                "status": recommendation.status.value,
+            }
+            for recommendation in recommendations
+        ]
 
     def build_context(
         self,
@@ -68,6 +100,23 @@ class AIRecommendationContextService:
             for action in actions
             if action.indicator_id is not None
         }
+
+        # Include evaluated indicators even when no action exists.
+        evaluated_indicator_ids = set()
+
+        for ambit in results["ambits"]:
+            for component in ambit.get("components") or []:
+                for raw in component["indicators"]:
+                    evaluated_indicator_ids.add(
+                        raw["indicator_id"]
+                    )
+
+            for raw in ambit.get("unassigned_indicators") or []:
+                evaluated_indicator_ids.add(
+                    raw["indicator_id"]
+                )
+
+        indicator_ids.update(evaluated_indicator_ids)
 
         indicators = {}
         responses = {}
@@ -125,26 +174,21 @@ class AIRecommendationContextService:
                     for answer in answer_records
                 }
 
-            maturity_ids = {
-                response.maturity_level_id
-                for response in response_records
-            }
-
-            if maturity_ids:
-                maturity_records = (
-                    self.db.query(MaturityLevel)
-                    .filter(
-                        MaturityLevel.id.in_(maturity_ids),
-                        MaturityLevel.methodology_id
-                        == evaluation.methodology_id,
-                    )
-                    .all()
+            # The full historical scale is required to identify
+            # the maximum attainable maturity.
+            maturity_records = (
+                self.db.query(MaturityLevel)
+                .filter(
+                    MaturityLevel.methodology_id
+                    == evaluation.methodology_id,
                 )
+                .all()
+            )
 
-                maturity_levels = {
-                    maturity.id: maturity
-                    for maturity in maturity_records
-                }
+            maturity_levels = {
+                maturity.id: maturity
+                for maturity in maturity_records
+            }
 
 
         # Reuse the authorized methodological presentation.
@@ -278,6 +322,121 @@ class AIRecommendationContextService:
                 "priority": action.priority.value,
             })
 
+        # Detect analytical opportunities independently of
+        # manually registered improvement actions.
+        if evaluated_indicator_ids:
+            maturity_values = tuple(
+                level.value
+                for level in maturity_levels.values()
+            )
+
+            if not maturity_values:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Evaluation maturity levels are unavailable",
+                )
+
+            maximum_maturity = max(maturity_values)
+
+            for indicator_id in sorted(evaluated_indicator_ids):
+                indicator = indicators.get(indicator_id)
+                response = responses.get(indicator_id)
+                metadata = indicator_context.get(indicator_id)
+
+                if (
+                    indicator is None
+                    or response is None
+                    or metadata is None
+                ):
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="Incomplete evaluated indicator context",
+                    )
+
+                maturity = maturity_levels.get(
+                    response.maturity_level_id
+                )
+
+                answer = (
+                    answers.get(response.indicator_answer_id)
+                    if response.indicator_answer_id is not None
+                    else None
+                )
+
+                if (
+                    maturity is None
+                    or response.score != maturity.value
+                    or metadata["ambit_id"] != indicator.ambit_id
+                    or metadata["indicator_score"] != response.score
+                    or (
+                        response.indicator_answer_id is not None
+                        and answer is None
+                    )
+                    or (
+                        answer is not None
+                        and (
+                            answer.indicator_id != indicator_id
+                            or answer.maturity_level_id
+                            != response.maturity_level_id
+                        )
+                    )
+                ):
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=(
+                            "Inconsistent historical indicator "
+                            "context for AI recommendations"
+                        ),
+                    )
+
+                try:
+                    priority = AIRecommendationGapService.classify(
+                        score=response.score,
+                        maturity_values=maturity_values,
+                    )
+                except ValueError:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="Invalid indicator maturity scale",
+                    ) from None
+
+                if priority is None:
+                    continue
+
+                gap_description = (
+                    f"El indicador presenta un nivel de madurez "
+                    f"{maturity.name} ({response.score}), inferior "
+                    f"al valor maximo metodologico "
+                    f"({maximum_maturity})."
+                )
+
+                gaps.append({
+                    **metadata,
+                    "indicator_id": indicator_id,
+                    "indicator_question": indicator.question,
+                    "indicator_answer": (
+                        answer.text
+                        if answer is not None and answer.text
+                        else None
+                    ),
+                    "maturity_level": maturity.name,
+                    "description": gap_description,
+                    "priority": priority,
+                })
+
+        # Preserve manual gaps and avoid identical context entries.
+        unique_gaps = {}
+
+        for gap in gaps:
+            key = (
+                gap["indicator_id"],
+                gap["description"],
+                gap["priority"],
+            )
+            unique_gaps.setdefault(key, gap)
+
+        gaps = list(unique_gaps.values())
+
         return AIRecommendationRequest.model_validate({
             "evaluation": {
                 "id": evaluation.id,
@@ -314,6 +473,11 @@ class AIRecommendationContextService:
                 }
                 for action in actions
             ],
+            "previous_recommendations": (
+                self._load_previous_recommendations(
+                    evaluation_id
+                )
+            ),
             "constraints": (
                 constraints.model_dump()
                 if constraints is not None

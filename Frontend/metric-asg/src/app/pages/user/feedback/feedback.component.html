@@ -290,6 +290,29 @@
 
       }
 
+      <!-- HU-060C: recomendaciones IA persistidas -->
+
+      @if (canAccessAIRecommendations() && aiState().status !== 'idle') {
+        <app-ai-recommendations
+          [status]="aiState().status"
+          [aiRecommendations]="aiRecommendations()"
+          [aiSummary]="aiSummary()"
+          [canGenerateRecommendations]="canGenerateRecommendations()"
+          [isGeneratingRecommendations]="isGeneratingRecommendations()"
+          [generationFeedback]="generationFeedback()"
+          [reviewContext]="aiState().context"
+          [canReviewRecommendations]="canReviewRecommendations()"
+          [isReviewingRecommendations]="isReviewingRecommendations()"
+          [reviewingRecommendationId]="reviewingRecommendationId()"
+          [reviewFeedback]="reviewFeedback()"
+          (reviewFeedbackDismissed)="dismissReviewFeedback($event.recommendationId, $event.context)"
+          (reviewRequested)="reviewRecommendation($event.payload, $event.context)"
+          (actionRequested)="openRecommendationAction($event.recommendationId, $event.context)"
+          (generateRequested)="generateRecommendations()"
+          (retryRequested)="retryAIRecommendations()">
+        </app-ai-recommendations>
+      }
+
       <!-- Acceso al plan de mejora -->
 
       <section

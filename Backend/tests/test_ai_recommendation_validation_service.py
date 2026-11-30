@@ -199,3 +199,101 @@ def test_rejects_duplicate_recommendations(context, valid_payload):
 
     assert exc.value.status_code == 422
     assert exc.value.detail == "Duplicate AI recommendation"
+
+
+def test_rejects_duplicate_with_redundant_whitespace(
+    context,
+    valid_payload,
+):
+    duplicate = valid_payload["recommendations"][0].copy()
+
+    duplicate["description"] = "Registrar  consumos\nmensuales"
+
+    valid_payload["recommendations"].append(duplicate)
+
+    with pytest.raises(HTTPException) as exc:
+        validate_payload(valid_payload, context)
+
+    assert exc.value.status_code == 422
+    assert exc.value.detail == "Duplicate AI recommendation"
+
+
+def test_rejects_same_action_for_different_authorized_gaps(
+    context,
+    valid_payload,
+):
+    other_gap = context.gaps[0].model_copy(
+        update={
+            "description": "Otra oportunidad autorizada",
+            "priority": "MEDIUM",
+        }
+    )
+
+    context.gaps.append(other_gap)
+
+    duplicate = valid_payload["recommendations"][0].copy()
+
+    duplicate["gap_description"] = other_gap.description
+    duplicate["priority"] = other_gap.priority
+
+    valid_payload["recommendations"].append(duplicate)
+
+    with pytest.raises(HTTPException) as exc:
+        validate_payload(valid_payload, context)
+
+    assert exc.value.status_code == 422
+    assert exc.value.detail == "Duplicate AI recommendation"
+
+
+def test_accepts_complementary_actions_for_same_indicator(
+    context,
+    valid_payload,
+):
+    complementary = valid_payload["recommendations"][0].copy()
+
+    complementary["title"] = "Auditar consumos energeticos"
+    complementary["description"] = (
+        "Realizar una auditoria anual de eficiencia"
+    )
+
+    valid_payload["recommendations"].append(complementary)
+
+    result = validate_payload(valid_payload, context)
+
+    assert len(result.recommendations) == 2
+
+
+def test_accepts_same_action_for_distinct_authorized_indicators(
+    context,
+    valid_payload,
+):
+    other_gap = context.gaps[0].model_copy(
+        update={"indicator_id": 20}
+    )
+
+    context.gaps.append(other_gap)
+
+    other = valid_payload["recommendations"][0].copy()
+
+    other["indicator_id"] = 20
+
+    valid_payload["recommendations"].append(other)
+
+    result = validate_payload(valid_payload, context)
+
+    assert len(result.recommendations) == 2
+
+
+def test_duplicate_normalization_preserves_original_proposal(
+    context,
+    valid_payload,
+):
+    valid_payload["recommendations"][0]["description"] = (
+        "Registrar  consumos mensuales"
+    )
+
+    result = validate_payload(valid_payload, context)
+
+    assert result.recommendations[0].description == (
+        "Registrar  consumos mensuales"
+    )

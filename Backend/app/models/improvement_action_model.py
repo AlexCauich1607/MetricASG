@@ -10,7 +10,8 @@ from sqlalchemy import (
     String,
     Text,
 )
-from sqlalchemy.orm import relationship
+from sqlalchemy import select
+from sqlalchemy.orm import column_property, relationship
 from sqlalchemy.sql import func
 
 from ..database.database import Base
@@ -108,3 +109,23 @@ class ImprovementAction(Base):
         "Indicator",
         back_populates="improvement_actions",
     )
+
+    @classmethod
+    def __declare_last__(cls):
+        # Resolve the model after mapper configuration to avoid
+        # circular imports during model initialization.
+        from app.models.ai_recommendation_model import (
+            AIRecommendation,
+            AIRecommendationStatus,
+        )
+
+        cls.ai_recommendation_id = column_property(
+            select(AIRecommendation.id)
+            .where(
+                AIRecommendation.improvement_action_id == cls.id,
+                AIRecommendation.evaluation_id == cls.evaluation_id,
+                AIRecommendation.status == AIRecommendationStatus.ACCEPTED,
+            )
+            .correlate_except(AIRecommendation)
+            .scalar_subquery()
+        )

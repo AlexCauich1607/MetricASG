@@ -71,15 +71,31 @@
                             <button type="button"
                                 cdkMenuItem
                                 class="plan-action-menu__item plan-action-button--danger"
-                                [cdkMenuItemDisabled]="operationsDisabled"
+                                data-testid="card-delete"
+                                [class.plan-action-menu__item--protected]="isAiLinked"
+                                [cdkMenuItemDisabled]="operationsDisabled || isAiLinked"
+                                [attr.aria-describedby]="isAiLinked ? 'card-delete-note-' + action.id : null"
                                 (cdkMenuItemTriggered)="requestDelete()">
 
-                                <i class="bi bi-trash"
+                                <i class="bi"
+                                    [class.bi-lock]="isAiLinked"
+                                    [class.bi-trash]="!isAiLinked"
                                     aria-hidden="true"></i>
 
                                 Eliminar
 
                             </button>
+
+                            @if (isAiLinked) {
+
+                                <p class="plan-action-menu__protection"
+                                    [id]="'card-delete-note-' + action.id"
+                                    data-testid="card-delete-protection">
+                                    Las acciones vinculadas a IA no pueden eliminarse.
+                                    Puedes cancelarlas desde la edición.
+                                </p>
+
+                            }
 
                         }
 
@@ -92,6 +108,20 @@
         </header>
 
         <div class="plan-action-card__content">
+
+            @if (action.ai_recommendation_id != null) {
+
+                <span class="plan-action-card__origin"
+                    data-testid="action-ai-origin">
+
+                    <i class="bi bi-stars"
+                        aria-hidden="true"></i>
+
+                    <span>Originada mediante IA</span>
+
+                </span>
+
+            }
 
             <h3 class="plan-action-card__title"
                 [id]="'plan-action-title-' + action.id">

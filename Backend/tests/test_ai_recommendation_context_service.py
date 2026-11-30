@@ -194,6 +194,7 @@ def configure_indicator_queries(
     maturity = SimpleNamespace(
         id=3,
         name="Nivel intermedio",
+        value=6,
     )
 
     # La primera consulta utiliza join().filter().all().
@@ -446,7 +447,33 @@ def configure_thematic_context(
         .all.return_value[0]
     )
 
-    response.score = score
+    response.score = int(score)
+
+    maturity_query = queries[3]
+
+    selected_maturity = (
+        maturity_query.filter.return_value.all.return_value[0]
+    )
+
+    selected_maturity.value = int(score)
+
+    other_maturity_values = [
+        value
+        for value in (0, 6, 8, 10)
+        if value != selected_maturity.value
+    ]
+
+    maturity_query.filter.return_value.all.return_value = [
+        selected_maturity,
+        *[
+            SimpleNamespace(
+                id=100 + index,
+                name=f"Nivel {value}",
+                value=value,
+            )
+            for index, value in enumerate(other_maturity_values)
+        ],
+    ]
 
     db.query.side_effect = queries
 
@@ -537,17 +564,12 @@ def test_enriched_context_preserves_zero_score(
     assert context.gaps[0].indicator_score == 0.0
 
 
-def test_enriched_context_does_not_create_new_gaps(
+def test_enriched_context_detects_gaps_without_actions(
     mocked_services,
 ):
-    db = Mock()
-    db.get.return_value = build_evaluation()
+    db = configure_thematic_context(mocked_services)
 
-    evaluation_service, improvement_service = mocked_services
-
-    evaluation_service.return_value.get_results_by_id.return_value = (
-        build_thematic_results()
-    )
+    _, improvement_service = mocked_services
 
     improvement_service.return_value.list_actions.return_value = []
 
@@ -555,10 +577,21 @@ def test_enriched_context_does_not_create_new_gaps(
         10, 5
     )
 
-    assert context.gaps == []
+    assert len(context.gaps) == 1
     assert context.existing_actions == []
 
-    db.query.assert_not_called()
+    gap = context.gaps[0]
+
+    assert gap.indicator_id == 15
+    assert gap.indicator_score == 6
+    assert gap.priority == "MEDIUM"
+    assert gap.component_id == 51
+    assert gap.indicator_question
+    assert gap.indicator_answer
+    assert "(10)" in gap.description
+
+    assert context.global_result.score == 7.8
+    assert context.ambits[0].score == 7.2
 
 
 def test_enriched_context_rejects_duplicate_indicators(
@@ -625,3 +658,285 @@ def test_enriched_context_rejects_inconsistent_ambit(
         AIRecommendationContextService(db).build_context(10, 5)
 
     assert exc.value.status_code == 409
+
+
+def test_context_preserves_manual_and_automatic_gaps(
+    mocked_services,
+):
+    db = configure_thematic_context(mocked_services)
+
+    context = AIRecommendationContextService(db).build_context(
+        10, 5
+    )
+
+    assert len(context.gaps) == 2
+    assert len(context.existing_actions) == 1
+
+    manual, automatic = context.gaps
+
+    assert manual.description == "Brecha registrada"
+    assert manual.priority == "HIGH"
+
+    assert automatic.indicator_id == manual.indicator_id
+    assert automatic.priority == "MEDIUM"
+    assert automatic.description != manual.description
+
+
+def test_context_excludes_maximum_maturity_without_actions(
+    mocked_services,
+):
+    db = configure_thematic_context(
+        mocked_services,
+        score=10.0,
+    )
+
+    _, improvement_service = mocked_services
+    improvement_service.return_value.list_actions.return_value = []
+
+    context = AIRecommendationContextService(db).build_context(
+        10, 5
+    )
+
+    assert context.gaps == []
+    assert context.existing_actions == []
+
+
+def test_context_detects_high_priority_gap(
+    mocked_services,
+):
+    db = configure_thematic_context(
+        mocked_services,
+        score=0.0,
+    )
+
+    _, improvement_service = mocked_services
+    improvement_service.return_value.list_actions.return_value = []
+
+    context = AIRecommendationContextService(db).build_context(
+        10, 5
+    )
+
+    assert len(context.gaps) == 1
+    assert context.gaps[0].indicator_score == 0
+    assert context.gaps[0].priority == "HIGH"
+
+
+def test_context_detects_gap_without_thematic_component(
+    mocked_services,
+):
+    db = configure_thematic_context(
+        mocked_services,
+        grouped=False,
+    )
+
+    _, improvement_service = mocked_services
+    improvement_service.return_value.list_actions.return_value = []
+
+    context = AIRecommendationContextService(db).build_context(
+        10, 5
+    )
+
+    assert len(context.gaps) == 1
+    assert context.gaps[0].indicator_id == 15
+    assert context.gaps[0].component_id is None
+    assert context.gaps[0].component_name is None
+
+
+def test_context_deduplicates_identical_manual_gaps(
+    mocked_services,
+):
+    db = configure_thematic_context(mocked_services)
+
+    _, improvement_service = mocked_services
+
+    first = build_action(indicator_id=15)
+    second = build_action(indicator_id=15)
+
+    second.id = 21
+
+    improvement_service.return_value.list_actions.return_value = [
+        first,
+        second,
+    ]
+
+    context = AIRecommendationContextService(db).build_context(
+        10, 5
+    )
+
+    assert len(context.gaps) == 2
+    assert len(context.existing_actions) == 2
+
+    assert sum(
+        gap.description == "Brecha registrada"
+        for gap in context.gaps
+    ) == 1
+
+
+def test_context_preserves_manual_gap_at_maximum_maturity(
+    mocked_services,
+):
+    db = configure_thematic_context(
+        mocked_services,
+        score=10.0,
+    )
+
+    context = AIRecommendationContextService(db).build_context(
+        10, 5
+    )
+
+    assert len(context.gaps) == 1
+    assert context.gaps[0].description == "Brecha registrada"
+    assert context.gaps[0].priority == "HIGH"
+    assert len(context.existing_actions) == 1
+
+
+
+from app.models.ai_recommendation_model import (
+    AIRecommendation,
+    AIRecommendationStatus,
+)
+from app.models.improvement_action_model import ImprovementPriority
+
+
+_original_history_loader = (
+    AIRecommendationContextService._load_previous_recommendations
+)
+
+
+@pytest.fixture(autouse=True)
+def isolated_recommendation_history(monkeypatch):
+    """Preserve existing context query mocks."""
+
+    loader = Mock(return_value=[])
+
+    monkeypatch.setattr(
+        AIRecommendationContextService,
+        "_load_previous_recommendations",
+        loader,
+    )
+
+    return loader
+
+
+def test_context_includes_previous_recommendations(
+    mocked_services,
+    isolated_recommendation_history,
+):
+    db = configure_thematic_context(mocked_services)
+
+    previous = {
+        "id": 25,
+        "indicator_id": 15,
+        "gap_description": "Brecha registrada",
+        "title": "Monitoreo energetico",
+        "description": "Registrar consumos mensuales",
+        "priority": "MEDIUM",
+        "status": "REJECTED",
+    }
+
+    isolated_recommendation_history.return_value = [
+        previous
+    ]
+
+    context = AIRecommendationContextService(db).build_context(
+        10, 5
+    )
+
+    isolated_recommendation_history.assert_called_once_with(
+        10
+    )
+
+    assert len(context.previous_recommendations) == 1
+
+    assert (
+        context.previous_recommendations[0].model_dump()
+        == previous
+    )
+
+    assert context.global_result.score == 7.8
+
+
+def test_context_accepts_empty_previous_recommendations(
+    mocked_services,
+    isolated_recommendation_history,
+):
+    db = configure_thematic_context(mocked_services)
+
+    context = AIRecommendationContextService(db).build_context(
+        10, 5
+    )
+
+    assert context.previous_recommendations == []
+
+    isolated_recommendation_history.assert_called_once_with(
+        10
+    )
+
+
+def test_history_loader_scopes_query_to_evaluation():
+    db = Mock()
+
+    query = db.query.return_value
+    filtered = query.filter.return_value
+    ordered = filtered.order_by.return_value
+
+    ordered.all.return_value = [
+        SimpleNamespace(
+            id=25,
+            indicator_id=15,
+            gap_description="Brecha registrada",
+            title="Monitoreo energetico",
+            description="Registrar consumos mensuales",
+            priority=ImprovementPriority.MEDIUM,
+            status=AIRecommendationStatus.REJECTED,
+            reviewed_by=5,
+            improvement_action_id=None,
+        )
+    ]
+
+    service = AIRecommendationContextService(db)
+
+    history = _original_history_loader(service, 10)
+
+    db.query.assert_called_once_with(AIRecommendation)
+
+    query.filter.assert_called_once()
+
+    criterion = query.filter.call_args.args[0]
+
+    assert criterion.compare(
+        AIRecommendation.evaluation_id == 10
+    )
+
+    filtered.order_by.assert_called_once()
+
+    order_column = filtered.order_by.call_args.args[0]
+
+    assert order_column is AIRecommendation.id
+
+    ordered.all.assert_called_once()
+
+    assert history == [
+        {
+            "id": 25,
+            "indicator_id": 15,
+            "gap_description": "Brecha registrada",
+            "title": "Monitoreo energetico",
+            "description": "Registrar consumos mensuales",
+            "priority": "MEDIUM",
+            "status": "REJECTED",
+        }
+    ]
+
+
+def test_history_loader_returns_empty_history():
+    db = Mock()
+
+    db.query.return_value.filter.return_value.order_by.return_value.all.return_value = []
+
+    history = _original_history_loader(
+        AIRecommendationContextService(db),
+        10,
+    )
+
+    assert history == []

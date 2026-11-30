@@ -52,8 +52,12 @@ export class PlanActionDetailsComponent {
     }
   }
 
+  get isAiLinked(): boolean {
+    return this.action.ai_recommendation_id != null;
+  }
+
   requestDelete(): void {
-    if (this.canDelete) {
+    if (this.canDelete && !this.isAiLinked) {
       this.deleteRequested.emit(this.action.id);
     }
   }

@@ -1,0 +1,432 @@
+<section
+  class="feedback-ai"
+  aria-labelledby="feedback-ai-title">
+
+  <header class="asg-card feedback-ai__header">
+
+    <div class="feedback-ai__heading">
+      <span
+        class="feedback-ai__icon"
+        aria-hidden="true">
+        <i class="bi bi-stars"></i>
+      </span>
+
+      <div class="feedback-ai__intro">
+        <span class="feedback-ai__eyebrow">
+          Inteligencia artificial
+        </span>
+
+        <h2 id="feedback-ai-title">
+          Recomendaciones generadas con IA
+        </h2>
+
+        <p>
+          Propuestas de mejora basadas en tu evaluación ASG.
+          Requieren revisión humana antes de incorporarse al plan.
+        </p>
+      </div>
+    </div>
+
+    <button
+      type="button"
+      class="asg-btn asg-btn--primary feedback-ai__generate"
+      [disabled]="!canGenerateRecommendations()"
+      (click)="generateRequested.emit()">
+
+      @if (isGeneratingRecommendations()) {
+        <span
+          class="spinner-border spinner-border-sm"
+          aria-hidden="true">
+        </span>
+
+        Generando recomendaciones...
+      } @else {
+        <i
+          class="bi bi-stars"
+          aria-hidden="true">
+        </i>
+
+        Generar recomendaciones IA
+      }
+    </button>
+
+  </header>
+
+  @if (isGeneratingRecommendations()) {
+    <div
+      class="feedback-ai__notice"
+      role="status">
+
+      <i class="bi bi-hourglass-split" aria-hidden="true"></i>
+
+      <div>
+        <strong>Generación en curso</strong>
+
+        <p>
+          Estamos analizando los resultados de la evaluación
+          correspondiente a tu solicitud.
+        </p>
+      </div>
+    </div>
+  }
+
+  @if (generationFeedback(); as feedback) {
+    @if (feedback.status === 'error') {
+      <div
+        class="feedback-ai__notice feedback-ai__notice--error"
+        role="alert">
+
+        <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+        <p>{{ feedback.message }}</p>
+      </div>
+    } @else {
+      <div
+        class="feedback-ai__notice feedback-ai__notice--success"
+        role="status">
+
+        <i class="bi bi-check-circle" aria-hidden="true"></i>
+        <p>{{ feedback.message }}</p>
+      </div>
+    }
+  }
+
+  @if (isReviewingRecommendations()) {
+    <p class="feedback-ai__notice mb-0" role="status">
+      Guardando revisión de recomendación...
+    </p>
+  }
+
+  @if (reviewFeedback(); as feedback) {
+    @if (feedback.status === 'error') {
+      <div
+        class="feedback-ai__notice feedback-ai__notice--error"
+        role="alert">
+        <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+        <p>{{ feedback.message }}</p>
+      </div>
+    } @else {
+      <div
+        class="feedback-ai__notice feedback-ai__notice--success"
+        role="status">
+        <i class="bi bi-check-circle" aria-hidden="true"></i>
+        <p>{{ feedback.message }}</p>
+      </div>
+    }
+  }
+
+  <div
+    class="feedback-ai__content"
+    [attr.aria-busy]="status() === 'loading'">
+
+    @switch (status()) {
+
+      @case ('loading') {
+        <span class="visually-hidden" role="status">
+          Cargando recomendaciones IA...
+        </span>
+
+        <div
+          class="feedback-ai__grid feedback-ai__skeleton"
+          aria-hidden="true">
+
+          @for (item of [1, 2]; track item) {
+            <article class="asg-card feedback-ai__card">
+
+              <div class="feedback-skeleton__block
+                          feedback-skeleton__title">
+              </div>
+
+              <div class="feedback-skeleton__block
+                          feedback-skeleton__badge">
+              </div>
+
+              @for (line of [1, 2, 3, 4]; track line) {
+                <div class="feedback-skeleton__block
+                            feedback-skeleton__line">
+                </div>
+              }
+
+            </article>
+          }
+        </div>
+      }
+
+      @case ('empty') {
+        <section
+          class="asg-card feedback-state feedback-ai__empty">
+
+          <span class="feedback-state__icon">
+            <i class="bi bi-stars" aria-hidden="true"></i>
+          </span>
+
+          <h3>
+            Aún no hay recomendaciones IA para esta evaluación.
+          </h3>
+
+          <p>
+            Utiliza el botón de generación para obtener
+            propuestas de mejora personalizadas.
+          </p>
+        </section>
+      }
+
+      @case ('error') {
+        <section
+          class="asg-card feedback-state feedback-ai__error"
+          role="alert">
+
+          <span
+            class="feedback-state__icon
+                   feedback-state__icon--error">
+
+            <i
+              class="bi bi-exclamation-circle"
+              aria-hidden="true">
+            </i>
+          </span>
+
+          <h3>
+            No pudimos consultar las recomendaciones IA.
+          </h3>
+
+          <p>
+            Las recomendaciones convencionales
+            siguen estando disponibles.
+          </p>
+
+          <button
+            type="button"
+            class="asg-btn asg-btn--primary"
+            (click)="retryRequested.emit()">
+
+            <i
+              class="bi bi-arrow-clockwise"
+              aria-hidden="true">
+            </i>
+
+            Reintentar consulta
+          </button>
+
+        </section>
+      }
+
+      @case ('ready') {
+
+        <dl
+          class="feedback-ai__summary"
+          aria-label="Resumen de recomendaciones IA">
+
+          <div class="asg-card feedback-ai__metric">
+            <dt>Total</dt>
+            <dd>{{ aiSummary().total }}</dd>
+          </div>
+
+          <div class="asg-card feedback-ai__metric">
+            <dt>Pendientes</dt>
+            <dd class="feedback-ai__number--pending">
+              {{ aiSummary().pending }}
+            </dd>
+          </div>
+
+          <div class="asg-card feedback-ai__metric">
+            <dt>Aceptadas</dt>
+            <dd class="feedback-ai__number--accepted">
+              {{ aiSummary().accepted }}
+            </dd>
+          </div>
+
+          <div class="asg-card feedback-ai__metric">
+            <dt>Rechazadas</dt>
+            <dd>{{ aiSummary().rejected }}</dd>
+          </div>
+
+        </dl>
+
+        <div class="feedback-ai__grid">
+
+          @for (
+            recommendation of aiRecommendations();
+            track recommendation.id
+          ) {
+
+            <article
+              class="asg-card feedback-ai__card"
+              [attr.data-status]="recommendation.status"
+              [attr.aria-labelledby]="'ai-title-' + recommendation.id">
+
+              <header class="feedback-ai__card-header">
+
+                <div class="feedback-ai__card-top">
+
+                  <span
+                    class="feedback-ai__badge feedback-ai__status"
+                    [class.feedback-ai__badge--pending]="recommendation.status === 'PENDING'"
+                    [class.feedback-ai__badge--accepted]="recommendation.status === 'ACCEPTED'"
+                    [class.feedback-ai__badge--rejected]="recommendation.status === 'REJECTED'">
+
+                    @switch (recommendation.status) {
+                      @case ('PENDING') {
+                        <i class="bi bi-clock" aria-hidden="true"></i>
+                        Pendiente de revisión
+                      }
+                      @case ('ACCEPTED') {
+                        <i class="bi bi-check-circle" aria-hidden="true"></i>
+                        Aceptada
+                      }
+                      @case ('REJECTED') {
+                        <i class="bi bi-x-circle" aria-hidden="true"></i>
+                        Rechazada
+                      }
+                    }
+
+                  </span>
+
+                  <span class="feedback-ai__card-label">
+                    <i class="bi bi-stars" aria-hidden="true"></i>
+                    Propuesta IA
+                  </span>
+
+                </div>
+
+                <h3 [id]="'ai-title-' + recommendation.id">
+                  {{ recommendation.title }}
+                </h3>
+
+                @if (recommendation.indicator_id !== null) {
+                  <p class="feedback-ai__indicator">
+                    <i class="bi bi-link-45deg" aria-hidden="true"></i>
+                    Indicador asociado: {{ recommendation.indicator_id }}
+                  </p>
+                }
+
+              </header>
+
+              <dl class="feedback-ai__details">
+
+                <div class="feedback-ai__context">
+
+                  <div class="feedback-ai__detail feedback-ai__priority">
+
+                    <i class="bi bi-flag" aria-hidden="true"></i>
+
+                    <div class="feedback-ai__detail-content">
+
+                      <dt>Prioridad</dt>
+
+                      <dd>
+                        <span
+                          class="feedback-ai__badge"
+                          [class.feedback-ai__badge--high]="recommendation.priority === 'HIGH'"
+                          [class.feedback-ai__badge--medium]="recommendation.priority === 'MEDIUM'"
+                          [class.feedback-ai__badge--low]="recommendation.priority === 'LOW'">
+
+                          @switch (recommendation.priority) {
+                            @case ('HIGH') { Alta }
+                            @case ('MEDIUM') { Media }
+                            @case ('LOW') { Baja }
+                          }
+
+                        </span>
+                      </dd>
+
+                    </div>
+
+                  </div>
+
+                  <div class="feedback-ai__detail feedback-ai__gap">
+
+                    <i class="bi bi-bullseye" aria-hidden="true"></i>
+
+                    <div class="feedback-ai__detail-content">
+
+                      <dt>Brecha identificada</dt>
+                      <dd>{{ recommendation.gap_description }}</dd>
+
+                    </div>
+
+                  </div>
+
+                </div>
+
+                <div class="feedback-ai__detail">
+
+                  <i class="bi bi-list-check" aria-hidden="true"></i>
+
+                  <div class="feedback-ai__detail-content">
+
+                    <dt>Propuesta de mejora</dt>
+                    <dd>{{ recommendation.description }}</dd>
+
+                  </div>
+
+                </div>
+
+                <div class="feedback-ai__detail">
+
+                  <i class="bi bi-lightbulb" aria-hidden="true"></i>
+
+                  <div class="feedback-ai__detail-content">
+
+                    <dt>Justificación</dt>
+                    <dd>{{ recommendation.justification }}</dd>
+
+                  </div>
+
+                </div>
+
+              </dl>
+
+              @if (recommendation.status === 'PENDING') {
+
+                <app-recommendation-review
+                  [recommendation]="recommendation"
+                  [reviewContext]="reviewContext()"
+                  [disabled]="!canReviewRecommendations()"
+                  [submitting]="reviewingRecommendationId() === recommendation.id"
+                  [reviewError]="reviewErrorFor(recommendation.id)"
+                  (errorDismissed)="dismissReviewError(recommendation.id)"
+                  (submitted)="requestReview($event)">
+                </app-recommendation-review>
+
+              } @else if (recommendation.status === 'ACCEPTED') {
+
+                <p class="feedback-ai__notice feedback-ai__notice--success mb-0">
+                  <i class="bi bi-check-circle" aria-hidden="true"></i>
+                  Incorporada al plan de mejora.
+                </p>
+
+                @if (canOpenRecommendationAction(recommendation)) {
+                  <button
+                    type="button"
+                    class="asg-btn asg-btn--primary w-100"
+                    data-testid="ai-view-improvement-action"
+                    [attr.aria-label]="'Ver acción de mejora: ' + recommendation.title"
+                    (click)="requestActionNavigation(recommendation)">
+
+                    Ver acción de mejora
+
+                    <i
+                      class="bi bi-arrow-right"
+                      aria-hidden="true">
+                    </i>
+
+                  </button>
+                }
+
+              } @else if (recommendation.status === 'REJECTED') {
+
+                <p class="feedback-ai__notice feedback-ai__notice--neutral mb-0">
+                  <i class="bi bi-x-circle" aria-hidden="true"></i>
+                  Rechazada. No incorporada al plan de mejora.
+                </p>
+
+              }
+
+            </article>
+          }
+
+        </div>
+      }
+    }
+  </div>
+</section>

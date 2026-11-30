@@ -1,5 +1,6 @@
 
 import json
+import logging
 
 from fastapi import HTTPException, status
 from pydantic import ValidationError
@@ -10,6 +11,14 @@ from app.models.ai_recommendation_request import (
 from app.models.ai_recommendation_response import (
     AIRecommendationResponse,
 )
+
+
+from app.services.ai_recommendation_deduplication_service import (
+    AIRecommendationDeduplicationService,
+)
+
+
+logger = logging.getLogger(__name__)
 
 
 class AIRecommendationValidationService:
@@ -33,7 +42,69 @@ class AIRecommendationValidationService:
                 payload
             )
 
-        except (ValueError, TypeError, ValidationError):
+        except json.JSONDecodeError as exc:
+            logger.warning(
+                "AI_RECOMMENDATION_JSON_ERROR "
+                "evaluation_id=%s line=%s column=%s "
+                "response_length=%s markdown_fence=%s",
+                context.evaluation.id,
+                exc.lineno,
+                exc.colno,
+                len(raw_response),
+                raw_response.strip().startswith("```"),
+            )
+
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Invalid AI recommendation response",
+            ) from None
+
+        except ValidationError as exc:
+            safe_errors = [
+                {
+                    "type": error["type"],
+                    "location": [
+                        part if isinstance(part, int)
+                        else part if part in {
+                            "recommendations",
+                            "indicator_id",
+                            "gap_description",
+                            "title",
+                            "description",
+                            "justification",
+                            "priority",
+                        }
+                        else "<unknown>"
+                        for part in error["loc"]
+                    ],
+                }
+                for error in exc.errors(
+                    include_input=False,
+                    include_context=False,
+                    include_url=False,
+                )
+            ]
+
+            logger.warning(
+                "AI_RECOMMENDATION_SCHEMA_ERROR "
+                "evaluation_id=%s errors=%s",
+                context.evaluation.id,
+                safe_errors,
+            )
+
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Invalid AI recommendation response",
+            ) from None
+
+        except (ValueError, TypeError) as exc:
+            logger.warning(
+                "AI_RECOMMENDATION_STRUCTURE_ERROR "
+                "evaluation_id=%s error_type=%s",
+                context.evaluation.id,
+                type(exc).__name__,
+            )
+
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Invalid AI recommendation response",
@@ -67,10 +138,11 @@ class AIRecommendationValidationService:
                 )
 
             recommendation_key = (
-                recommendation.indicator_id,
-                recommendation.gap_description,
-                recommendation.title.strip().casefold(),
-                recommendation.description.strip().casefold(),
+                AIRecommendationDeduplicationService.build_key(
+                    indicator_id=recommendation.indicator_id,
+                    title=recommendation.title,
+                    description=recommendation.description,
+                )
             )
 
             if recommendation_key in seen_recommendations:

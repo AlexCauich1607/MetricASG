@@ -41,6 +41,7 @@ describe('AsgReportTemplateComponent', () => {
                 id: 1,
                 evaluation_id: 20,
                 indicator_id: null,
+                ai_recommendation_id: null,
                 title: 'Optimización energética',
                 gap_description: 'Falta documentar procesos ambientales.',
                 description: 'Documentar los procesos ambientales.',

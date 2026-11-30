@@ -166,3 +166,97 @@ def test_rejects_invalid_gap_indicator_id(valid_payload):
 
     with pytest.raises(ValidationError):
         AIRecommendationRequest.model_validate(valid_payload)
+
+
+
+def build_previous_proposal():
+    return {
+        "id": 25,
+        "indicator_id": 15,
+        "gap_description": "Brecha registrada",
+        "title": "Monitoreo energetico",
+        "description": "Registrar consumos mensuales",
+        "priority": "MEDIUM",
+        "status": "PENDING",
+    }
+
+
+def test_previous_recommendations_default_to_empty(valid_payload):
+    request = AIRecommendationRequest.model_validate(
+        valid_payload
+    )
+
+    assert request.previous_recommendations == []
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["PENDING", "ACCEPTED", "REJECTED"],
+)
+def test_accepts_previous_recommendation_statuses(
+    valid_payload,
+    status,
+):
+    proposal = build_previous_proposal()
+    proposal["status"] = status
+
+    valid_payload["previous_recommendations"] = [proposal]
+
+    request = AIRecommendationRequest.model_validate(
+        valid_payload
+    )
+
+    assert len(request.previous_recommendations) == 1
+    assert request.previous_recommendations[0].status == status
+
+
+def test_rejects_invalid_previous_recommendation_status(
+    valid_payload,
+):
+    proposal = build_previous_proposal()
+    proposal["status"] = "UNKNOWN"
+
+    valid_payload["previous_recommendations"] = [proposal]
+
+    with pytest.raises(ValidationError):
+        AIRecommendationRequest.model_validate(valid_payload)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("id", 0),
+        ("indicator_id", -1),
+        ("priority", "CRITICAL"),
+        ("title", ""),
+        ("description", ""),
+        ("gap_description", ""),
+    ],
+)
+def test_rejects_invalid_previous_recommendation_fields(
+    valid_payload,
+    field,
+    value,
+):
+    proposal = build_previous_proposal()
+    proposal[field] = value
+
+    valid_payload["previous_recommendations"] = [proposal]
+
+    with pytest.raises(ValidationError):
+        AIRecommendationRequest.model_validate(valid_payload)
+
+
+def test_accepts_previous_recommendation_without_indicator(
+    valid_payload,
+):
+    proposal = build_previous_proposal()
+    proposal["indicator_id"] = None
+
+    valid_payload["previous_recommendations"] = [proposal]
+
+    request = AIRecommendationRequest.model_validate(
+        valid_payload
+    )
+
+    assert request.previous_recommendations[0].indicator_id is None

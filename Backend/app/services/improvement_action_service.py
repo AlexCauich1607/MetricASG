@@ -2,10 +2,11 @@ from app.core.company_permissions import require_company_role
 from app.core.roles import CompanyRole
 from app.models.user_model import User
 from fastapi import HTTPException, status
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.models.ambit_model import Ambit
+from app.models.ai_recommendation_model import AIRecommendation
 from app.models.evaluation_indicator_response_model import (
     EvaluationIndicatorResponse,
 )
@@ -406,6 +407,26 @@ class ImprovementActionService:
                     detail="Improvement action not found",
                 )
 
+            # Protect every persisted reference, including
+            # inconsistent historical associations.
+            linked_recommendation = (
+                self.db.query(AIRecommendation.id)
+                .filter(
+                    AIRecommendation.improvement_action_id
+                    == action.id,
+                )
+                .first()
+            )
+
+            if linked_recommendation is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "Improvement action linked to an "
+                        "AI recommendation cannot be deleted"
+                    ),
+                )
+
             AuditService.record(
                 db=self.db,
                 action="improvement_action.deleted",
@@ -424,6 +445,38 @@ class ImprovementActionService:
 
         except HTTPException:
             self.db.rollback()
+            raise
+
+        except IntegrityError as exc:
+            self.db.rollback()
+
+            original_error = exc.orig
+            diagnostic = getattr(
+                original_error,
+                "diag",
+                None,
+            )
+
+            constraint_name = getattr(
+                diagnostic,
+                "constraint_name",
+                None,
+            )
+
+            if (
+                getattr(original_error, "pgcode", None)
+                == "23503"
+                and constraint_name
+                == "ai_recommendations_improvement_action_id_fkey"
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "Improvement action linked to an "
+                        "AI recommendation cannot be deleted"
+                    ),
+                ) from exc
+
             raise
 
         except SQLAlchemyError:

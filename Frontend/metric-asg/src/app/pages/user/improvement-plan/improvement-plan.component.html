@@ -47,6 +47,20 @@
         </header>
 
 
+        @if (actionReferenceError) {
+        <div class="alert alert-warning d-flex align-items-start gap-2"
+             role="alert"
+             data-testid="plan-action-reference-error">
+            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+            <span class="flex-grow-1">{{ actionReferenceError }}</span>
+            <button type="button"
+                    class="btn-close"
+                    aria-label="Cerrar aviso"
+                    (click)="dismissActionReferenceError()">
+            </button>
+        </div>
+        }
+
         @if (exportError) {
         <div class="alert alert-danger" role="alert" data-testid="improvement-export-error">
             <i class="bi bi-exclamation-triangle me-2"></i>
@@ -450,6 +464,7 @@
             [canDelete]="canDeleteAction"
             [deletingActionId]="deletingActionId"
             [deleteError]="deleteError"
+            [deleteConflict]="deleteConflict"
             (cancelled)="cancelDelete()"
             (confirmed)="deleteAction()">
 
