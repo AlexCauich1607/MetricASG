@@ -16,6 +16,17 @@ import {
   EvaluationStructure
 } from '../../../models/evaluation_structure';
 import { Router } from '@angular/router';
+
+import {
+  EvaluationComponentContextComponent
+} from './evaluation-component-context/evaluation-component-context.component';
+
+
+import {
+  getComponentProgress,
+  adjacentQuestion
+} from './evaluation-component-progress';
+
 import { EvaluationSubmitPayload } from '../../../models/evaluation_submit';
 import { EvaluationEvidencesComponent } from '../evaluation-evidences/evaluation-evidences.component';
 import { CompanyContextService } from '../../../services/company-context.service';
@@ -34,7 +45,8 @@ import { EvaluationSkeletonComponent } from
   imports: [
     EvaluationEvidencesComponent,
     EvaluationAutosaveComponent,
-    EvaluationSkeletonComponent
+    EvaluationSkeletonComponent,
+    EvaluationComponentContextComponent
   ],
   templateUrl: './evaluation.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -83,6 +95,43 @@ export class EvaluationComponent {
     const ambit = this.currentAmbit();
     return ambit?.indicators[this.question()] ?? null;
   });
+
+  readonly currentComponentProgress = computed(() =>
+    getComponentProgress(
+      this.currentAmbit(),
+      this.currentQuestion(),
+      this.responses()
+    )
+  );
+
+  readonly hasPreviousQuestion = computed(() => {
+    const structure = this.structure();
+
+    return structure !== null &&
+      adjacentQuestion(
+        structure.ambits,
+        this.ambit(),
+        this.question(),
+        -1
+      ) !== null;
+  });
+
+  readonly hasNextQuestion = computed(() => {
+    const structure = this.structure();
+
+    return structure !== null &&
+      adjacentQuestion(
+        structure.ambits,
+        this.ambit(),
+        this.question(),
+        1
+      ) !== null;
+  });
+
+  readonly isLastQuestion = computed(() =>
+    this.currentQuestion() !== null &&
+    !this.hasNextQuestion()
+  );
 
   readonly currentQuestionNumber = computed(() => {
     const structure = this.structure();
@@ -560,18 +609,23 @@ export class EvaluationComponent {
     ) {
       return;
     }
-    const currentAmbit = this.currentAmbit();
+
     const structure = this.structure();
 
-    if (!currentAmbit || !structure) {
+    if (!structure) {
       return;
     }
 
-    if (this.question() + 1 < currentAmbit.indicators.length) {
-      this.question.update(value => value + 1);
-    } else if (this.ambit() < structure.ambits.length - 1) {
-      this.ambit.update(value => value + 1);
-      this.question.set(0);
+    const target = adjacentQuestion(
+      structure.ambits,
+      this.ambit(),
+      this.question(),
+      1
+    );
+
+    if (target) {
+      this.ambit.set(target.ambit);
+      this.question.set(target.question);
     }
   }
 
@@ -618,22 +672,23 @@ export class EvaluationComponent {
     ) {
       return;
     }
-    const currentAmbit = this.currentAmbit();
 
-    if (!currentAmbit) {
+    const structure = this.structure();
+
+    if (!structure) {
       return;
     }
 
-    if (this.question() - 1 >= 0) {
-      this.question.update(value => value - 1);
-    } else if (this.ambit() > 0) {
-      this.ambit.update(value => value - 1);
+    const target = adjacentQuestion(
+      structure.ambits,
+      this.ambit(),
+      this.question(),
+      -1
+    );
 
-      const previousAmbit = this.currentAmbit();
-
-      if (previousAmbit) {
-        this.question.set(previousAmbit.indicators.length - 1);
-      }
+    if (target) {
+      this.ambit.set(target.ambit);
+      this.question.set(target.question);
     }
   }
 
@@ -654,6 +709,17 @@ export class EvaluationComponent {
       next: ({ structure, draft }) => {
         this.evaluationId.set(draft?.evaluation_id ?? null);
         this.structure.set(structure);
+
+        const firstNonEmptyAmbit = structure.ambits.findIndex(
+          item => item.indicators.length > 0
+        );
+
+        this.ambit.set(
+          Math.max(0, firstNonEmptyAmbit)
+        );
+
+        this.question.set(0);
+
 
         const validIndicators = new Map<number, {
           ambitId: number;

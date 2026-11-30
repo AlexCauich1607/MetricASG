@@ -506,3 +506,27 @@
 .sw-gris {
   color: #7c8c6f;
 }
+
+/* HU-060B / T05 */
+
+
+
+.evaluation-indicator-title {
+  margin: 0 0 var(--asg-space-1);
+  color: var(--asg-color-text-muted);
+  font-size: .8125rem;
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+
+
+.evaluation-empty {
+  text-align: center;
+}
+
+.evaluation-empty p {
+  color: var(--asg-color-text-muted);
+  margin-bottom: 0;
+}

@@ -93,6 +93,22 @@
     </div>
     }
 
+    @if (totalQuestions() === 0) {
+
+      <section class="asg-card evaluation-empty" role="status">
+        <i class="bi bi-clipboard" aria-hidden="true"></i>
+
+        <h2>No hay indicadores disponibles</h2>
+
+        <p>
+          La metodología activa no tiene preguntas
+          configuradas para esta evaluación.
+        </p>
+
+      </section>
+
+    }
+
     @if (currentAmbit(); as currentAmbit) {
     @if (currentQuestion(); as currentQuestion) {
     <section class="asg-card evaluation-progress" aria-labelledby="evaluation-progress-title">
@@ -136,7 +152,8 @@
 
           <header class="evaluation-question-header">
 
-            <div class="evaluation-question-header__ambit">
+            <div class="evaluation-question-header__ambit"
+              [class.flex-wrap]="currentComponentProgress() !== null">
 
               <span class="evaluation-question-header__icon" aria-hidden="true">
 
@@ -148,6 +165,12 @@
                 {{ currentAmbit.name }}
               </span>
 
+              @if (currentComponentProgress(); as group) {
+                <app-evaluation-component-context
+                  [progress]="group">
+                </app-evaluation-component-context>
+              }
+
             </div>
 
             <span class="evaluation-question-header__position">
@@ -156,6 +179,16 @@
             </span>
 
           </header>
+
+          @if (currentQuestion.title?.trim(); as title) {
+
+            <p
+              id="evaluation-indicator-title"
+              class="evaluation-indicator-title">
+              {{ title }}
+            </p>
+
+          }
 
           <h2 id="evaluation-question-title" class="evaluation-question-title">
 
@@ -170,7 +203,11 @@
 
           </p>
 
-          <fieldset class="evaluation-answers" aria-labelledby="evaluation-question-title"
+          <fieldset class="evaluation-answers" [attr.aria-labelledby]="
+              currentQuestion.title?.trim()
+                ? 'evaluation-indicator-title evaluation-question-title'
+                : 'evaluation-question-title'
+            "
             aria-describedby="evaluation-question-description">
 
             @for (
@@ -224,15 +261,13 @@
             (operationPending)="onEvidenceOperationPending($event)">
           </app-evaluation-evidences>
 
-
         </div>
       </div>
 
       <footer class="evaluation-navigation">
 
         @if (
-        ambit() === structure()!.ambits.length - 1 &&
-        question() === currentAmbit.indicators.length - 1 &&
+        isLastQuestion() &&
         canEditEvaluation() &&
         !canSubmitEvaluation()
         ) {
@@ -253,7 +288,7 @@
 
         <div class="evaluation-navigation__actions">
 
-          @if (ambit() > 0 || question() > 0) {
+          @if (hasPreviousQuestion()) {
 
           <button type="button" class="asg-btn asg-btn--secondary evaluation-navigation__previous"
             [disabled]="evidenceOperationPending() || submitting()" (click)="beforeQuestion()">
@@ -268,7 +303,7 @@
           }
 
           @if (
-          ambit() < structure()!.ambits.length - 1 || question() < currentAmbit.indicators.length - 1 ) { <button
+          hasNextQuestion() ) { <button
             type="button" class="asg-btn asg-btn--primary evaluation-navigation__next"
             [disabled]="evidenceOperationPending() || submitting()" (click)="nextQuestion()">
 
@@ -282,8 +317,7 @@
             }
 
             @if (
-            ambit() === structure()!.ambits.length - 1 &&
-            question() === currentAmbit.indicators.length - 1
+            isLastQuestion()
             ) {
 
             <button type="button" class="asg-btn asg-btn--primary evaluation-navigation__submit" [disabled]="

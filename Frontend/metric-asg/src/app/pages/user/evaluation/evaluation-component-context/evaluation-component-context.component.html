@@ -1,0 +1,79 @@
+<span class="evaluation-component-context__separator"
+  aria-hidden="true">
+  <i class="bi bi-chevron-right"></i>
+</span>
+
+<span class="evaluation-component-context__name">
+  {{ progress().name }}
+</span>
+
+<button
+  type="button"
+  class="evaluation-component-context__trigger"
+  popovertarget="evaluation-component-details"
+  [attr.aria-label]="'Consultar detalles de ' + progress().name">
+
+  <i class="bi bi-info-circle" aria-hidden="true"></i>
+
+</button>
+
+<section
+  #details
+  id="evaluation-component-details"
+  class="evaluation-component-details"
+  popover="auto"
+  aria-labelledby="evaluation-component-details-title">
+
+  <h3 id="evaluation-component-details-title"
+    class="evaluation-component-details__title">
+    {{ progress().name }}
+  </h3>
+
+  @if (progress().description) {
+
+    <p class="evaluation-component-context__description">
+      {{ progress().description }}
+    </p>
+
+  }
+
+  <div class="evaluation-component-details__progress">
+
+    <p class="evaluation-component-details__label">
+      Progreso del componente
+    </p>
+
+    <div class="evaluation-component-details__summary">
+
+      <span>
+        {{ progress().answered }} de
+        {{ progress().total }} respondidas
+      </span>
+
+      <strong>{{ progress().percentage }}%</strong>
+
+    </div>
+
+    <div
+      class="evaluation-component-details__track"
+      role="progressbar"
+      [attr.aria-label]="'Progreso de ' + progress().name"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      [attr.aria-valuenow]="progress().percentage">
+
+      <div
+        class="evaluation-component-details__fill"
+        [style.width.%]="progress().percentage">
+      </div>
+
+    </div>
+
+    <p class="evaluation-component-details__position">
+      Indicador {{ progress().position }}
+      de {{ progress().total }}
+    </p>
+
+  </div>
+
+</section>

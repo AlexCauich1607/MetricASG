@@ -125,7 +125,13 @@ class EvaluationService:
 
         ambits = (
             self.db.query(Ambit)
+            .options(
+                selectinload(Ambit.components),
+                selectinload(Ambit.indicators)
+                .selectinload(Indicator.answers),
+            )
             .filter(Ambit.methodology_id == methodology.id)
+            .order_by(Ambit.id)
             .all()
         )
 
@@ -134,49 +140,105 @@ class EvaluationService:
             .filter(
                 MaturityLevel.methodology_id == methodology.id
             )
-            .order_by(MaturityLevel.value)
+            .order_by(MaturityLevel.value, MaturityLevel.id)
             .all()
         )
 
-        result = {"ambits": []}
+        levels_by_id = {
+            level.id: level
+            for level in maturity_levels
+        }
+
+        result = {
+            "methodology_id": methodology.id,
+            "methodology_version": methodology.version,
+            "ambits": [],
+        }
 
         for ambit in ambits:
+
+            components = sorted(
+                ambit.components,
+                key=lambda item: (
+                    item.display_order,
+                    item.id,
+                ),
+            )
+
+            component_positions = {
+                component.id: position
+                for position, component in enumerate(components)
+            }
+
             ambit_data = {
                 "id": ambit.id,
                 "name": ambit.name,
                 "letter": ambit.letter,
                 "color": ambit.color,
-                "indicators": []
+                "components": [
+                    {
+                        "id": component.id,
+                        "ambit_id": component.ambit_id,
+                        "name": component.name,
+                        "description": component.description,
+                        "display_order": component.display_order,
+                    }
+                    for component in components
+                ],
+                "indicators": [],
             }
 
-            indicators = self.db.query(Indicator)\
-                .filter(Indicator.ambit_id == ambit.id).all()
+            indicators = sorted(
+                ambit.indicators,
+                key=lambda indicator: (
+                    component_positions.get(
+                        indicator.component_id,
+                        len(components),
+                    ),
+                    indicator.id,
+                ),
+            )
 
             for indicator in indicators:
-                answers = self.db.query(IndicatorAnswer)\
-                    .filter(IndicatorAnswer.indicator_id == indicator.id).all()
 
                 indicator_data = {
                     "id": indicator.id,
+                    "title": indicator.title,
                     "question": indicator.question,
-                    "answers": []
+                    "component_id": indicator.component_id,
+                    "answers": [],
                 }
 
-                for answer in answers:
-                    ml = next(
-                        (m for m in maturity_levels if m.id == answer.maturity_level_id),
-                        None
+                for answer in indicator.answers:
+
+                    level = levels_by_id.get(
+                        answer.maturity_level_id
                     )
 
                     indicator_data["answers"].append({
                         "id": answer.id,
-                        "maturity_level_id": answer.maturity_level_id,
-                        "maturity_name": ml.name if ml else None,
-                        "value": ml.value if ml else None,
-                        "text": answer.text
+                        "maturity_level_id":
+                            answer.maturity_level_id,
+                        "maturity_name":
+                            level.name if level else None,
+                        "value":
+                            level.value if level else None,
+                        "text": answer.text,
                     })
-                indicator_data["answers"].sort(key=lambda x: x["value"])
-                ambit_data["indicators"].append(indicator_data)
+
+                indicator_data["answers"].sort(
+                    key=lambda item: (
+                        item["value"] is None,
+                        item["value"]
+                        if item["value"] is not None
+                        else 0,
+                        item["id"],
+                    )
+                )
+
+                ambit_data["indicators"].append(
+                    indicator_data
+                )
 
             result["ambits"].append(ambit_data)
 
