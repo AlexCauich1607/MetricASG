@@ -4,6 +4,10 @@ from copy import deepcopy
 from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
+from app.reports.thematic_presentation import (
+    build_thematic_context,
+)
+
 PLAN_STATUS = [('COMPLETED','Completadas','#487C25'),('IN_PROGRESS','En progreso','#315D91'),('PENDING','Pendientes','#94A3B8'),('CANCELLED','Canceladas','#64748B')]
 PLAN_PRIORITY = [('HIGH','Alta','#B91C1C'),('MEDIUM','Media','#9A6700'),('LOW','Baja','#64748B')]
 
@@ -410,6 +414,13 @@ def build_context(data):
         ambits.append(base)
         indicators=[dict(i,bar_width=i['score']/maximum*200,maturity_color=color(i['maturity_color'])) for i in d['indicator_catalog'].values() if i['ambit_id']==base['id'] and i['score'] is not None]
         details.append(dict(base, maximum=maximum, percentage=round(score/maximum*100),gauge_length=213.6283*score/maximum,indicators=indicators,groups=[],distribution=[dict(name=n,color=color(c),count=sum(i['maturity']==n for i in indicators)) for n,_,_,c in levels],feedback=[a['feedback']] if a['feedback'] else []))
+        details[-1].update(
+            build_thematic_context(
+                a,
+                d['indicator_catalog'],
+                maximum,
+            )
+        )
     if [a['letter'] for a in ambits]!=list('ASG') or d['global_score'] is None:
         raise ValueError('Report requires complete persisted ASG scores')
     summary=dict(score=d['global_score'],maximum=maximum,maturity=d['global_maturity'] or 'N/D',ambits=ambits)

@@ -87,10 +87,25 @@ class AsgPdfService:
         """Render HTML with a controlled resource policy."""
 
         try:
+            css_content = (
+                STYLES_DIR / "corporate.css"
+            ).read_text(encoding="utf-8")
+
+            if (
+                'class="thematic-chart"' in html
+                or 'class="thematic-indicator-detail"' in html
+            ):
+                css_content += chr(10) + (
+                    STYLES_DIR / "thematic.css"
+                ).read_text(encoding="utf-8")
+
+            if 'id="asg-performance"' in html:
+                css_content += chr(10) + (
+                    STYLES_DIR / "pagination.css"
+                ).read_text(encoding="utf-8")
+
             stylesheet = CSS(
-                string=(STYLES_DIR / "corporate.css").read_text(
-                    encoding="utf-8"
-                ),
+                string=css_content,
                 url_fetcher=resource_fetcher,
             )
 

@@ -1,0 +1,123 @@
+
+/* HU-060B - Corporate report pagination */
+
+.ambit-detail .ambit-navigation,
+.ambit-indicator-detail .ambit-navigation,
+.thematic-indicator-detail .ambit-navigation {
+    margin: 1.5mm 0 0;
+    line-height: 1.25;
+}
+
+.ambit-detail .ambit-navigation a,
+.ambit-indicator-detail .ambit-navigation a,
+.thematic-indicator-detail .ambit-navigation a {
+    display: inline;
+    margin: 0 3mm 0 0;
+}
+
+.ambit-indicator-detail > .ambit-distribution,
+.thematic-indicator-detail > .ambit-distribution {
+    padding: 3mm;
+    margin-top: 3mm;
+    break-after: avoid;
+}
+
+.ambit-indicator-detail > .ambit-table-description,
+.thematic-indicator-detail > .ambit-table-description {
+    margin: 1mm 0;
+    break-after: avoid;
+}
+
+.ambit-indicator-detail {
+    margin-top: 4mm;
+}
+
+.thematic-indicator-detail {
+    margin-top: 4mm;
+}
+
+.thematic-detail-table {
+    margin: 2mm 0 3mm;
+}
+
+.thematic-detail-table .thematic-group-header th {
+    padding: 2mm 3mm;
+}
+
+.thematic-detail-table td {
+    padding: 2mm 2.5mm;
+}
+
+.thematic-detail-table .thematic-description-row {
+    break-after: auto;
+}
+
+/* Long content uses normal block fragmentation. */
+
+.thematic-reading-group {
+    margin: 3mm 0 5mm;
+    break-inside: auto;
+}
+
+.thematic-reading-header {
+    padding: 3mm;
+    border-left: 1mm solid #64748B;
+    break-inside: avoid;
+    break-after: avoid;
+}
+
+.thematic-reading-description {
+    margin: 2mm 0 3mm;
+    font-size: 9pt;
+    line-height: 1.4;
+    color: #475569;
+    overflow-wrap: anywhere;
+    orphans: 2;
+    widows: 2;
+}
+
+.thematic-reading-indicator {
+    margin: 3mm 0;
+    padding: 2mm 0;
+    border-bottom: .2mm solid #E2E8F0;
+    break-inside: auto;
+}
+
+.thematic-reading-meta {
+    font-size: 9pt;
+    font-weight: 700;
+    color: #00245D;
+    margin: 0 0 2mm;
+    break-inside: avoid;
+    break-after: avoid;
+}
+
+.thematic-reading-question {
+    font-size: 9pt;
+    line-height: 1.45;
+    margin: 1mm 0 2mm;
+    overflow-wrap: anywhere;
+    orphans: 2;
+    widows: 2;
+}
+
+.thematic-reading-indicator .thematic-indicator-title {
+    break-after: avoid;
+}
+
+.thematic-reading-indicator .thematic-answer {
+    font-size: 9pt;
+    line-height: 1.45;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    orphans: 2;
+    widows: 2;
+}
+
+.thematic-reading-header .thematic-group-name {
+    font-size: 11pt;
+}
+
+.thematic-reading-header .thematic-group-coverage {
+    margin-top: 1mm;
+}
