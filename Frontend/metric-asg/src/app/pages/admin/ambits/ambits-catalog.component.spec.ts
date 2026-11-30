@@ -1,0 +1,483 @@
+import { of, Subject, throwError } from 'rxjs';
+
+import { AmbitsComponent } from './ambits.component';
+import { Ambit } from '../../../models/ambit';
+import { AmbitComponent } from '../../../models/ambit-component';
+import { Methodology } from '../../../models/methodology';
+
+describe('HU-060B - Administration catalog', () => {
+
+  let component: AmbitsComponent;
+
+  let ambits: any;
+  let levels: any;
+  let indicators: any;
+  let dialog: any;
+  let methodologies: any;
+  let components: any;
+
+  const draft: Methodology = {
+    id: 1,
+    name: 'ASG',
+    version: '2.0',
+    status: 'DRAFT',
+    is_active: false
+  };
+
+  const published: Methodology = {
+    id: 2,
+    name: 'ASG',
+    version: '1.0',
+    status: 'PUBLISHED',
+    is_active: true
+  };
+
+  const environmental: Ambit = {
+    id: 10,
+    methodology_id: 1,
+    name: 'Environmental',
+    description: '',
+    letter: 'A',
+    color: '#5D9732',
+    is_removable: true
+  };
+
+  const social: Ambit = {
+    ...environmental,
+    id: 20,
+    name: 'Social',
+    letter: 'S'
+  };
+
+  const water: AmbitComponent = {
+    id: 100,
+    ambit_id: 10,
+    name: 'Gestion del agua',
+    description: 'Water consumption',
+    display_order: 2
+  };
+
+  const energy: AmbitComponent = {
+    id: 200,
+    ambit_id: 10,
+    name: 'Energy',
+    description: null,
+    display_order: 1
+  };
+
+  beforeEach(() => {
+
+    ambits = jasmine.createSpyObj(
+      'AmbitService',
+      ['getAll', 'create', 'update', 'delete']
+    );
+
+    levels = jasmine.createSpyObj(
+      'MaturityLevelService',
+      ['getAll']
+    );
+
+    indicators = jasmine.createSpyObj(
+      'IndicatorService',
+      ['getAll']
+    );
+
+    dialog = jasmine.createSpyObj(
+      'MatDialog',
+      ['open']
+    );
+
+    methodologies = jasmine.createSpyObj(
+      'MethodologyService',
+      ['getAll']
+    );
+
+    components = jasmine.createSpyObj(
+      'AmbitComponentService',
+      ['getAll', 'create', 'update', 'delete']
+    );
+
+    methodologies.getAll.and.returnValue(
+      of([draft])
+    );
+
+    ambits.getAll.and.returnValue(
+      of([environmental, social])
+    );
+
+    levels.getAll.and.returnValue(of([]));
+
+    components.getAll.and.returnValue(
+      of([water, energy])
+    );
+
+    indicators.getAll.and.returnValue(of([
+      {
+        id: 1,
+        ambit_id: 10,
+        title: 'Water efficiency',
+        question: 'Water question',
+        component_id: 100
+      },
+      {
+        id: 2,
+        ambit_id: 10,
+        question: 'Legacy question',
+        component_id: null
+      }
+    ]));
+
+    component = new AmbitsComponent(
+      ambits,
+      levels,
+      indicators,
+      dialog,
+      methodologies,
+      components
+    );
+
+  });
+
+  afterEach(() => {
+    component.ngOnDestroy();
+  });
+
+  it('selects the active methodology by default', () => {
+
+    methodologies.getAll.and.returnValue(
+      of([draft, published])
+    );
+
+    component.ngOnInit();
+
+    expect(component.methodology?.id).toBe(2);
+    expect(component.editable).toBeFalse();
+
+  });
+
+  it('filters ambits and levels by methodology', () => {
+
+    component.ngOnInit();
+
+    expect(ambits.getAll).toHaveBeenCalledWith({
+      filters: { methodology_id: 1 },
+      orderBy: 'id',
+      orderDir: 'asc'
+    });
+
+    expect(levels.getAll).toHaveBeenCalledWith({
+      filters: { methodology_id: 1 },
+      orderBy: 'value',
+      orderDir: 'asc'
+    });
+
+  });
+
+  it('loads components for the selected ambit', () => {
+
+    component.ngOnInit();
+
+    expect(components.getAll).toHaveBeenCalledWith({
+      filters: { ambit_id: 10 }
+    });
+
+    expect(component.components.map(c => c.id))
+      .toEqual([200, 100]);
+
+  });
+
+  it('filters indicators by descriptive title', () => {
+
+    component.ngOnInit();
+
+    component.indicatorSearch = 'efficiency';
+
+    expect(component.filteredIndicators.map(i => i.id))
+      .toEqual([1]);
+
+  });
+
+  it('finds legacy indicators by question', () => {
+
+    component.ngOnInit();
+
+    component.indicatorSearch = 'legacy';
+
+    expect(component.filteredIndicators.map(i => i.id))
+      .toEqual([2]);
+
+  });
+
+  it('filters unassigned indicators', () => {
+
+    component.ngOnInit();
+
+    component.componentFilter = 'unassigned';
+
+    expect(component.filteredIndicators.map(i => i.id))
+      .toEqual([2]);
+
+  });
+
+  it('filters indicators by component', () => {
+
+    component.ngOnInit();
+
+    component.componentFilter = 100;
+
+    expect(component.filteredIndicators.map(i => i.id))
+      .toEqual([1]);
+
+  });
+
+  it('normalizes case and accents during searches', () => {
+
+    component.ngOnInit();
+
+    component.componentSearch = 'GESTI\u00d3N';
+
+    expect(component.filteredComponents.map(c => c.id))
+      .toEqual([100]);
+
+  });
+
+  it('counts indicators associated with each component', () => {
+
+    component.ngOnInit();
+
+    expect(component.componentCount(100)).toBe(1);
+    expect(component.componentCount(200)).toBe(0);
+
+  });
+
+  it('protects published and archived methodologies', () => {
+
+    component.ngOnInit();
+
+    for (const status of ['PUBLISHED', 'ARCHIVED'] as const) {
+
+      component.methodology = {
+        ...draft,
+        status
+      };
+
+      component.openComponentModal();
+      component.openComponentModal(water);
+      component.deleteComponent(water);
+      component.openIndicatorCreateModal();
+      component.openIndicatorEditModal(1);
+      component.openCreateModal();
+      component.openUpdateAmbitModal(10);
+      component.deleteAmbit(10);
+
+
+      expect(component.editable).toBeFalse();
+
+    }
+
+    expect(dialog.open).not.toHaveBeenCalled();
+    expect(components.delete).not.toHaveBeenCalled();
+    expect(ambits.delete).not.toHaveBeenCalled();
+
+  });
+
+  it('creates a component from the dialog payload', () => {
+
+    component.ngOnInit();
+
+    const payload = {
+      ambit_id: 10,
+      name: 'Waste',
+      description: null,
+      display_order: 3
+    };
+
+    dialog.open.and.returnValue({
+      afterClosed: () => of(payload)
+    });
+
+    components.create.and.returnValue(
+      of({ id: 300, ...payload })
+    );
+
+    component.openComponentModal();
+
+    expect(components.create)
+      .toHaveBeenCalledWith(payload);
+
+    expect(component.success).toBeTruthy();
+
+  });
+
+  it('updates a component without changing its ambit', () => {
+
+    component.ngOnInit();
+
+    dialog.open.and.returnValue({
+      afterClosed: () => of({
+        ambit_id: 10,
+        name: 'Updated water',
+        description: null,
+        display_order: 3
+      })
+    });
+
+    components.update.and.returnValue(of(water));
+
+    component.openComponentModal(water);
+
+    expect(components.update).toHaveBeenCalledWith(
+      water.id,
+      {
+        name: 'Updated water',
+        description: null,
+        display_order: 3
+      }
+    );
+
+  });
+
+  it('does not delete a component with indicators', () => {
+
+    component.ngOnInit();
+
+    component.deleteComponent(water);
+
+    expect(components.delete).not.toHaveBeenCalled();
+    expect(component.error).toBeTruthy();
+
+  });
+
+  it('deletes an unassigned component after confirmation', () => {
+
+    component.ngOnInit();
+
+    spyOn(window, 'confirm').and.returnValue(true);
+
+    components.delete.and.returnValue(
+      of({ success: true })
+    );
+
+    component.deleteComponent(energy);
+
+    expect(components.delete)
+      .toHaveBeenCalledWith(energy.id);
+
+  });
+
+  it('does not persist when the dialog is cancelled', () => {
+
+    component.ngOnInit();
+
+    dialog.open.and.returnValue({
+      afterClosed: () => of(null)
+    });
+
+    component.openComponentModal();
+
+    expect(components.create).not.toHaveBeenCalled();
+    expect(component.dialogOpen).toBeFalse();
+
+  });
+
+  it('displays API conflicts without reporting success', () => {
+
+    component.ngOnInit();
+
+    dialog.open.and.returnValue({
+      afterClosed: () => of({
+        ambit_id: 10,
+        name: 'Water',
+        description: null,
+        display_order: 0
+      })
+    });
+
+    components.create.and.returnValue(
+      throwError(() => ({
+        status: 409,
+        error: {
+          detail:
+            'Component name already exists in this ambit'
+        }
+      }))
+    );
+
+    component.openComponentModal();
+
+    expect(component.error).toBeTruthy();
+    expect(component.success).toBe('');
+    expect(component.saving).toBeFalse();
+
+  });
+
+  it('ignores obsolete responses after changing ambit', () => {
+
+    component.ngOnInit();
+
+    const pending = new Subject<AmbitComponent[]>();
+
+    components.getAll.and.returnValue(
+      pending.asObservable()
+    );
+
+    component.selectedAmbit(10);
+
+    expect(component.loadingDetails).toBeTrue();
+
+    components.getAll.and.returnValue(of([
+      {
+        ...water,
+        id: 300,
+        ambit_id: 20
+      }
+    ]));
+
+    component.selectedAmbit(20);
+
+    pending.next([water]);
+    pending.complete();
+
+    expect(component.ambito?.id).toBe(20);
+
+    expect(component.components.map(c => c.id))
+      .toEqual([300]);
+
+  });
+
+  it('does not load unfiltered ambits without a methodology', () => {
+
+    methodologies.getAll.and.returnValue(of([]));
+
+    component.ngOnInit();
+
+    expect(ambits.getAll).not.toHaveBeenCalled();
+    expect(component.ambito).toBeNull();
+    expect(component.loading).toBeFalse();
+
+  });
+
+
+  it('opens protected feedback in read-only mode', () => {
+
+    component.ngOnInit();
+
+    component.methodology = published;
+
+    dialog.open.and.returnValue({
+      afterClosed: () => of(null)
+    });
+
+    component.openFeedbackEditModal(1, 'Initial');
+
+    expect(dialog.open.calls.mostRecent().args[1].data)
+      .toEqual({
+        id: 10,
+        nivel: 1,
+        name: 'Initial',
+        readOnly: true
+      });
+
+  });
+
+});

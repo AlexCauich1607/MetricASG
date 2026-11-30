@@ -1,127 +1,503 @@
 <div class="container-fluid admin-page">
-  <div class="d-flex align-items-center color-bg justify-content-between sw-sticky admin-page-header">
-    <h4 class="text-my-purple fw-bold fs-4 admin-page-title">
-      <span class="bg-white py-2 px-4 rounded-5 shadow-sm border"><i
-    class="bi bi-diagram-3-fill me-1"></i> Ámbitos</span></h4>
+
+  <header class="admin-page-header">
+    <h4 class="admin-page-title text-my-purple fw-bold">
+      <i class="bi bi-diagram-3-fill me-2" aria-hidden="true"></i>
+      Ámbitos y metodología
+    </h4>
+
     <app-profile-photo></app-profile-photo>
-  </div>
-  <div class="admin-page-body">
-    <div class="sw-row">
-      <div class="ambits-container border-1 sw-bg-blue-light px-3 pt-2 rounded-4">
-        @for (ambit of ambitos; track ambit) {
-          <div class="card sw-cursor-pointer  sw-hover-scale-e ambit-card border-0 shadow-sm"
-            [style.backgroundColor]="ambit.color"
-            [ngClass]="{ 'borde-izq': ambito?.id === ambit.id }">
-            <div class="card-body text-white align-items-center " (click)="selectedAmbit(ambit.id)">
-              <div class="d-flex align-items-center justify-content-between mb-1">
-                @if (ambit.is_removable==false) {
-                  <div>
-                  </div>
-                }
-                @if (ambit.is_removable==true) {
-                  <div
-                    class="sw-bg-sm-white text-white sw-fs-7 px-2 py-1 rounded"
-                    (click)="deleteAmbit(ambit.id)">
-                    <i class="bi bi-trash"></i>
-                  </div>
-                }
-                <div class="sw-bg-sm-white text-white sw-fs-7 px-2 py-1 rounded"
-                  (click)="openUpdateAmbitModal(ambit.id)">
-                  <i class="bi bi-pencil"></i>
-                </div>
-              </div>
-              <div class="text-center sw-all-center sw-h-a">
-                <h3 class="mb-1 mt-1 bg-white fw-bold px-2 rounded-2" [style.color]="ambit.color"><b>{{
-                ambit.letter }}</b></h3>
-                <small class="fw-bold sw-fs-7-5" s>{{ ambit.name }}</small>
-              </div>
-            </div>
-          </div>
+  </header>
+
+  <main class="admin-page-body catalog">
+
+    <section class="catalog-panel">
+
+      <div class="catalog-header">
+        <div>
+          <h2>Versión metodológica</h2>
+          <p>Selecciona el catálogo que deseas consultar.</p>
+        </div>
+
+        @if (methodology) {
+          <span
+            class="catalog-status"
+            [class.catalog-status--draft]="editable">
+            {{ statusLabel }}
+          </span>
+        }
+      </div>
+
+      <label for="methodology-select" class="form-label">
+        Metodología
+      </label>
+
+      <select
+        id="methodology-select"
+        class="form-select"
+        [ngModel]="methodology?.id ?? null"
+        (ngModelChange)="selectedMethodology($event)"
+        [disabled]="busy || loading">
+
+        <option [ngValue]="null" disabled>
+          Selecciona una metodología
+        </option>
+
+        @for (item of methodologies; track item.id) {
+          <option [ngValue]="item.id">
+            {{ item.name }} - {{ item.version }}
+            {{ item.is_active ? '(Activa)' : '' }}
+          </option>
         }
 
-      </div>
-      <div class="card ms-3 ambit-card mt-2  border-1 sw-cursor-pointer sw-hover-scale-e  shadow-sm sw-bg-blue-light"
-        (click)="openCreateModal()">
-        <div class="card-body text-my-purple sw-all-center">
-          <span class="material-icons fs-1">add</span>
-          <small class="fw-bold">Añadir</small>
+      </select>
+
+      @if (methodology && !editable) {
+        <div class="catalog-notice mt-3">
+          <i class="bi bi-lock me-2" aria-hidden="true"></i>
+          Esta metodología está protegida y solo permite consultas.
         </div>
+      }
+
+    </section>
+
+    @if (error) {
+      <div class="alert alert-danger mb-0" role="alert">
+        {{ error }}
+
+        <button
+          type="button"
+          class="btn btn-sm btn-outline-danger ms-2"
+          (click)="loadMethodologies()"
+          [disabled]="busy || loading">
+          Actualizar
+        </button>
       </div>
-    </div>
-    <h5 class="mt-5 text-my-purple fw-bold" [style.color]="ambito?.color"> <b
-      class="px-3 py-1 text-white rounded-2 me-2 fs-4 "
-    [style.backgroundColor]="ambito?.color">{{ambito?.letter}}</b> {{ambito?.name}}</h5>
-    <div class="row g-3 mt-1 sw-scroll-v mb-3 align-items-stretch">
-      <div class="col-lg-6">
-        <div class="card sw-card sw-bg-blue-light m-0 p-0 shadow-sm h-100">
-          <div class="card-body p-0 d-flex flex-column">
+    }
 
-            <div class="bg-white shadow-sm p-1 px-4">
-              <div class="d-flex align-items-center justify-content-between">
-                <p class="mt-3 fw-bold text-my-purple sw-fs-6">
-                  <i class="bi bi-speedometer2 me-2"></i>Indicadores
-                </p>
-                <div class="btn-my-purple sw-cursor-pointer sw-fs-7"
-                  (click)="openIndicatorCreateModal()">
-                  + Añadir
-                </div>
-              </div>
-            </div>
+    @if (success) {
+      <div class="alert alert-success mb-0" role="status">
+        {{ success }}
+      </div>
+    }
 
-            <div class="text-muted sw-scroll-h sw-v-100 d-flex px-4 flex-column align-items-stretch">
-              @for (indicador of indicadores; track indicador; let i = $index) {
-                <div class="card sw-cursor-pointer rounded-4 w-100 my-2 sw-v-center border-0 shadow-sm"
-                  >
-                  <div class="card-body  text-my-purple d-flex align-items-center justify-content-between"
-                    (click)="openIndicatorEditModal(indicador.id)">
-                    <p class="fw-bold m-0 sw-fs-7 one-line-ellipsis">
-                      {{i+1}}.- {{ indicador.question }}
-                    </p>
-                    <p
-                      class="fw-bold ms-3 m-0 sw-bg-blue-light px-3 text-my-purple py-1 rounded-5 sw-fs-6 ">
-                    ></p>
-                  </div>
+    @if (loading) {
+      <div class="catalog-panel" aria-busy="true">
+        <p role="status">Cargando catálogo...</p>
+
+        <div class="catalog-skeleton"></div>
+        <div class="catalog-skeleton"></div>
+        <div class="catalog-skeleton"></div>
+      </div>
+
+    } @else if (!methodology) {
+
+      <section class="catalog-panel catalog-empty">
+        <i class="bi bi-folder2-open" aria-hidden="true"></i>
+        <h3>No hay metodologías disponibles</h3>
+        <p>El catálogo metodológico está vacío.</p>
+      </section>
+
+    } @else {
+
+      <section class="catalog-panel">
+        <div class="catalog-header">
+          <div>
+            <h2>Ámbitos</h2>
+            <p>Selecciona un ámbito para consultar su estructura.</p>
+          </div>
+
+          @if (editable) {
+            <button
+              type="button"
+              class="btn-my-purple"
+              [disabled]="busy"
+              (click)="openCreateModal()">
+              <i class="bi bi-plus-lg" aria-hidden="true"></i>
+              Nuevo ámbito
+            </button>
+          }
+        </div>
+
+        <div class="catalog-ambits">
+
+          @for (item of ambitos; track item.id) {
+
+            <article
+              class="catalog-ambit"
+              [style.--ambit-color]="item.color"
+              [class.catalog-ambit--selected]="ambito?.id === item.id">
+
+              <button
+                type="button"
+                class="catalog-ambit__select"
+                [attr.aria-pressed]="ambito?.id === item.id"
+                [disabled]="busy"
+                (click)="selectedAmbit(item.id)">
+
+                <span class="catalog-ambit__letter">
+                  {{ item.letter }}
+                </span>
+
+                <span>{{ item.name }}</span>
+
+              </button>
+
+              @if (editable) {
+                <div class="catalog-actions">
+
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    [disabled]="busy"
+                    [attr.aria-label]="'Editar ' + item.name"
+                    (click)="openUpdateAmbitModal(item.id)">
+                    <i class="bi bi-pencil" aria-hidden="true"></i>
+                  </button>
+
+                  @if (item.is_removable) {
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline-danger"
+                      [disabled]="busy"
+                      [attr.aria-label]="'Eliminar ' + item.name"
+                      (click)="deleteAmbit(item.id)">
+                      <i class="bi bi-trash" aria-hidden="true"></i>
+                    </button>
+                  }
+
                 </div>
               }
-            </div>
 
+            </article>
 
-          </div>
+          } @empty {
+
+            <p class="text-muted mb-0">
+              Esta metodología todavía no tiene ámbitos.
+            </p>
+
+          }
+
         </div>
-      </div>
+      </section>
 
-      <div class="col-lg-6">
-        <div class="card sw-card sw-bg-blue-light m-0 p-0 shadow-sm h-100">
-          <div class="card-body p-0 d-flex flex-column">
+      @if (ambito) {
 
-            <div class="bg-white shadow-sm p-1 px-4">
-              <div class="d-flex align-items-center justify-content-between">
-                <p class="mt-3 fw-bold text-my-purple sw-fs-6">
-                  <i class="bi bi-chat-left-fill me-2"></i>Retroalimentación
-                </p>
-              </div>
+        <h2 class="catalog-selected-title">
+          {{ ambito.name }}
+        </h2>
+
+        <section class="catalog-panel">
+
+          <div class="catalog-header">
+            <div>
+              <h2>Componentes temáticos</h2>
+              <p>
+                Organiza los indicadores en grupos temáticos.
+              </p>
             </div>
 
-            <div class="text-muted sw-scroll-h sw-v-100 d-flex px-4 flex-column align-items-stretch">
-              @for (nivel of niveles; track nivel) {
-                <div class="card sw-cursor-pointer rounded-4 w-100 my-2 sw-v-center border-0 shadow-sm"
-                  >
-                  <div class="card-body  text-my-purple d-flex align-items-center justify-content-between"
-                    (click)="openFeedbackEditModal(nivel.id!, nivel.name)">
-                    <p class="fw-bold m-0 sw-fs-7 one-line-ellipsis">
-                      {{ nivel.name }}
-                    </p>
-                    <p
-                      class="fw-bold ms-3 m-0 sw-bg-blue-light px-3 text-my-purple py-1 rounded-5 sw-fs-6 ">
-                    ></p>
+            @if (editable) {
+              <button
+                type="button"
+                class="btn-my-purple"
+                [disabled]="busy || loadingDetails"
+                (click)="openComponentModal()">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                Nuevo componente
+              </button>
+            }
+          </div>
+
+          <label for="component-search" class="form-label">
+            Buscar componentes
+          </label>
+
+          <input
+            id="component-search"
+            class="form-control"
+            type="search"
+            [(ngModel)]="componentSearch"
+            placeholder="Nombre o descripción"
+          />
+
+          @if (loadingDetails) {
+
+            <div class="catalog-loading" aria-busy="true">
+              <p role="status">Cargando componentes...</p>
+              <div class="catalog-skeleton"></div>
+              <div class="catalog-skeleton"></div>
+            </div>
+
+          } @else {
+
+            <div class="catalog-list">
+
+              @for (item of filteredComponents; track item.id) {
+
+                <article class="catalog-item">
+
+                  <span class="catalog-order">
+                    {{ item.display_order }}
+                  </span>
+
+                  <div class="catalog-item__content">
+
+                    <h3>{{ item.name }}</h3>
+
+                    @if (item.description) {
+                      <p>{{ item.description }}</p>
+                    }
+
+                    <small class="text-muted">
+                      {{ componentCount(item.id) }} indicadores
+                    </small>
+
                   </div>
+
+                  @if (editable) {
+
+                    <div class="catalog-actions">
+
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        [disabled]="busy"
+                        [attr.aria-label]="'Editar ' + item.name"
+                        (click)="openComponentModal(item)">
+                        <i class="bi bi-pencil" aria-hidden="true"></i>
+                      </button>
+
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-danger"
+                        [disabled]="busy || componentCount(item.id) > 0"
+                        [attr.aria-label]="'Eliminar ' + item.name"
+                        [title]="
+                          componentCount(item.id) > 0
+                          ? 'Tiene indicadores asociados'
+                          : 'Eliminar componente'
+                        "
+                        (click)="deleteComponent(item)">
+                        <i class="bi bi-trash" aria-hidden="true"></i>
+                      </button>
+
+                    </div>
+
+                  }
+
+                </article>
+
+              } @empty {
+
+                <div class="catalog-empty">
+                  <i class="bi bi-collection" aria-hidden="true"></i>
+
+                  @if (components.length === 0) {
+                    <h3>Sin componentes temáticos</h3>
+                    <p>
+                      Los indicadores pueden existir sin componente.
+                    </p>
+                  } @else {
+                    <h3>Sin coincidencias</h3>
+                    <p>Prueba otra búsqueda.</p>
+                  }
+
                 </div>
+
               }
+
+            </div>
+
+          }
+
+        </section>
+
+        <section class="catalog-panel">
+
+          <div class="catalog-header">
+            <div>
+              <h2>Indicadores</h2>
+              <p>Preguntas y títulos del ámbito seleccionado.</p>
+            </div>
+
+            @if (editable) {
+              <button
+                type="button"
+                class="btn-my-purple"
+                [disabled]="busy || loadingDetails"
+                (click)="openIndicatorCreateModal()">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                Nuevo indicador
+              </button>
+            }
+          </div>
+
+          <div class="catalog-filters">
+
+            <div>
+              <label for="indicator-search" class="form-label">
+                Buscar indicador
+              </label>
+
+              <input
+                id="indicator-search"
+                type="search"
+                class="form-control"
+                [(ngModel)]="indicatorSearch"
+                placeholder="Título o pregunta"
+              />
+            </div>
+
+            <div>
+              <label for="component-filter" class="form-label">
+                Componente
+              </label>
+
+              <select
+                id="component-filter"
+                class="form-select"
+                [(ngModel)]="componentFilter">
+
+                <option [ngValue]="'all'">
+                  Todos los componentes
+                </option>
+
+                <option [ngValue]="'unassigned'">
+                  Sin componente
+                </option>
+
+                @for (item of components; track item.id) {
+                  <option [ngValue]="item.id">
+                    {{ item.name }}
+                  </option>
+                }
+
+              </select>
             </div>
 
           </div>
-        </div>
-      </div>
-    </div>
-  </div>
+
+          @if (loadingDetails) {
+
+            <div class="catalog-loading" aria-busy="true">
+              <p role="status">Cargando indicadores...</p>
+              <div class="catalog-skeleton"></div>
+              <div class="catalog-skeleton"></div>
+            </div>
+
+          } @else {
+
+            <div class="catalog-list">
+
+              @for (item of filteredIndicators; track item.id) {
+
+                <article class="catalog-item">
+
+                  <div class="catalog-item__content">
+
+                    <h3>{{ item.title || item.question }}</h3>
+
+                    @if (item.title) {
+                      <p>{{ item.question }}</p>
+                    }
+
+                    <small class="catalog-tag">
+                      {{ componentName(item.component_id) }}
+                    </small>
+
+                  </div>
+
+                  @if (editable) {
+
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline-secondary"
+                      [disabled]="busy"
+                      [attr.aria-label]="
+                        'Editar indicador ' + (item.title || item.question)
+                      "
+                      (click)="openIndicatorEditModal(item.id)">
+                      <i class="bi bi-pencil" aria-hidden="true"></i>
+                    </button>
+
+                  }
+
+                </article>
+
+              } @empty {
+
+                <div class="catalog-empty">
+                  <h3>No hay indicadores para mostrar</h3>
+                  <p>Comprueba los filtros seleccionados.</p>
+                </div>
+
+              }
+
+            </div>
+
+          }
+
+        </section>
+
+        <section class="catalog-panel">
+
+          <div class="catalog-header">
+            <div>
+              <h2>Retroalimentación</h2>
+              <p>Configuración por nivel de madurez.</p>
+            </div>
+          </div>
+
+          <div class="catalog-list">
+
+            @for (nivel of niveles; track nivel.id) {
+
+              <article class="catalog-item">
+
+                <div class="catalog-item__content">
+                  <h3>{{ nivel.name }}</h3>
+                </div>
+
+
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary"
+                  [disabled]="busy"
+                  [attr.aria-label]="
+                    (editable ? 'Editar ' : 'Consultar ') +
+                    nivel.name
+                  "
+                  (click)="openFeedbackEditModal(
+                    nivel.id!,
+                    nivel.name
+                  )">
+                  <i
+                    [class]="editable ? 'bi bi-pencil' : 'bi bi-eye'"
+                    aria-hidden="true">
+                  </i>
+                </button>
+
+
+              </article>
+
+            } @empty {
+
+              <p class="text-muted mb-0">
+                No hay niveles de madurez configurados.
+              </p>
+
+            }
+
+          </div>
+
+        </section>
+
+      }
+
+    }
+
+  </main>
+
 </div>
