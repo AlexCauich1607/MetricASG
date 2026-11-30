@@ -30,6 +30,10 @@ import {
   ResultsComponentsComponent
 } from '../results-components/results-components.component';
 
+import {
+  hasThematicDetail
+} from '../results-thematic.utils';
+
 @Component({
   selector: 'app-results-performance',
   standalone: true,
@@ -126,9 +130,7 @@ export class ResultsPerformanceComponent implements OnChanges {
 
 
   get hasThematicComponents(): boolean {
-    return this.ambits.some(
-      ambit => (ambit.components?.length ?? 0) > 0
-    );
+    return this.ambits.some(hasThematicDetail);
   }
 
   get hasChartData(): boolean {

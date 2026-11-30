@@ -151,6 +151,108 @@ describe('ResultsComponentsComponent', () => {
 
   });
 
+  it('renders titled indicators without artificial components', () => {
+
+    render([{
+      ...environmental,
+      components: [],
+      unassigned_indicators: [indicator]
+    }]);
+
+    expect(element().querySelector(
+      '.thematic-analysis'
+    )).not.toBeNull();
+
+    expect(element().textContent).toContain(
+      'Detalle de indicadores'
+    );
+
+    expect(element().textContent).toContain('Water efficiency');
+    expect(element().textContent).toContain('Water management question');
+    expect(element().textContent).toContain('Selected test answer');
+
+    expect(element().textContent).not.toContain('Sin componente');
+
+    expect(groups().length).toBe(0);
+
+    expect(element().querySelector(
+      '.thematic-group__score'
+    )).toBeNull();
+
+  });
+
+  it('ignores blank titles when no components exist', () => {
+
+    for (const title of [null, '', '   ']) {
+
+      render([{
+        ...environmental,
+        components: [],
+        unassigned_indicators: [
+          { ...indicator, title }
+        ]
+      }]);
+
+      expect(element().querySelector(
+        '.thematic-analysis'
+      )).toBeNull();
+
+    }
+
+  });
+
+  it('retains untitled indicators in a titles-only ambit', () => {
+
+    render([{
+      ...environmental,
+      components: [],
+      unassigned_indicators: [
+        indicator,
+        {
+          ...indicator,
+          indicator_id: 105,
+          title: null,
+          question: 'Untitled independent question'
+        }
+      ]
+    }]);
+
+    expect(element().querySelectorAll(
+      '.thematic-indicator'
+    ).length).toBe(2);
+
+    expect(element().textContent).toContain(
+      'Untitled independent question'
+    );
+
+  });
+
+  it('switches between titled and grouped ambits', () => {
+
+    render([
+      {
+        ...environmental,
+        components: [],
+        unassigned_indicators: [indicator]
+      },
+      social
+    ]);
+
+    expect(element().textContent).toContain(
+      'Detalle de indicadores'
+    );
+
+    element().querySelectorAll<HTMLButtonElement>(
+      '.thematic-analysis__option'
+    )[1].click();
+
+    fixture.detectChanges();
+
+    expect(groups().length).toBe(1);
+    expect(element().textContent).toContain('Employment');
+
+  });
+
   it('does not render a section for empty inputs', () => {
 
     render([]);

@@ -12,6 +12,10 @@ import {
   ResultAmbit
 } from '../../../../models/evaluation_result';
 
+import {
+  hasThematicDetail
+} from '../results-thematic.utils';
+
 @Component({
   selector: 'app-results-components',
   standalone: true,
@@ -27,9 +31,7 @@ export class ResultsComponentsComponent {
   private readonly selectedId = signal<number | null>(null);
 
   readonly thematicAmbits = computed(() =>
-    this.ambits().filter(
-      ambit => (ambit.components?.length ?? 0) > 0
-    )
+    this.ambits().filter(hasThematicDetail)
   );
 
   readonly selectedAmbit = computed(() => {
