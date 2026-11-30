@@ -192,10 +192,10 @@
     width: 48px;
     height: 48px;
 
-    background: #e6efde;
+    background: var(--asg-color-surface-blue);
     border-radius: var(--asg-radius-sm);
 
-    color: var(--asg-color-action-success);
+    color: var(--asg-color-brand-primary);
     font-size: 1.5rem;
   }
 

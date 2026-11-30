@@ -41,6 +41,9 @@ import { AIRecommendation } from
 import { AIRecommendationService } from
   '../../../services/ai-recommendation.service';
 
+import { AIRecommendationsComponent } from
+  './ai-recommendations/ai-recommendations.component';
+
 import {
   FeedbackComponent as FeedbackCardComponent
 } from '../../../shared/feedback/feedback.component';
@@ -87,7 +90,8 @@ interface AIGenerationFeedback {
 
   imports: [
     DatePipe,
-    FeedbackCardComponent
+    FeedbackCardComponent,
+    AIRecommendationsComponent
   ],
 
   templateUrl: './feedback.component.html',
@@ -228,6 +232,23 @@ export class FeedbackComponent {
   readonly aiRecommendations = computed(
     () => this.aiState().recommendations
   );
+
+  readonly aiSummary = computed(() => {
+    const recommendations = this.aiRecommendations();
+
+    return {
+      total: recommendations.length,
+      pending: recommendations.filter(
+        item => item.status === 'PENDING'
+      ).length,
+      accepted: recommendations.filter(
+        item => item.status === 'ACCEPTED'
+      ).length,
+      rejected: recommendations.filter(
+        item => item.status === 'REJECTED'
+      ).length
+    };
+  });
 
   private readonly activeGeneration =
     signal<AIRecommendationContext | null>(null);

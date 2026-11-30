@@ -999,4 +999,161 @@ describe('FeedbackComponent', () => {
 
     expect(component.isGeneratingRecommendations()).toBeFalse();
   });
+
+  // HU-060C T04: AI recommendation presentation.
+
+  it('should summarize recommendations by review status', async () => {
+    aiService.getRecommendations.and.returnValue(of({
+      evaluation_id: 10,
+      recommendations: [
+        aiRecommendation,
+        {
+          ...aiRecommendation,
+          id: 26,
+          status: 'ACCEPTED',
+          improvement_action_id: 42
+        },
+        {
+          ...aiRecommendation,
+          id: 27,
+          status: 'REJECTED'
+        }
+      ]
+    }));
+
+    await selectCompany(3);
+
+    expect(component.aiSummary()).toEqual({
+      total: 3,
+      pending: 1,
+      accepted: 1,
+      rejected: 1
+    });
+
+    const metrics = fixture.nativeElement.querySelectorAll(
+      '.feedback-ai__metric'
+    );
+
+    expect(metrics.length).toBe(4);
+  });
+
+  it('should render accessible recommendation cards and status labels', async () => {
+    aiService.getRecommendations.and.returnValue(of({
+      evaluation_id: 10,
+      recommendations: [aiRecommendation]
+    }));
+
+    await selectCompany(3);
+
+    const card: HTMLElement =
+      fixture.nativeElement.querySelector('.feedback-ai__card');
+
+    expect(card).not.toBeNull();
+
+    expect(card.getAttribute('aria-labelledby'))
+      .toBe('ai-title-25');
+
+    expect(card.querySelector('#ai-title-25')?.textContent)
+      .toContain(aiRecommendation.title);
+
+    expect(card.querySelector('.feedback-ai__badge--high')?.textContent)
+      .toContain('Alta');
+
+    expect(card.querySelector('.feedback-ai__badge--pending')?.textContent)
+      .toContain('Pendiente de revisión');
+  });
+
+  it('should display the AI skeleton while loading recommendations', async () => {
+    const pending = new Subject<AIRecommendationListResponse>();
+
+    aiService.getRecommendations.and.returnValue(
+      pending.asObservable()
+    );
+
+    await selectCompany(3);
+
+    const skeleton = fixture.nativeElement.querySelector(
+      '.feedback-ai__skeleton'
+    );
+
+    expect(skeleton).not.toBeNull();
+    expect(skeleton.getAttribute('aria-hidden')).toBe('true');
+
+    expect(
+      fixture.nativeElement.querySelector(
+        '.feedback-ai__content'
+      ).getAttribute('aria-busy')
+    ).toBe('true');
+
+    pending.next({
+      evaluation_id: 10,
+      recommendations: [aiRecommendation]
+    });
+
+    pending.complete();
+
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('.feedback-ai__skeleton')
+    ).toBeNull();
+
+    expect(component.aiSummary().total).toBe(1);
+  });
+
+  it('should clear the AI summary when the company changes', async () => {
+    aiService.getRecommendations.and.returnValue(of({
+      evaluation_id: 10,
+      recommendations: [aiRecommendation]
+    }));
+
+    await selectCompany(3);
+
+    expect(component.aiSummary().total).toBe(1);
+
+    selectedCompanyId.set(7);
+
+    expect(component.aiSummary()).toEqual({
+      total: 0,
+      pending: 0,
+      accepted: 0,
+      rejected: 0
+    });
+  });
+
+  it('should disable the generation button during an active request', async () => {
+    const pending = new Subject<AIRecommendationGenerationResponse>();
+
+    aiService.generateRecommendations.and.returnValue(
+      pending.asObservable()
+    );
+
+    await selectCompany(3);
+
+    const button: HTMLButtonElement =
+      fixture.nativeElement.querySelector('.feedback-ai__generate');
+
+    expect(button.disabled).toBeFalse();
+
+    button.click();
+
+    fixture.detectChanges();
+
+    expect(button.disabled).toBeTrue();
+
+    expect(button.textContent)
+      .toContain('Generando recomendaciones');
+
+    expect(aiService.generateRecommendations)
+      .toHaveBeenCalledOnceWith(10);
+
+    pending.next(generationResponse());
+    pending.complete();
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(button.disabled).toBeFalse();
+  });
 });
