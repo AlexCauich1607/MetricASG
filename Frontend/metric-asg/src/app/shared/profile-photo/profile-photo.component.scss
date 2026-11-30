@@ -1,3 +1,24 @@
 .sw-circle {
     border-radius: 45px;
 }
+
+.profile-photo--account {
+  width: 100%;
+  gap: var(--asg-space-2);
+  text-align: left;
+  min-width: 0;
+  > div, > img { flex-shrink: 0; }
+}
+.profile-photo__copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  color: var(--asg-color-brand-primary);
+  font-size: var(--asg-font-size-sm);
+  overflow-wrap: anywhere;
+  small { color: var(--asg-color-text-muted); font-size: var(--asg-font-size-xs); }
+}
+button:focus-visible {
+  outline: 2px solid var(--asg-color-brand-primary, #00245d);
+  outline-offset: 3px;
+}

@@ -9,7 +9,7 @@
   position: fixed;
   top: 0;
   left: 0;
-  z-index: 1040;
+  z-index: 940;
 
   display: flex;
   flex-direction: column;
@@ -43,7 +43,7 @@
 .sidebar-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1030;
+  z-index: 930;
   background: rgba(0, 0, 0, 0.4);
 }
 
@@ -99,4 +99,49 @@
   .admin-sidebar-close {
     transition: none;
   }
+}
+
+// HU-061 - Persistent account access and mobile navigation.
+.admin-sidebar__account {
+  display: flex;
+  align-items: center;
+  gap: var(--asg-space-3);
+  margin-top: auto;
+  padding: var(--asg-space-3) 0;
+  border-top: 1px solid #e2e8f0;
+  min-width: 0;
+}
+.admin-sidebar__account app-profile-photo { display: block; width: 100%; min-width: 0; }
+.admin-sidebar .sw-end { flex: 0 0 auto; margin-top: var(--asg-space-3); }
+.admin-mobile-navbar { display: none; }
+@media (max-width: 767.98px) {
+  :host { display: block; position: sticky; top: 0; z-index: 920; }
+  .admin-mobile-navbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--asg-space-2);
+    padding: var(--asg-space-2) var(--asg-space-3);
+    background: #fff;
+    border-bottom: 1px solid #d9e1e8;
+  }
+  .admin-mobile-navbar__menu {
+    flex: 0 0 44px;
+    min-height: 44px;
+    padding: 0;
+    font-size: 1.5rem;
+    color: var(--asg-color-brand-primary);
+  }
+  .admin-mobile-navbar__brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--asg-space-2);
+    min-width: 0;
+    color: var(--asg-color-brand-primary);
+    font-weight: var(--asg-font-weight-bold);
+    img { flex: none; width: auto; }
+    span { overflow-wrap: anywhere; }
+  }
+  .admin-sidebar .sw-end { margin-top: auto; }
 }

@@ -1,0 +1,65 @@
+<section class="admin-summary" aria-labelledby="admin-summary-title">
+  <header class="admin-summary__heading">
+    <h3 id="admin-summary-title">Resumen general</h3>
+    <p>Indicadores de usuarios, empresas y desempeño ASG de la plataforma.</p>
+  </header>
+
+  <div class="admin-summary__grid">
+    <section
+      class="admin-summary-card admin-summary-card--asg"
+      aria-labelledby="admin-asg-title">
+      <div class="admin-summary-card__asg-copy">
+        <h4 id="admin-asg-title">Nivel ASG Global</h4>
+        <dl class="admin-summary-card__metric admin-summary-card__metric--asg">
+          <dt>Promedio global ASG</dt>
+          <dd>
+            <span data-testid="admin-asg-average">{{ asgAverage }}</span>
+            <span class="admin-summary-card__scale">/ 10</span>
+          </dd>
+        </dl>
+      </div>
+
+      <div class="admin-summary-card__ring" aria-hidden="true">
+        <svg viewBox="0 0 120 120">
+          <circle class="admin-summary-card__gauge-track" cx="60" cy="60" r="50"></circle>
+          <circle class="admin-summary-card__gauge-fill" cx="60" cy="60" r="50" pathLength="100"
+            [attr.stroke-dasharray]="(asgAverage < 0 ? 0 : asgAverage > 10 ? 100 : asgAverage * 10) + ' 100'"
+            [attr.opacity]="asgAverage > 0 ? 1 : 0"
+            transform="rotate(-90 60 60)"></circle>
+        </svg>
+        <span class="admin-summary-card__brand"></span>
+      </div>
+    </section>
+
+    <section class="admin-summary-card admin-summary-card--users" aria-labelledby="admin-users-title">
+      <header class="admin-summary-card__header">
+        <span class="admin-summary-card__icon" aria-hidden="true"><i class="bi bi-people"></i></span>
+        <h4 id="admin-users-title">Usuarios</h4>
+      </header>
+      <dl class="admin-summary-card__metric">
+        <dt>Usuarios registrados</dt>
+        <dd data-testid="admin-users-total">{{ usersTotal }}</dd>
+      </dl>
+    </section>
+
+    <section class="admin-summary-card admin-summary-card--companies" aria-labelledby="admin-companies-title">
+      <header class="admin-summary-card__header">
+        <span class="admin-summary-card__icon" aria-hidden="true"><i class="bi bi-building"></i></span>
+        <h4 id="admin-companies-title">Empresas</h4>
+      </header>
+      <dl class="admin-summary-card__company-grid">
+        <div class="admin-summary-metric admin-summary-metric--completed">
+          <i class="bi bi-check-circle" aria-hidden="true"></i>
+          <dt>Evaluadas</dt>
+          <dd data-testid="admin-companies-completed">{{ companiesCompleted }}</dd>
+        </div>
+        <div class="admin-summary-metric">
+          <i class="bi bi-clock" aria-hidden="true"></i>
+          <dt>Pendientes</dt>
+          <dd data-testid="admin-companies-pending">{{ companiesPending }}</dd>
+        </div>
+      </dl>
+    </section>
+
+  </div>
+</section>

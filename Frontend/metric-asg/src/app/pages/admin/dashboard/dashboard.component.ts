@@ -4,6 +4,7 @@ import { SharedModule } from '../../../shared/shared.module';
 import { SessionService } from '../../../shared/class/temporalStorage';
 import { AdminService } from '../../../services/admin.service';
 import { Sumary } from '../../../models/admin';
+import { AdminDashboardSummaryComponent } from './dashboard-summary/dashboard-summary.component';
 
 
 export interface AmbitChart {
@@ -20,7 +21,8 @@ export interface AmbitChart {
   standalone: true,
   imports: [
     CommonModule,
-    SharedModule
+    SharedModule,
+    AdminDashboardSummaryComponent
   ],
   templateUrl: './dashboard.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -43,6 +45,14 @@ export class DashboardComponent {
     data: [] as string[],
     colors: [] as string[],
     value: [] as number[]
+  }
+
+  // Monthly display labels; preserve the original ISO values and order.
+  get userMonthLabels(): string[] {
+    return this.usersData.data.map(month => {
+      const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
+      return match ? `${Number(match[2])}/${match[1]}` : month;
+    });
   }
 
   data: Map<number, AmbitChart> = new Map();

@@ -54,6 +54,7 @@ export class BarChartComponent implements AfterViewInit, OnDestroy {
     const isDashboard = this.variant === 'dashboard';
     const isResults = this.variant === 'results';
     const isAdmin = this.variant === 'admin';
+    const isModernVertical = isDashboard || isAdmin;
 
     if (!ctx) {
       console.error('Could not get 2d context');
@@ -69,27 +70,27 @@ export class BarChartComponent implements AfterViewInit, OnDestroy {
           data: this.scores,
           backgroundColor: this.colors,
 
-          borderColor: isDashboard
+          borderColor: isModernVertical
             ? 'transparent'
             : this.bordes,
 
-          borderWidth: isDashboard
+          borderWidth: isModernVertical
             ? 0
             : this.bordes.length === 0 ? 0 : 4,
 
           borderRadius: {
-            topLeft: isDashboard ? 7 : 5,
-            topRight: isDashboard ? 7 : 5,
-            bottomLeft: isDashboard ? 0 : 5,
-            bottomRight: isDashboard ? 0 : 5
+            topLeft: isModernVertical ? 7 : 5,
+            topRight: isModernVertical ? 7 : 5,
+            bottomLeft: isModernVertical ? 0 : 5,
+            bottomRight: isModernVertical ? 0 : 5
           },
 
           borderSkipped: false,
 
-          barPercentage: isDashboard ? 0.7 : 0.5,
-          categoryPercentage: isDashboard ? 0.7 : 0.5,
+          barPercentage: isModernVertical ? 0.7 : 0.5,
+          categoryPercentage: isModernVertical ? 0.7 : 0.5,
 
-          ...(isDashboard ? { maxBarThickness: 64 } : {})
+          ...(isModernVertical ? { maxBarThickness: 64 } : {})
         }]
       },
       options: {
@@ -132,10 +133,11 @@ export class BarChartComponent implements AfterViewInit, OnDestroy {
 
         responsive: true,
         maintainAspectRatio: false,
+        animation: false,
 
         layout: {
           padding: {
-            top: 8,
+            top: 12,
             right: 8,
             bottom: 4,
             left: 0
@@ -152,7 +154,7 @@ export class BarChartComponent implements AfterViewInit, OnDestroy {
             backgroundColor: '#00245d',
             titleColor: '#ffffff',
             bodyColor: '#ffffff',
-            padding: 10,
+            padding: 12,
             cornerRadius: 8,
             displayColors: false,
 
@@ -213,7 +215,7 @@ export class BarChartComponent implements AfterViewInit, OnDestroy {
               maxRotation: 45,
 
               font: context => ({
-                size: context.chart.width < 360 ? 10 : 12,
+                size: context.chart.width < 360 ? 10 : 11,
                 weight: 500
               }),
 

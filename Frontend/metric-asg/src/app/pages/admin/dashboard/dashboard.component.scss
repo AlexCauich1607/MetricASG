@@ -7,13 +7,6 @@
     padding-inline: 0;
 }
 
-.admin-dashboard-warning-text {
-    margin-bottom: 0;
-    line-height: 1.6;
-    text-align: left;
-    overflow-wrap: anywhere;
-}
-
 @media (max-width: 767px) {
     .admin-dashboard-header {
         padding: 1rem !important;
@@ -24,51 +17,7 @@
         padding: 1rem !important;
     }
 
-    .admin-dashboard-warning {
-        display: flex !important;
-        flex-direction: column !important;
-        align-items: flex-start !important;
-        justify-content: flex-start !important;
-        gap: 1rem;
-        padding: 1.5rem !important;
-    }
 
-    .admin-dashboard-warning>div {
-        width: 100%;
-        min-width: 0;
-    }
-
-    .admin-dashboard-warning-text {
-        width: 100%;
-        margin: 0;
-        text-align: left !important;
-    }
-
-    .admin-dashboard-warning .material-icons {
-        font-size: 2.5rem !important;
-        margin-right: 0 !important;
-    }
-
-    .admin-dashboard-body h2 {
-        font-size: clamp(1.35rem, 5vw, 1.75rem);
-        line-height: 1.3;
-    }
-
-    .admin-dashboard .row {
-        min-width: 0;
-    }
-
-    .admin-dashboard .row>* {
-        min-width: 0;
-    }
-
-    .admin-dashboard .split-margin .m-2 {
-        margin: 0 !important;
-    }
-
-    .admin-dashboard .split-margin .p-4 {
-        padding: 1rem !important;
-    }
 }
 
 @media (max-width: 359px) {
@@ -79,26 +28,6 @@
     .admin-dashboard-body {
         padding-inline: 0.75rem !important;
     }
-}
-
-// Estilos originales del dashboard administrativo
-
-.sw-bg-sm-white {
-    background-color: rgba(255, 255, 255, 0.242);
-}
-
-.sw-gris {
-    color: #7c8c6f;
-}
-
-.sw-bg-gris {
-    background-color: #ce4747;
-}
-
-.sw-sticky {
-    top: 0;
-    position: sticky;
-    z-index: 10;
 }
 
 .admin-dashboard {
@@ -155,4 +84,239 @@
     }
 
   }
+}
+
+// HU-061 / T01 - Aviso administrativo adaptable
+
+.admin-dashboard-warning {
+    --admin-warning-surface: #fffbeb;
+    --admin-warning-border: #d97706;
+    --admin-warning-icon-surface: #fef3c7;
+    --admin-warning-title: #78350f;
+    --admin-warning-text: #92400e;
+
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 0.75rem;
+    row-gap: 0.25rem;
+
+    min-width: 0;
+    margin-bottom: 1.5rem;
+    padding: 1rem;
+
+    background-color: var(--admin-warning-surface);
+    border-inline-start: 4px solid var(--admin-warning-border);
+    border-radius: 12px;
+
+    &__icon {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+
+        display: grid;
+        place-items: center;
+
+        width: 40px;
+        height: 40px;
+        border-radius: 8px;
+
+        background-color: var(--admin-warning-icon-surface);
+        color: var(--admin-warning-text);
+        font-size: 24px;
+        line-height: 1;
+    }
+
+    &__title {
+        grid-column: 2;
+        grid-row: 1;
+
+        margin: 0;
+        color: var(--admin-warning-title);
+        font-size: 1rem;
+        font-weight: 600;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+    }
+
+    &__description {
+        grid-column: 2;
+        grid-row: 2;
+
+        min-width: 0;
+        margin: 0;
+        color: var(--admin-warning-text);
+        font-size: 0.875rem;
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .admin-dashboard-warning {
+        grid-template-columns: 24px minmax(0, 1fr);
+        column-gap: 0.5rem;
+        row-gap: 0.5rem;
+        padding: 0.75rem;
+        align-items: center;
+
+        &__icon {
+            grid-row: 1;
+            width: 24px;
+            height: 24px;
+            background-color: transparent;
+            font-size: 22px;
+        }
+
+        &__description {
+            grid-column: 1 / -1;
+        }
+    }
+}
+
+// HU-061 / T03 - Chart cards aligned with the history page.
+.admin-analysis {
+  display: grid;
+  gap: var(--asg-space-4);
+  min-width: 0;
+  container-type: inline-size;
+
+  &__heading {
+    h3 {
+      margin: 0 0 var(--asg-space-1);
+      color: var(--asg-color-brand-primary);
+      font-size: clamp(1.25rem, 2.5vw, 1.5rem);
+      font-weight: var(--asg-font-weight-bold);
+    }
+    p {
+      margin: 0;
+      color: var(--asg-color-text-muted);
+      font-size: var(--asg-font-size-sm);
+      line-height: 1.5;
+    }
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--asg-space-4);
+    min-width: 0;
+  }
+}
+
+.admin-chart {
+  --admin-chart-accent: var(--asg-color-brand-primary);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--asg-space-4);
+  min-width: 0;
+  padding: var(--asg-space-4);
+
+  &__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--asg-space-3);
+    min-width: 0;
+
+    > div {
+      flex: 1;
+      min-width: 0;
+    }
+
+    h4 {
+      margin: 0 0 var(--asg-space-1);
+      color: var(--asg-color-brand-primary);
+      font-size: var(--asg-font-size-lg);
+      font-weight: var(--asg-font-weight-semibold);
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+
+    p {
+      margin: 0;
+      color: var(--asg-color-text-muted);
+      font-size: var(--asg-font-size-sm);
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  &__icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 40px;
+    height: 40px;
+    border-radius: var(--asg-radius-sm);
+
+    background: color-mix(
+      in srgb,
+      var(--admin-chart-accent) 12%,
+      white
+    );
+
+    color: color-mix(
+      in srgb,
+      var(--admin-chart-accent) 65%,
+      var(--asg-color-text-primary)
+    );
+
+    font-size: 1.25rem;
+  }
+
+  app-bar-chart {
+    min-width: 0;
+  }
+}
+
+@container (max-width: 639px) {
+  .admin-analysis__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// HU-061 / T03 - Page heading aligned with the user dashboard.
+.admin-dashboard .admin-dashboard-intro {
+  display: block;
+  position: static;
+  padding-bottom: var(--asg-space-4) !important;
+  background: transparent;
+
+  &__heading { min-width: 0; }
+  &__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--asg-space-2);
+    margin: 0 0 .75rem;
+    padding: .375rem .75rem;
+    background: var(--asg-color-surface-blue);
+    border: 1px solid #c9d9e9;
+    border-radius: var(--asg-radius-sm);
+    color: var(--asg-color-brand-primary);
+    font-size: .75rem;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+  h1 {
+    margin: 0 0 .25rem;
+    color: var(--asg-color-brand-primary);
+    font-size: clamp(1.5rem, 3vw, 2rem);
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  &__description {
+    margin: 0;
+    color: var(--asg-color-text-muted);
+    font-size: .875rem;
+    overflow-wrap: anywhere;
+    strong { color: var(--asg-color-brand-primary); }
+  }
+}
+
+.admin-chart[aria-labelledby="admin-chart-users-title"] .admin-chart__icon {
+  background: var(--asg-color-surface-blue);
+  color: var(--asg-color-brand-primary);
 }
