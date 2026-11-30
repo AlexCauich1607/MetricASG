@@ -31,6 +31,11 @@ from app.core.company_permissions import require_company_role
 from app.core.roles import CompanyRole
 from app.services.audit_service import AuditService
 
+from ..services.evaluation_component_analysis_service import (
+    EvaluationComponentAnalysisService,
+)
+
+
 class EvaluationService:
 
     def __init__(self, db):
@@ -744,6 +749,13 @@ class EvaluationService:
     def _build_evaluation_results(self, evaluation: Evaluation):
         ambit_results = []
 
+        methodology = evaluation.methodology
+
+        component_analysis = (
+            EvaluationComponentAnalysisService(self.db)
+            .build(evaluation)
+        )
+
         ambit_scores = (
             self.db.query(EvaluationAmbitScore)
             .filter(EvaluationAmbitScore.evaluation_id == evaluation.id)
@@ -784,7 +796,14 @@ class EvaluationService:
                 "color": ambit.color,
                 "maturity_level": maturity.name if maturity else None,
                 "maturity_color": maturity.color if maturity else None,
-                "feedback": feedback
+                "feedback": feedback,
+                **component_analysis.get(
+                    ambit.id,
+                    {
+                        "components": [],
+                        "unassigned_indicators": [],
+                    },
+                )
             })
         global_level = (
             self.db.query(MaturityLevel)
@@ -796,6 +815,10 @@ class EvaluationService:
         )
         return {
             "evaluation_id": evaluation.id,
+            "methodology_id": evaluation.methodology_id,
+            "methodology_version": (
+                methodology.version if methodology else None
+            ),
             "date": evaluation.date,
             "global_score": evaluation.global_score,
             "global_maturity_level": (

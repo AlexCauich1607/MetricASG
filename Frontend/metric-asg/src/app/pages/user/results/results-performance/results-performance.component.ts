@@ -1,4 +1,3 @@
-
 import {
   Component,
   Input,
@@ -27,6 +26,10 @@ import {
   isValidAsgScore
 } from '../../../../shared/utils/asg-score.utils';
 
+import {
+  ResultsComponentsComponent
+} from '../results-components/results-components.component';
+
 @Component({
   selector: 'app-results-performance',
   standalone: true,
@@ -34,7 +37,8 @@ import {
   imports: [
     AmbitCardComponent,
     BarChartComponent,
-    RadarChartComponent
+    RadarChartComponent,
+    ResultsComponentsComponent
   ],
 
   templateUrl: './results-performance.component.html',
@@ -120,6 +124,12 @@ export class ResultsPerformanceComponent implements OnChanges {
 
   }
 
+
+  get hasThematicComponents(): boolean {
+    return this.ambits.some(
+      ambit => (ambit.components?.length ?? 0) > 0
+    );
+  }
 
   get hasChartData(): boolean {
 
