@@ -25,6 +25,7 @@ describe('Methodological action rendering', () => {
     id: 20,
     evaluation_id: 10,
     indicator_id: 101,
+    ai_recommendation_id: null,
     title: 'Implement energy monitoring',
     gap_description: 'Registered gap',
     description: 'Monthly monitoring procedure',

@@ -24,6 +24,11 @@ interface AIReviewSubmission {
   payload: AIRecommendationReviewRequest;
 }
 
+interface AIActionNavigationRequest {
+  context: AIReviewContextView;
+  recommendationId: number;
+}
+
 interface AIRecommendationSummary {
   total: number;
   pending: number;
@@ -132,6 +137,56 @@ export class AIRecommendationsComponent {
     this.reviewRequested.emit({
       context,
       payload
+    });
+  }
+
+  readonly actionRequested =
+    output<AIActionNavigationRequest>();
+
+  canOpenRecommendationAction(
+    recommendation: AIRecommendation
+  ): boolean {
+    const actionId = recommendation.improvement_action_id;
+
+    return (
+      this.status() === 'ready' &&
+      this.reviewContext() !== null &&
+      this.canReviewRecommendations() &&
+      recommendation.status === 'ACCEPTED' &&
+      Number.isSafeInteger(recommendation.id) &&
+      recommendation.id > 0 &&
+      actionId !== null &&
+      Number.isSafeInteger(actionId) &&
+      actionId > 0
+    );
+  }
+
+  requestActionNavigation(
+    recommendation: AIRecommendation
+  ): void {
+    const context = this.reviewContext();
+
+    if (
+      context === null ||
+      !this.canOpenRecommendationAction(recommendation)
+    ) {
+      return;
+    }
+
+    const current = this.aiRecommendations().find(
+      item => item.id === recommendation.id
+    );
+
+    if (
+      current !== recommendation ||
+      !this.canOpenRecommendationAction(current)
+    ) {
+      return;
+    }
+
+    this.actionRequested.emit({
+      context,
+      recommendationId: current.id
     });
   }
 

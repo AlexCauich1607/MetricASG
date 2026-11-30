@@ -818,6 +818,54 @@ export class FeedbackComponent {
 
   }
 
+  openRecommendationAction(
+    recommendationId: number,
+    expectedContext: AIRecommendationContext | null
+  ): void {
+    const context = this.aiContext();
+
+    if (
+      context === null ||
+      context !== expectedContext ||
+      !this.canReviewRecommendations() ||
+      !Number.isSafeInteger(recommendationId) ||
+      recommendationId <= 0
+    ) {
+      return;
+    }
+
+    const recommendation = this.aiRecommendations().find(
+      item => item.id === recommendationId
+    );
+
+    if (
+      !recommendation ||
+      recommendation.status !== 'ACCEPTED'
+    ) {
+      return;
+    }
+
+    const actionId = recommendation.improvement_action_id;
+
+    if (
+      actionId === null ||
+      !Number.isSafeInteger(actionId) ||
+      actionId <= 0
+    ) {
+      return;
+    }
+
+    void this.router.navigate(
+      [
+        '/user/improvement/plan',
+        context.evaluationId
+      ],
+      {
+        queryParams: { actionId }
+      }
+    );
+  }
+
   openPlan(): void {
 
     const evaluationId =

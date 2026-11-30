@@ -26,6 +26,7 @@ export class PlanDeleteConfirmationComponent {
   @Input() canDelete = false;
   @Input() deletingActionId: number | null = null;
   @Input() deleteError: string | null = null;
+  @Input() deleteConflict = false;
 
   @Output() readonly cancelled = new EventEmitter<void>();
   @Output() readonly confirmed = new EventEmitter<void>();
@@ -41,7 +42,12 @@ export class PlanDeleteConfirmationComponent {
   }
 
   confirm(): void {
-    if (this.canDelete && !this.isDeleting) {
+    if (
+      this.canDelete &&
+      !this.isDeleting &&
+      !this.deleteConflict &&
+      this.action.ai_recommendation_id == null
+    ) {
       this.confirmed.emit();
     }
   }

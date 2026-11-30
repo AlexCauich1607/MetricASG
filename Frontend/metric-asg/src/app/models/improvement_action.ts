@@ -14,6 +14,7 @@ export interface ImprovementAction {
   id: number;
   evaluation_id: number;
   indicator_id: number | null;
+  readonly ai_recommendation_id: number | null;
 
   title: string;
   gap_description: string;

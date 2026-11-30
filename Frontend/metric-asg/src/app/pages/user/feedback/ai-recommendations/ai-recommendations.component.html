@@ -395,6 +395,24 @@
                   Incorporada al plan de mejora.
                 </p>
 
+                @if (canOpenRecommendationAction(recommendation)) {
+                  <button
+                    type="button"
+                    class="asg-btn asg-btn--primary w-100"
+                    data-testid="ai-view-improvement-action"
+                    [attr.aria-label]="'Ver acción de mejora: ' + recommendation.title"
+                    (click)="requestActionNavigation(recommendation)">
+
+                    Ver acción de mejora
+
+                    <i
+                      class="bi bi-arrow-right"
+                      aria-hidden="true">
+                    </i>
+
+                  </button>
+                }
+
               } @else if (recommendation.status === 'REJECTED') {
 
                 <p class="feedback-ai__notice feedback-ai__notice--neutral mb-0">

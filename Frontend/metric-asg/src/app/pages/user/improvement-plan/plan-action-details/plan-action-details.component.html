@@ -81,14 +81,30 @@
                                         cdkMenuItem
                                         class="plan-details-menu__item plan-details-menu__item--danger"
                                         data-testid="details-delete"
+                                        [class.plan-details-menu__item--protected]="isAiLinked"
+                                        [cdkMenuItemDisabled]="isAiLinked"
+                                        [attr.aria-describedby]="isAiLinked ? 'details-delete-note-' + action.id : null"
                                         (cdkMenuItemTriggered)="requestDelete()">
 
-                                        <i class="bi bi-trash"
+                                        <i class="bi"
+                                            [class.bi-lock]="isAiLinked"
+                                            [class.bi-trash]="!isAiLinked"
                                             aria-hidden="true"></i>
 
                                         Eliminar
 
                                     </button>
+
+                                    @if (isAiLinked) {
+
+                                        <p class="plan-details-menu__protection"
+                                            [id]="'details-delete-note-' + action.id"
+                                            data-testid="details-delete-protection">
+                                            Las acciones vinculadas a IA no pueden eliminarse.
+                                            Puedes cancelarlas desde la edición.
+                                        </p>
+
+                                    }
 
                                 }
 
@@ -159,6 +175,48 @@
                     {{ action.title }}
 
                 </h3>
+
+                <section
+                    class="plan-details-section plan-details-section--surface plan-details-origin"
+                    aria-labelledby="plan-details-origin-title"
+                    data-testid="details-action-origin">
+
+                    <h4 id="plan-details-origin-title">
+
+                        @if (action.ai_recommendation_id != null) {
+                            <i class="bi bi-stars"
+                                aria-hidden="true"></i>
+                        } @else {
+                            <i class="bi bi-person"
+                                aria-hidden="true"></i>
+                        }
+
+                        Procedencia de la acción
+
+                    </h4>
+
+                    @if (action.ai_recommendation_id != null) {
+
+                        <p class="plan-details-origin__reference"
+                            data-testid="details-ai-origin">
+
+                            Recomendación IA #{{ action.ai_recommendation_id }}
+
+                        </p>
+
+                        <p>
+                            Propuesta incorporada al plan mediante revisión y aceptación humana.
+                        </p>
+
+                    } @else {
+
+                        <p data-testid="details-manual-origin">
+                            Sin recomendación IA asociada.
+                        </p>
+
+                    }
+
+                </section>
 
                 @if (methodologyContext; as context) {
 

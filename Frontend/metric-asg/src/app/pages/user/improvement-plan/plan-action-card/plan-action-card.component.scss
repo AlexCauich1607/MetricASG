@@ -352,3 +352,44 @@
 .plan-action-card__ambit-name {
     font-weight: 600;
 }
+
+/* HU-060C: AI origin */
+
+.plan-action-card__origin {
+    display: flex;
+    align-items: center;
+    gap: .375rem;
+    min-width: 0;
+    margin-bottom: .125rem;
+    color: #345b8c;
+    font-size: var(--asg-font-size-xs);
+    font-weight: var(--asg-font-weight-semibold);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.plan-action-card__origin i {
+    flex-shrink: 0;
+}
+
+/* HU-060C: AI delete protection */
+
+.plan-action-menu__item--protected[aria-disabled="true"],
+.plan-action-menu__item--protected[aria-disabled="true"]:hover,
+.plan-action-menu__item--protected[aria-disabled="true"]:focus-visible {
+    color: #64748b;
+    background: transparent;
+    opacity: 1;
+    cursor: not-allowed;
+}
+
+.plan-action-menu__protection {
+    max-width: 224px;
+    margin: .25rem .5rem .375rem;
+    padding-top: .625rem;
+    border-top: 1px solid #e2e8f0;
+    color: #64748b;
+    font-size: .75rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}

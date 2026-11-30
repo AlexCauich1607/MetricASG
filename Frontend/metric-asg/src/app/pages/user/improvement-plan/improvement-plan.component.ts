@@ -16,6 +16,9 @@ import {
   Router,
   RouterLink
 } from '@angular/router';
+import {
+  parsePlanActionReference
+} from './plan-action-reference';
 import { ImprovementActionService } from '../../../services/improvement-action.service';
 import {
   ImprovementAction,
@@ -25,6 +28,7 @@ import {
   ImprovementStatus
 } from '../../../models/improvement_action';
 import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { CompanyRole } from '../../../models/company_membership';
 import { ImprovementProgress } from '../../../models/improvement_progress';
 import { AdvancedExportService } from '../../../services/advanced-export.service';
@@ -77,6 +81,13 @@ import {
 })
 export class ImprovementPlanComponent implements OnInit, OnDestroy {
   evaluationId: number | null = null;
+
+  actionReferenceError: string | null = null;
+
+  private referenceVersion = 0;
+  private consumedReference: string | null = null;
+  private actionsLoaded = false;
+  private referenceDetailsId: number | null = null;
   actions: ImprovementAction[] = [];
 
   private methodologyContexts =
@@ -120,6 +131,7 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
   deletingActionId: number | null = null;
   confirmDeleteActionId: number | null = null;
   deleteError: string | null = null;
+  deleteConflict = false;
   editAction: ImprovementActionUpdate = {};
   activeModal: 'create' | 'edit' | 'details' | 'delete' | null = null;
   selectedDetailsAction: ImprovementAction | null = null;
@@ -238,6 +250,11 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
     this.indicatorOptionsAvailable = false;
 
     this.contextReset$.next();
+    this.referenceVersion++;
+    this.consumedReference = null;
+    this.actionsLoaded = false;
+    this.referenceDetailsId = null;
+    this.actionReferenceError = null;
     this.requestedEvaluationId = null;
     this.validatedEvaluationId = null;
     this.validatingEvaluation = false;
@@ -275,6 +292,7 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
     this.deletingActionId = null;
     this.confirmDeleteActionId = null;
     this.deleteError = null;
+    this.deleteConflict = false;
 
     // Estado de ventanas modales.
 
@@ -458,6 +476,12 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
 
       });
 
+    this.route.queryParamMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.scheduleActionReference();
+      });
+
     this.route.paramMap
       .pipe(
         takeUntilDestroyed(this.destroyRef)
@@ -505,6 +529,103 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
 
   }
 
+
+  private scheduleActionReference(): void {
+    const version = ++this.referenceVersion;
+
+    queueMicrotask(() => {
+      if (
+        this.destroyRef.destroyed ||
+        version !== this.referenceVersion ||
+        !this.hasValidContext ||
+        !this.actionsLoaded ||
+        this.loading ||
+        this.errorMessage ||
+        this.companyContext.loading() ||
+        this.companyContext.error() ||
+        this.companyContext.selectedRole() === null
+      ) {
+        return;
+      }
+
+      const snapshot = this.route.snapshot;
+
+      if (
+        !snapshot ||
+        Number(snapshot.paramMap.get('evaluationId')) !==
+          this.evaluationId
+      ) {
+        return;
+      }
+
+      const reference = parsePlanActionReference(
+        snapshot.queryParamMap
+      );
+
+      if (reference.kind === 'absent') {
+        this.consumedReference = null;
+        this.actionReferenceError = null;
+        return;
+      }
+
+      const key = reference.kind === 'valid'
+        ? `${this.evaluationId}:${reference.actionId}`
+        : `${this.evaluationId}:invalid`;
+
+      if (this.consumedReference === key) {
+        return;
+      }
+
+      if (
+        this.saving ||
+        this.updating ||
+        this.deletingActionId !== null ||
+        (
+          this.activeModal !== null &&
+          this.activeModal !== 'details'
+        )
+      ) {
+        return;
+      }
+
+      this.consumedReference = key;
+      this.actionReferenceError = null;
+
+      if (reference.kind === 'invalid') {
+        this.actionReferenceError =
+          'La referencia de la acción de mejora no es válida.';
+        return;
+      }
+
+      const action = this.actions.find(item =>
+        item.id === reference.actionId &&
+        item.evaluation_id === this.evaluationId
+      );
+
+      if (!action) {
+        this.actionReferenceError =
+          'La acción de mejora solicitada no está disponible.';
+        return;
+      }
+
+      if (this.activeModal === 'details') {
+        this.closeDetails();
+      }
+
+      this.openDetails(action);
+
+      if (
+        this.activeModal === 'details' &&
+        this.selectedDetailsAction?.id === action.id
+      ) {
+        this.referenceDetailsId = action.id;
+      }
+    });
+  }
+
+  dismissActionReferenceError(): void {
+    this.actionReferenceError = null;
+  }
 
   private validateEvaluationContext(): void {
 
@@ -747,8 +868,12 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
     }
 
     this.loading = true;
+    this.actionsLoaded = false;
     this.errorMessage = null;
     this.exportError = null;
+
+    const evaluationId = this.evaluationId;
+
     this.improvementActionService.getActions(
       this.evaluationId
     ).pipe(
@@ -756,10 +881,27 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
       next: actions => {
+        if (
+          !this.hasValidContext ||
+          this.evaluationId !== evaluationId
+        ) {
+          return;
+        }
+
         this.actions = actions;
         this.loading = false;
+        this.actionsLoaded = true;
+        this.scheduleActionReference();
       },
       error: () => {
+        if (
+          !this.hasValidContext ||
+          this.evaluationId !== evaluationId
+        ) {
+          return;
+        }
+
+        this.actionsLoaded = false;
         this.actions = [];
         this.loading = false;
         this.errorMessage =
@@ -920,9 +1062,15 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
       return;
     }
 
+    const referenceId = this.referenceDetailsId;
+    this.referenceDetailsId = null;
     this.selectedDetailsAction = null;
     this.activeModal = null;
     this.unlockBodyScroll();
+
+    if (referenceId !== null) {
+      this.restoreDeleteFocus(referenceId, 'details', false);
+    }
   }
 
   editFromDetails(action: ImprovementAction): void {
@@ -1189,6 +1337,36 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
     ) ?? null;
   }
 
+  private focusDeleteConflictClose(
+    actionId: number
+  ): void {
+    const evaluationId = this.evaluationId;
+
+    afterNextRender(() => {
+      if (
+        !this.hasValidContext ||
+        !this.canDeleteAction ||
+        !this.deleteConflict ||
+        this.activeModal !== 'delete' ||
+        this.deletingActionId !== null ||
+        this.evaluationId !== evaluationId ||
+        this.confirmDeleteActionId !== actionId ||
+        this.selectedDeleteAction?.id !== actionId
+      ) {
+        return;
+      }
+
+      const closeButton =
+        this.document.querySelector<HTMLButtonElement>(
+          '.plan-delete-modal .modal-footer button:not([disabled])'
+        );
+
+      if (closeButton && !closeButton.disabled) {
+        closeButton.focus();
+      }
+    }, { injector: this.injector });
+  }
+
   private restoreDeleteFocus(
     actionId: number,
     origin: 'card' | 'details',
@@ -1245,7 +1423,7 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
       item.evaluation_id === this.evaluationId
     );
 
-    if (!action) {
+    if (!action || action.ai_recommendation_id != null) {
       return;
     }
 
@@ -1263,6 +1441,7 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
     this.selectedDetailsAction = null;
     this.confirmDeleteActionId = actionId;
     this.deleteError = null;
+    this.deleteConflict = false;
     this.activeModal = 'delete';
 
     this.lockBodyScroll();
@@ -1278,6 +1457,7 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
 
     this.confirmDeleteActionId = null;
     this.deleteError = null;
+    this.deleteConflict = false;
     this.deleteOrigin = 'card';
 
     if (this.activeModal === 'delete') {
@@ -1294,19 +1474,36 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
     if (
       !this.canDeleteAction ||
       !this.hasValidContext ||
+      this.deleteConflict ||
       this.activeModal !== 'delete' ||
-      !this.selectedDeleteAction ||
       this.evaluationId === null ||
       this.confirmDeleteActionId === null ||
-      this.deletingActionId !== null
+      this.deletingActionId !== null ||
+      this.loading ||
+      this.saving ||
+      this.updating
     ) {
       return;
     }
 
-    const actionId = this.confirmDeleteActionId;
+    const selectedAction = this.selectedDeleteAction;
+
+    if (!selectedAction) {
+      return;
+    }
+
+    // Revalidate against the current evaluation action
+    // before sending a destructive request.
+    if (selectedAction.ai_recommendation_id != null) {
+      this.cancelDelete();
+      return;
+    }
+
+    const actionId = selectedAction.id;
 
     this.deletingActionId = actionId;
     this.deleteError = null;
+    this.deleteConflict = false;
 
     this.improvementActionService.deleteAction(
       this.evaluationId,
@@ -1321,6 +1518,7 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
         this.deletingActionId = null;
         this.confirmDeleteActionId = null;
         this.deleteError = null;
+        this.deleteConflict = false;
         this.deleteOrigin = 'card';
         this.activeModal = null;
 
@@ -1331,11 +1529,28 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
 
         this.restoreDeleteFocus(actionId, origin, true);
       },
-      error: () => {
+      error: (error: unknown) => {
         this.deletingActionId = null;
 
         if (!this.canDeleteAction) {
           this.cancelDelete();
+          return;
+        }
+
+        if (
+          error instanceof HttpErrorResponse &&
+          error.status === 409 &&
+          error.error?.detail ===
+            'Improvement action linked to an AI recommendation cannot be deleted'
+        ) {
+          this.deleteConflict = true;
+          this.deleteError =
+            'La acción está vinculada a una recomendación IA. ' +
+            'Para conservar su trazabilidad, no puede eliminarse. ' +
+            'Puedes cambiar su estado a Cancelada desde la edición.';
+
+          this.focusDeleteConflictClose(actionId);
+
           return;
         }
 

@@ -132,6 +132,7 @@ class ImprovementActionResponse(BaseModel):
     id: int
     evaluation_id: int
     indicator_id: int | None
+    ai_recommendation_id: int | None = None
 
     title: str
     gap_description: str

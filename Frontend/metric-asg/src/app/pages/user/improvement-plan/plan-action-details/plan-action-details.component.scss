@@ -408,3 +408,37 @@
 .plan-methodology-ambit-name {
     font-weight: 600;
 }
+
+/* HU-060C: AI origin */
+
+.plan-details-origin {
+    background: #edf3fa;
+    border-color: #d5e2f0;
+}
+
+.plan-details-origin .plan-details-origin__reference {
+    color: #00245d;
+    font-weight: 600;
+}
+
+/* HU-060C: AI delete protection */
+
+.plan-details-menu__item--protected[aria-disabled="true"],
+.plan-details-menu__item--protected[aria-disabled="true"]:hover,
+.plan-details-menu__item--protected[aria-disabled="true"]:focus-visible {
+    color: #64748b;
+    background: transparent;
+    opacity: 1;
+    cursor: not-allowed;
+}
+
+.plan-details-menu__protection {
+    max-width: 224px;
+    margin: .25rem .5rem .375rem;
+    padding-top: .625rem;
+    border-top: 1px solid #e2e8f0;
+    color: #64748b;
+    font-size: .75rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}

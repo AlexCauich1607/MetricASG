@@ -3,7 +3,9 @@
     role="alertdialog"
     aria-modal="true"
     aria-labelledby="plan-delete-modal-title"
-    aria-describedby="plan-delete-modal-description plan-delete-action-title plan-delete-modal-warning">
+    [attr.aria-describedby]="deleteConflict
+        ? 'plan-delete-modal-description plan-delete-action-title plan-delete-error'
+        : 'plan-delete-modal-description plan-delete-action-title plan-delete-modal-warning'">
 
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
 
@@ -17,7 +19,9 @@
                 <span class="plan-delete-modal__icon"
                     aria-hidden="true">
 
-                    <i class="bi bi-trash"></i>
+                    <i class="bi"
+                        [class.bi-lock]="deleteConflict"
+                        [class.bi-trash]="!deleteConflict"></i>
 
                 </span>
 
@@ -26,11 +30,17 @@
                     <h2 id="plan-delete-modal-title"
                         class="modal-title">
 
-                        Eliminar acción de mejora
+                        {{ deleteConflict
+                            ? 'No se puede eliminar la acción'
+                            : 'Eliminar acción de mejora' }}
 
                     </h2>
 
-                    <p>Confirma la eliminación de esta acción.</p>
+                    <p>
+                        {{ deleteConflict
+                            ? 'Restricción de trazabilidad'
+                            : 'Confirma la eliminación de esta acción.' }}
+                    </p>
 
                 </div>
 
@@ -43,7 +53,9 @@
 
                 <p id="plan-delete-modal-description">
 
-                    ¿Estás seguro de que deseas eliminar la siguiente acción de mejora?
+                    {{ deleteConflict
+                        ? 'La eliminación fue bloqueada por el sistema.'
+                        : '¿Estás seguro de que deseas eliminar la siguiente acción de mejora?' }}
 
                 </p>
 
@@ -55,19 +67,25 @@
 
                 </div>
 
-                <div class="plan-delete-modal__warning"
-                    id="plan-delete-modal-warning">
+                @if (!deleteConflict) {
 
-                    <i class="bi bi-exclamation-triangle"
-                        aria-hidden="true"></i>
+                    <div class="plan-delete-modal__warning"
+                        id="plan-delete-modal-warning">
 
-                    <p>Esta operación no se puede deshacer.</p>
+                        <i class="bi bi-exclamation-triangle"
+                            aria-hidden="true"></i>
 
-                </div>
+                        <p>Esta operación no se puede deshacer.</p>
+
+                    </div>
+
+                }
 
                 @if (deleteError) {
 
                     <div class="alert alert-danger mb-0"
+                        id="plan-delete-error"
+                        data-testid="delete-error"
                         role="alert">
 
                         {{ deleteError }}
@@ -88,13 +106,14 @@
                         [disabled]="isDeleting"
                         (click)="cancel()">
 
-                        Cancelar
+                        {{ deleteConflict ? 'Cerrar' : 'Cancelar' }}
 
                     </button>
 
                     <button type="button"
                         class="asg-btn plan-action-button plan-action-button--danger-solid"
-                        [disabled]="isDeleting || !canDelete"
+                        data-testid="delete-confirm"
+                        [disabled]="isDeleting || !canDelete || deleteConflict || action.ai_recommendation_id != null"
                         (click)="confirm()">
 
                         @if (isDeleting) {
@@ -107,7 +126,9 @@
 
                         } @else {
 
-                            <i class="bi bi-trash"
+                            <i class="bi"
+                                [class.bi-lock]="deleteConflict"
+                                [class.bi-trash]="!deleteConflict"
                                 aria-hidden="true"></i>
 
                         }

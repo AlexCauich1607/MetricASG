@@ -28,6 +28,7 @@ describe('ImprovementActionService', () => {
     id: actionId,
     evaluation_id: evaluationId,
     indicator_id: null,
+    ai_recommendation_id: null,
     title: 'Optimización energética',
     gap_description: 'Consumo energético elevado',
     description: 'Implementar iluminación LED',
@@ -162,5 +163,262 @@ describe('ImprovementActionService', () => {
 
     request.flush(progress);
   });
+
+
+  describe('AI recommendation origin contract', () => {
+    const recommendationId = 31;
+
+    const linkedAction: ImprovementAction = {
+      ...action,
+      id: 17,
+      ai_recommendation_id: recommendationId
+    };
+
+    function manualPayload(): ImprovementActionCreate {
+      return {
+        indicator_id: null,
+        title: action.title,
+        gap_description: action.gap_description,
+        description: action.description,
+        priority: action.priority,
+        responsible: action.responsible,
+        target_date: action.target_date
+      };
+    }
+
+    it('should return null origin for a manually created action', () => {
+      const received = jasmine.createSpy('received');
+
+      service.createAction(
+        evaluationId,
+        manualPayload()
+      ).subscribe(received);
+
+      const request = httpMock.expectOne(baseUrl);
+
+      expect(request.request.method).toBe('POST');
+
+      request.flush({
+        ...action,
+        ai_recommendation_id: null
+      }, {
+        status: 201,
+        statusText: 'Created'
+      });
+
+      expect(received).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({
+          id: action.id,
+          ai_recommendation_id: null
+        })
+      );
+    });
+
+    it('should preserve mixed origins when listing actions', () => {
+      const received = jasmine.createSpy('received');
+
+      service.getActions(
+        evaluationId
+      ).subscribe(received);
+
+      const request = httpMock.expectOne(baseUrl);
+
+      expect(request.request.method).toBe('GET');
+
+      request.flush([action, linkedAction]);
+
+      expect(received).toHaveBeenCalledOnceWith([
+        action,
+        linkedAction
+      ]);
+    });
+
+    it('should preserve the AI origin in action details', () => {
+      const received = jasmine.createSpy('received');
+
+      service.getAction(
+        evaluationId,
+        linkedAction.id
+      ).subscribe(received);
+
+      const request = httpMock.expectOne(
+        `${baseUrl}/${linkedAction.id}`
+      );
+
+      expect(request.request.method).toBe('GET');
+
+      request.flush(linkedAction);
+
+      expect(received).toHaveBeenCalledOnceWith(
+        linkedAction
+      );
+    });
+
+    it('should preserve the AI origin after updating an action', () => {
+      const received = jasmine.createSpy('received');
+
+      const payload = {
+        description: 'Updated implementation plan',
+        priority: 'LOW' as const
+      };
+
+      const updated: ImprovementAction = {
+        ...linkedAction,
+        ...payload
+      };
+
+      service.updateAction(
+        evaluationId,
+        linkedAction.id,
+        payload
+      ).subscribe(received);
+
+      const request = httpMock.expectOne(
+        `${baseUrl}/${linkedAction.id}`
+      );
+
+      expect(request.request.method).toBe('PATCH');
+      expect(request.request.body).toEqual(payload);
+
+      request.flush(updated);
+
+      expect(received).toHaveBeenCalledOnceWith(
+        updated
+      );
+    });
+
+    it('should preserve the AI origin when cancelling an action', () => {
+      const received = jasmine.createSpy('received');
+
+      const payload = {
+        status: 'CANCELLED' as const
+      };
+
+      service.updateAction(
+        evaluationId,
+        linkedAction.id,
+        payload
+      ).subscribe(received);
+
+      const request = httpMock.expectOne(
+        `${baseUrl}/${linkedAction.id}`
+      );
+
+      expect(request.request.method).toBe('PATCH');
+      expect(request.request.body).toEqual(payload);
+
+      request.flush({
+        ...linkedAction,
+        status: 'CANCELLED'
+      });
+
+      expect(received).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({
+          status: 'CANCELLED',
+          ai_recommendation_id: recommendationId
+        })
+      );
+    });
+
+    it('should omit the AI origin from manual creation requests', () => {
+      const payload = manualPayload();
+
+      service.createAction(
+        evaluationId,
+        payload
+      ).subscribe();
+
+      const request = httpMock.expectOne(baseUrl);
+
+      expect(request.request.method).toBe('POST');
+
+      expect(request.request.body).toEqual(payload);
+
+      expect(
+        Object.prototype.hasOwnProperty.call(
+          request.request.body,
+          'ai_recommendation_id'
+        )
+      ).toBeFalse();
+
+      request.flush(action, {
+        status: 201,
+        statusText: 'Created'
+      });
+    });
+
+    it('should omit the AI origin from action update requests', () => {
+      const payload = {
+        title: 'Updated action title'
+      };
+
+      service.updateAction(
+        evaluationId,
+        linkedAction.id,
+        payload
+      ).subscribe();
+
+      const request = httpMock.expectOne(
+        `${baseUrl}/${linkedAction.id}`
+      );
+
+      expect(request.request.method).toBe('PATCH');
+
+      expect(request.request.body).toEqual(payload);
+
+      expect(
+        Object.prototype.hasOwnProperty.call(
+          request.request.body,
+          'ai_recommendation_id'
+        )
+      ).toBeFalse();
+
+      request.flush({
+        ...linkedAction,
+        ...payload
+      });
+    });
+
+    it('should propagate the specific linked action deletion conflict', () => {
+      const success = jasmine.createSpy('success');
+
+      const failure = jasmine.createSpy('failure');
+
+      const detail =
+        'Improvement action linked to an AI recommendation cannot be deleted';
+
+      service.deleteAction(
+        evaluationId,
+        linkedAction.id
+      ).subscribe({
+        next: success,
+        error: failure
+      });
+
+      const request = httpMock.expectOne(
+        `${baseUrl}/${linkedAction.id}`
+      );
+
+      expect(request.request.method).toBe('DELETE');
+
+      request.flush(
+        { detail },
+        {
+          status: 409,
+          statusText: 'Conflict'
+        }
+      );
+
+      expect(success).not.toHaveBeenCalled();
+
+      expect(failure).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({
+          status: 409,
+          error: { detail }
+        })
+      );
+    });
+  });
+
 
 });

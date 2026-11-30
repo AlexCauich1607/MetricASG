@@ -307,6 +307,7 @@
           [reviewFeedback]="reviewFeedback()"
           (reviewFeedbackDismissed)="dismissReviewFeedback($event.recommendationId, $event.context)"
           (reviewRequested)="reviewRecommendation($event.payload, $event.context)"
+          (actionRequested)="openRecommendationAction($event.recommendationId, $event.context)"
           (generateRequested)="generateRecommendations()"
           (retryRequested)="retryAIRecommendations()">
         </app-ai-recommendations>

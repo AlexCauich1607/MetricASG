@@ -1002,6 +1002,368 @@ describe('FeedbackComponent', () => {
     expect(component.isGeneratingRecommendations()).toBeFalse();
   });
 
+  describe('AI recommendation action navigation', () => {
+    async function prepareNavigation(
+      recommendations: AIRecommendation[] = [
+        persistedReview('ACCEPTED')
+      ]
+    ): Promise<void> {
+      aiService.getRecommendations.and.returnValue(of({
+        evaluation_id: 10,
+        recommendations
+      }));
+
+      await selectCompany(3);
+    }
+
+    function actionButton(): HTMLButtonElement | null {
+      return fixture.nativeElement.querySelector(
+        '[data-testid="ai-view-improvement-action"]'
+      );
+    }
+
+    function openCurrentRecommendation(
+      recommendationId = 25
+    ): void {
+      component.openRecommendationAction(
+        recommendationId,
+        component.aiState().context
+      );
+    }
+
+    it('N01 should display navigation for an accepted recommendation', async () => {
+      await prepareNavigation();
+
+      const button = actionButton();
+
+      expect(button).not.toBeNull();
+      expect(button?.disabled).toBeFalse();
+
+      expect(button?.textContent).toContain(
+        'Ver acción de mejora'
+      );
+
+      expect(button?.getAttribute('aria-label')).toBe(
+        'Ver acción de mejora: ' + aiRecommendation.title
+      );
+    });
+
+    it('N02 should omit navigation for a pending recommendation', async () => {
+      await prepareNavigation([aiRecommendation]);
+
+      expect(actionButton()).toBeNull();
+    });
+
+    it('N03 should omit navigation for a rejected recommendation', async () => {
+      await prepareNavigation([
+        persistedReview('REJECTED')
+      ]);
+
+      expect(actionButton()).toBeNull();
+    });
+
+    it('N04 should omit navigation without a linked action', async () => {
+      await prepareNavigation([
+        {
+          ...persistedReview('ACCEPTED'),
+          improvement_action_id: null
+        }
+      ]);
+
+      expect(actionButton()).toBeNull();
+
+      openCurrentRecommendation();
+
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it('N05 should reject invalid linked action identifiers', async () => {
+      const invalidIds = [
+        0,
+        -1,
+        1.5,
+        NaN,
+        Infinity,
+        Number.MAX_SAFE_INTEGER + 1
+      ];
+
+      const recommendations = invalidIds.map(
+        (actionId, index): AIRecommendation => ({
+          ...persistedReview('ACCEPTED'),
+          id: 100 + index,
+          improvement_action_id: actionId
+        })
+      );
+
+      await prepareNavigation(recommendations);
+
+      expect(actionButton()).toBeNull();
+
+      for (const recommendation of recommendations) {
+        openCurrentRecommendation(recommendation.id);
+      }
+
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it('N06 should navigate from the accepted recommendation button', async () => {
+      await prepareNavigation();
+
+      const button = actionButton();
+
+      expect(button).not.toBeNull();
+
+      button!.click();
+
+      expect(router.navigate).toHaveBeenCalledOnceWith(
+        ['/user/improvement/plan', 10],
+        {
+          queryParams: { actionId: 42 }
+        }
+      );
+
+      expect(
+        aiService.generateRecommendations
+      ).not.toHaveBeenCalled();
+
+      expect(
+        aiService.reviewRecommendation
+      ).not.toHaveBeenCalled();
+    });
+
+    it('N07 should navigate using the current persisted recommendation', async () => {
+      await prepareNavigation();
+
+      openCurrentRecommendation();
+
+      expect(router.navigate).toHaveBeenCalledOnceWith(
+        ['/user/improvement/plan', 10],
+        {
+          queryParams: { actionId: 42 }
+        }
+      );
+    });
+
+    it('N08 should reject recommendations outside the current list', async () => {
+      await prepareNavigation();
+
+      openCurrentRecommendation(999);
+
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it('N09 should reject direct navigation for pending recommendations', async () => {
+      await prepareNavigation([
+        {
+          ...aiRecommendation,
+          improvement_action_id: 42
+        }
+      ]);
+
+      openCurrentRecommendation();
+
+      expect(actionButton()).toBeNull();
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it('N10 should reject direct navigation for rejected recommendations', async () => {
+      await prepareNavigation([
+        {
+          ...persistedReview('REJECTED'),
+          improvement_action_id: 42
+        }
+      ]);
+
+      openCurrentRecommendation();
+
+      expect(actionButton()).toBeNull();
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it('N11 should reject invalid recommendation identifiers', async () => {
+      await prepareNavigation();
+
+      for (const invalidId of [
+        0,
+        -1,
+        1.5,
+        NaN,
+        Infinity,
+        Number.MAX_SAFE_INTEGER + 1
+      ]) {
+        openCurrentRecommendation(invalidId);
+      }
+
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it('N12 should reject navigation from an obsolete company context', async () => {
+      evaluationService.getLastEvaluationResult.and.returnValues(
+        of(companyAResults),
+        of(companyBResults)
+      );
+
+      aiService.getRecommendations.and.returnValues(
+        of({
+          evaluation_id: 10,
+          recommendations: [
+            persistedReview('ACCEPTED')
+          ]
+        }),
+        of({
+          evaluation_id: 20,
+          recommendations: [
+            {
+              ...persistedReview('ACCEPTED'),
+              improvement_action_id: 84
+            }
+          ]
+        })
+      );
+
+      await selectCompany(3);
+
+      const oldContext = component.aiState().context;
+
+      selectedCompanyId.set(7);
+
+      component.openRecommendationAction(
+        25,
+        oldContext
+      );
+
+      expect(router.navigate).not.toHaveBeenCalled();
+
+      await selectCompany(7);
+
+      component.openRecommendationAction(
+        25,
+        oldContext
+      );
+
+      expect(router.navigate).not.toHaveBeenCalled();
+
+      openCurrentRecommendation();
+
+      expect(router.navigate).toHaveBeenCalledOnceWith(
+        ['/user/improvement/plan', 20],
+        {
+          queryParams: { actionId: 84 }
+        }
+      );
+    });
+
+    it('N13 should reject navigation immediately after permission loss', async () => {
+      await prepareNavigation();
+
+      const context = component.aiState().context;
+
+      selectedRole.set('COLLABORATOR');
+
+      component.openRecommendationAction(25, context);
+
+      expect(router.navigate).not.toHaveBeenCalled();
+
+      await settleReview();
+
+      expect(actionButton()).toBeNull();
+    });
+
+    it('N14 should allow ASG manager navigation', async () => {
+      selectedRole.set('ASG_MANAGER');
+
+      await prepareNavigation();
+
+      expect(actionButton()).not.toBeNull();
+
+      openCurrentRecommendation();
+
+      expect(router.navigate).toHaveBeenCalledOnceWith(
+        ['/user/improvement/plan', 10],
+        {
+          queryParams: { actionId: 42 }
+        }
+      );
+    });
+
+    it('N15 should block navigation during AI generation', async () => {
+      const pending =
+        new Subject<AIRecommendationGenerationResponse>();
+
+      aiService.generateRecommendations.and.returnValue(
+        pending.asObservable()
+      );
+
+      await prepareNavigation();
+
+      component.generateRecommendations();
+      fixture.detectChanges();
+
+      expect(
+        component.isGeneratingRecommendations()
+      ).toBeTrue();
+
+      expect(actionButton()).toBeNull();
+
+      openCurrentRecommendation();
+
+      expect(router.navigate).not.toHaveBeenCalled();
+
+      pending.complete();
+
+      await settleReview();
+
+      expect(actionButton()).not.toBeNull();
+    });
+
+    it('N16 should block navigation during an active human review', async () => {
+      const pending =
+        new Subject<AIRecommendationReviewResponse>();
+
+      aiService.reviewRecommendation.and.returnValue(
+        pending.asObservable()
+      );
+
+      await prepareNavigation([
+        aiRecommendation,
+        {
+          ...persistedReview('ACCEPTED'),
+          id: 26
+        }
+      ]);
+
+      expect(actionButton()).not.toBeNull();
+
+      component.reviewRecommendation(acceptanceRequest);
+      fixture.detectChanges();
+
+      expect(
+        component.isReviewingRecommendations()
+      ).toBeTrue();
+
+      expect(actionButton()).toBeNull();
+
+      openCurrentRecommendation(26);
+
+      expect(router.navigate).not.toHaveBeenCalled();
+
+      pending.complete();
+
+      await settleReview();
+
+      expect(actionButton()).not.toBeNull();
+
+      openCurrentRecommendation(26);
+
+      expect(router.navigate).toHaveBeenCalledOnceWith(
+        ['/user/improvement/plan', 10],
+        {
+          queryParams: { actionId: 42 }
+        }
+      );
+    });
+  });
+
   // HU-060C T04: AI recommendation presentation.
 
   it('should summarize recommendations by review status', async () => {

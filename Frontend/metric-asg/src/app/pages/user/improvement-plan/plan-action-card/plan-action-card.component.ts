@@ -48,8 +48,16 @@ export class PlanActionCardComponent {
     this.editRequested.emit(this.action);
   }
 
+  get isAiLinked(): boolean {
+    return this.action.ai_recommendation_id != null;
+  }
+
   requestDelete(): void {
-    if (!this.canDelete || this.operationsDisabled) {
+    if (
+      !this.canDelete ||
+      this.operationsDisabled ||
+      this.isAiLinked
+    ) {
       return;
     }
 
