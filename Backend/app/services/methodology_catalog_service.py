@@ -1,4 +1,6 @@
 from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
+from app.models.ambit_component_model import AmbitComponent
 
 from app.models.ambit_model import Ambit
 from app.models.feedback_ambit_model import FeedbackAmbit
@@ -13,7 +15,23 @@ from app.services.audit_service import AuditService
 class MethodologyCatalogService(BaseService):
     requires_actor = True
 
+    def read_all(self, filters=None, order_by=None, order_dir="asc"):
+        if self.model is AmbitComponent and not order_by:
+            components = super().read_all(filters=filters)
+
+            return sorted(
+                components,
+                key=lambda item: (item.display_order, item.id),
+            )
+
+        return super().read_all(
+            filters=filters,
+            order_by=order_by,
+            order_dir=order_dir,
+        )
+
     def create(self, data: dict, actor_id: int):
+        data = self._validate_component_payload(data, creating=True)
         methodology_id = self._methodology_id_from_data(data)
         self._ensure_draft(methodology_id)
 
@@ -38,6 +56,11 @@ class MethodologyCatalogService(BaseService):
 
             return obj
 
+        except IntegrityError as exc:
+            self.db.rollback()
+            self._raise_component_integrity_error(exc)
+            raise
+
         except Exception:
             self.db.rollback()
             raise
@@ -50,6 +73,15 @@ class MethodologyCatalogService(BaseService):
 
         current_methodology_id = self._methodology_id_from_object(obj)
         self._ensure_draft(current_methodology_id)
+
+        data = self._validate_component_payload(data)
+
+        if isinstance(obj, AmbitComponent):
+            if data.get("ambit_id", obj.ambit_id) != obj.ambit_id:
+                raise HTTPException(
+                    409,
+                    "Components cannot be moved between ambits",
+                )
 
         candidate_data = self._build_candidate_data(obj, data)
         target_methodology_id = self._methodology_id_from_data(candidate_data)
@@ -85,6 +117,11 @@ class MethodologyCatalogService(BaseService):
 
             return obj
 
+        except IntegrityError as exc:
+            self.db.rollback()
+            self._raise_component_integrity_error(exc)
+            raise
+
         except Exception:
             self.db.rollback()
             raise
@@ -117,6 +154,11 @@ class MethodologyCatalogService(BaseService):
 
             return True
 
+        except IntegrityError as exc:
+            self.db.rollback()
+            self._raise_component_integrity_error(exc)
+            raise
+
         except Exception:
             self.db.rollback()
             raise
@@ -125,6 +167,8 @@ class MethodologyCatalogService(BaseService):
         methodology = (
             self.db.query(Methodology)
             .filter(Methodology.id == methodology_id)
+            .populate_existing()
+            .with_for_update()
             .first()
         )
 
@@ -147,7 +191,7 @@ class MethodologyCatalogService(BaseService):
         if isinstance(obj, (Ambit, MaturityLevel)):
             return obj.methodology_id
 
-        if isinstance(obj, Indicator):
+        if isinstance(obj, (Indicator, AmbitComponent)):
             ambit = self._get_ambit(obj.ambit_id)
             return ambit.methodology_id
 
@@ -186,8 +230,24 @@ class MethodologyCatalogService(BaseService):
 
             return methodology_id
 
+        if self.model is AmbitComponent:
+            ambit = self._get_ambit(data.get("ambit_id"))
+            return ambit.methodology_id
+
         if self.model is Indicator:
             ambit = self._get_ambit(data.get("ambit_id"))
+
+            component_id = data.get("component_id")
+
+            if component_id is not None:
+                component = self._get_component(component_id)
+
+                if component.ambit_id != ambit.id:
+                    raise HTTPException(
+                        409,
+                        "Indicator and component must belong to the same ambit",
+                    )
+
             return ambit.methodology_id
 
         if self.model is IndicatorAnswer:
@@ -224,9 +284,15 @@ class MethodologyCatalogService(BaseService):
                 "methodology_id": obj.methodology_id,
             }
 
+        elif isinstance(obj, AmbitComponent):
+            current = {
+                "ambit_id": obj.ambit_id,
+            }
+
         elif isinstance(obj, Indicator):
             current = {
                 "ambit_id": obj.ambit_id,
+                "component_id": obj.component_id,
             }
 
         elif isinstance(obj, IndicatorAnswer):
@@ -347,3 +413,150 @@ class MethodologyCatalogService(BaseService):
             )
 
         return ambit.methodology_id
+
+
+    def _validate_component_payload(
+        self,
+        data: dict,
+        *,
+        creating: bool = False,
+    ):
+        if self.model not in (AmbitComponent, Indicator):
+            return data
+
+        data = dict(data)
+
+        if self.model is AmbitComponent:
+            allowed = {
+                "ambit_id",
+                "name",
+                "description",
+                "display_order",
+            }
+            required = {"ambit_id", "name"} if creating else set()
+        else:
+            allowed = {
+                "ambit_id",
+                "question",
+                "title",
+                "component_id",
+            }
+            required = {"ambit_id"} if creating else set()
+
+        unexpected = set(data) - allowed
+
+        if unexpected:
+            raise HTTPException(
+                422,
+                "Unsupported fields: " + ", ".join(sorted(unexpected)),
+            )
+
+        missing = required - set(data)
+
+        if missing:
+            raise HTTPException(
+                422,
+                "Required fields: " + ", ".join(sorted(missing)),
+            )
+
+        for field in ("ambit_id", "component_id"):
+            if field not in data:
+                continue
+
+            value = data[field]
+
+            if field == "component_id" and value is None:
+                continue
+
+            if type(value) is not int or not 1 <= value <= 2147483647:
+                raise HTTPException(
+                    422,
+                    f"{field} must be a positive integer",
+                )
+
+        if "name" in data:
+            name = data["name"]
+
+            if not isinstance(name, str):
+                raise HTTPException(422, "Invalid component name")
+
+            name = name.strip()
+
+            if not name or len(name) > 150:
+                raise HTTPException(
+                    422,
+                    "Component name must contain 1 to 150 characters",
+                )
+
+            data["name"] = name
+
+        if "display_order" in data:
+            order = data["display_order"]
+
+            if type(order) is not int or not 0 <= order <= 2147483647:
+                raise HTTPException(
+                    422,
+                    "display_order must be a non-negative integer",
+                )
+
+        for field in ("description", "question", "title"):
+            if field not in data or data[field] is None:
+                continue
+
+            if not isinstance(data[field], str):
+                raise HTTPException(
+                    422,
+                    f"{field} must be text",
+                )
+
+        if "title" in data and data["title"] is not None:
+            title = data["title"].strip()
+
+            if len(title) > 255:
+                raise HTTPException(
+                    422,
+                    "Indicator title cannot exceed 255 characters",
+                )
+
+            data["title"] = title or None
+
+        return data
+
+    def _get_component(self, component_id: int):
+        component = (
+            self.db.query(AmbitComponent)
+            .filter(AmbitComponent.id == component_id)
+            .first()
+        )
+
+        if not component:
+            raise HTTPException(404, "Component not found")
+
+        return component
+
+    def _raise_component_integrity_error(self, exc):
+        diagnostic = getattr(exc.orig, "diag", None)
+        constraint = getattr(diagnostic, "constraint_name", None)
+
+        messages = {
+            "uq_ambit_components_ambit_name": (
+                409,
+                "Component name already exists in this ambit",
+            ),
+            "fk_indicators_component_ambit": (
+                409,
+                "Component association conflicts with existing indicators",
+            ),
+            "ck_ambit_components_name_not_empty": (
+                422,
+                "Component name cannot be empty",
+            ),
+            "ck_ambit_components_display_order": (
+                422,
+                "Invalid component display order",
+            ),
+        }
+
+        if constraint in messages:
+            status, detail = messages[constraint]
+            raise HTTPException(status, detail) from exc

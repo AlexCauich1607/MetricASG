@@ -1,5 +1,6 @@
 from .user_controller import UsersController
 from .ambit_controller import AmbitsController
+from .ambit_component_controller import AmbitComponentsController
 from .indicator_controller import IndicatorsController
 from .maturity_level_controller import MaturityLevelsController
 from .indicator_answer_controller import IndicatorAnswersController
@@ -23,6 +24,7 @@ from .benchmark_controller import BenchmarkController
 controllers = [
     UsersController(),
     AmbitsController(),
+    AmbitComponentsController(),
     IndicatorsController(),
     MaturityLevelsController(),
     IndicatorAnswersController(),
