@@ -1,0 +1,488 @@
+@if (recommendation().status === 'PENDING') {
+
+  <section
+    class="ai-review"
+    [attr.aria-label]="'Revisión de ' + recommendation().title"
+    [attr.aria-busy]="submitting()">
+
+    @switch (mode()) {
+
+      @case ('idle') {
+        <div class="ai-review__actions">
+
+          <button
+            type="button"
+            class="asg-btn asg-btn--secondary ai-review__reject"
+            data-testid="ai-review-reject"
+            [disabled]="!canInteract()"
+            (click)="startRejection()">
+
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
+            Rechazar
+
+          </button>
+
+          <button
+            type="button"
+            class="asg-btn asg-btn--primary"
+            data-testid="ai-review-accept"
+            [disabled]="!canInteract()"
+            (click)="startAcceptance()">
+
+            <i class="bi bi-check-lg" aria-hidden="true"></i>
+            Aceptar propuesta
+
+          </button>
+
+        </div>
+      }
+
+      @case ('accept') {
+
+        <div class="ai-review__placeholder" aria-hidden="true"></div>
+
+        <dialog
+          class="ai-review__modal"
+          data-testid="ai-review-accept-modal"
+          [attr.aria-labelledby]="'ai-review-title-' + recommendation().id"
+          [attr.aria-describedby]="'ai-review-intro-' + recommendation().id"
+          [attr.aria-busy]="submitting()"
+          (cancel)="cancelModal($event)">
+
+          <header class="ai-review__modal-header">
+
+            <div class="ai-review__modal-identity">
+
+              <span class="ai-review__modal-icon" aria-hidden="true">
+                <i class="bi bi-clipboard-check"></i>
+              </span>
+
+              <div class="ai-review__modal-heading">
+
+                <span class="ai-review__eyebrow">
+                  Revisión humana
+                </span>
+
+                <h2 [id]="'ai-review-title-' + recommendation().id">
+                  Configurar acción de mejora
+                </h2>
+
+                <p [id]="'ai-review-intro-' + recommendation().id">
+                  Personaliza la propuesta antes de incorporarla al plan.
+                </p>
+
+              </div>
+
+            </div>
+
+            <button
+              type="button"
+              class="btn-close"
+              aria-label="Cerrar"
+              [disabled]="submitting()"
+              (click)="cancel()">
+            </button>
+
+          </header>
+
+          <form
+            class="ai-review__modal-form"
+            novalidate
+            (submit)="accept($event)">
+
+            <div class="ai-review__modal-body">
+
+              @if (reviewError(); as message) {
+                <div
+                  class="alert alert-danger mb-0"
+                  role="alert"
+                  data-testid="ai-review-error">
+
+                  <strong>
+                    <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+                    No se pudo guardar la revisión
+                  </strong>
+
+                  <div>{{ message }}</div>
+
+                </div>
+              }
+
+              <section
+                class="ai-review__modal-context"
+                aria-label="Recomendación seleccionada">
+
+                <span class="ai-review__eyebrow">
+                  <i class="bi bi-stars" aria-hidden="true"></i>
+                  Recomendación seleccionada
+                </span>
+
+                <h3>{{ recommendation().title }}</h3>
+
+                <p>
+                  Prioridad original:
+
+                  @switch (recommendation().priority) {
+                    @case ('LOW') { Baja }
+                    @case ('MEDIUM') { Media }
+                    @case ('HIGH') { Alta }
+                  }
+
+                </p>
+
+                @if (recommendation().indicator_id !== null) {
+                  <p>
+                    Indicador asociado: {{ recommendation().indicator_id }}
+                  </p>
+                }
+
+              </section>
+
+              <fieldset [disabled]="!canInteract()">
+
+            <div class="ai-review__field">
+
+              <label [for]="'ai-description-' + recommendation().id">
+                <i class="bi bi-card-checklist" aria-hidden="true"></i>
+                Descripción de la acción *
+              </label>
+
+              <textarea
+                #descriptionInput
+                [id]="'ai-description-' + recommendation().id"
+                class="form-control"
+                data-testid="ai-review-description"
+                rows="4"
+                maxlength="2000"
+                required
+                [value]="description()"
+                [attr.aria-describedby]="'ai-description-help-' + recommendation().id"
+                (input)="description.set(descriptionInput.value)">
+              </textarea>
+
+              <small
+                class="ai-review__counter"
+                [id]="'ai-description-help-' + recommendation().id">
+
+                {{ descriptionLength() }}/2000 caracteres
+
+              </small>
+
+            </div>
+
+            <div class="ai-review__field">
+
+              <label [for]="'ai-responsible-' + recommendation().id">
+                <i class="bi bi-person" aria-hidden="true"></i>
+                Responsable *
+              </label>
+
+              <input
+                #responsibleInput
+                type="text"
+                [id]="'ai-responsible-' + recommendation().id"
+                class="form-control"
+                data-testid="ai-review-responsible"
+                maxlength="150"
+                required
+                placeholder="Persona o departamento responsable"
+                [value]="responsible()"
+                (input)="responsible.set(responsibleInput.value)">
+
+            </div>
+
+            <div class="ai-review__grid">
+
+              <div class="ai-review__field">
+
+                <label [for]="'ai-priority-' + recommendation().id">
+                  <i class="bi bi-flag" aria-hidden="true"></i>
+                Prioridad *
+                </label>
+
+                <select
+                  #priorityInput
+                  [id]="'ai-priority-' + recommendation().id"
+                  class="form-select"
+                  data-testid="ai-review-priority"
+                  required
+                  (change)="setPriority(priorityInput.value)">
+
+                  <option value="LOW" [selected]="priority() === 'LOW'">
+                    Baja
+                  </option>
+                  <option value="MEDIUM" [selected]="priority() === 'MEDIUM'">
+                    Media
+                  </option>
+                  <option value="HIGH" [selected]="priority() === 'HIGH'">
+                    Alta
+                  </option>
+
+                </select>
+
+              </div>
+
+              <div class="ai-review__field">
+
+                <label [for]="'ai-date-' + recommendation().id">
+                  <i class="bi bi-calendar-event" aria-hidden="true"></i>
+                Fecha objetivo *
+                </label>
+
+                <input
+                  #dateInput
+                  type="date"
+                  [id]="'ai-date-' + recommendation().id"
+                  class="form-control"
+                  data-testid="ai-review-date"
+                  required
+                  [value]="targetDate()"
+                  (input)="targetDate.set(dateInput.value)">
+
+              </div>
+
+            </div>
+
+              </fieldset>
+
+              <div class="ai-review__modal-note">
+
+                <i class="bi bi-info-circle" aria-hidden="true"></i>
+
+                <p>
+                  La recomendación original se conservará sin cambios.
+                  La acción configurada se incorporará al plan de mejora.
+                </p>
+
+              </div>
+
+            </div>
+
+            <footer class="ai-review__modal-footer">
+
+              <small class="ai-review__required">
+                * Campos obligatorios
+              </small>
+
+              <div class="ai-review__modal-actions">
+
+            <button
+              type="button"
+              class="asg-btn ai-review__cancel"
+              data-testid="ai-review-cancel"
+              [disabled]="submitting()"
+              (click)="cancel()">
+
+              Cancelar
+
+            </button>
+
+            <button
+              type="submit"
+              class="asg-btn asg-btn--primary"
+              data-testid="ai-review-confirm-accept"
+              [disabled]="!canInteract() || !validAcceptance()">
+
+              @if (submitting()) {
+                <span
+                  class="spinner-border spinner-border-sm"
+                  aria-hidden="true">
+                </span>
+                Guardando...
+              } @else {
+                <i class="bi bi-check-lg" aria-hidden="true"></i>
+                Confirmar aceptación
+              }
+
+            </button>
+
+              </div>
+
+            </footer>
+
+          </form>
+
+        </dialog>
+
+      }
+
+      @case ('reject') {
+
+        <div class="ai-review__placeholder" aria-hidden="true"></div>
+
+        <dialog
+          class="ai-review__modal ai-review__modal--reject"
+          data-testid="ai-review-reject-modal"
+          role="alertdialog"
+          [attr.aria-labelledby]="'ai-reject-title-' + recommendation().id"
+          [attr.aria-describedby]="'ai-reject-description-' + recommendation().id"
+          [attr.aria-busy]="submitting()"
+          (cancel)="cancelModal($event)">
+
+          <header class="ai-review__modal-header">
+
+            <div class="ai-review__modal-identity">
+
+              <span
+                class="ai-review__modal-icon ai-review__modal-icon--danger"
+                aria-hidden="true">
+
+                <i class="bi bi-x-circle"></i>
+
+              </span>
+
+              <div class="ai-review__modal-heading">
+
+                <span class="ai-review__eyebrow">
+                  Revisión humana
+                </span>
+
+                <h2
+                  [id]="'ai-reject-title-' + recommendation().id"
+                  data-testid="ai-review-reject-heading"
+                  tabindex="-1">
+
+                  Rechazar recomendación
+
+                </h2>
+
+                <p>
+                  Confirma tu decisión sobre esta propuesta.
+                </p>
+
+              </div>
+
+            </div>
+
+            <button
+              type="button"
+              class="btn-close"
+              aria-label="Cerrar"
+              [disabled]="submitting()"
+              (click)="cancel()">
+            </button>
+
+          </header>
+
+          <div class="ai-review__modal-body">
+
+            @if (reviewError(); as message) {
+              <div
+                class="alert alert-danger mb-0"
+                role="alert"
+                data-testid="ai-review-error">
+
+                <strong>
+                  <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+                  No se pudo guardar la revisión
+                </strong>
+
+                <div>{{ message }}</div>
+
+              </div>
+            }
+
+            <p [id]="'ai-reject-description-' + recommendation().id">
+              ¿Estás seguro de que deseas rechazar la siguiente
+              recomendación?
+            </p>
+
+            <section
+              class="ai-review__modal-context"
+              aria-label="Recomendación seleccionada">
+
+              <span class="ai-review__eyebrow">
+                <i class="bi bi-stars" aria-hidden="true"></i>
+                Recomendación seleccionada
+              </span>
+
+              <h3>{{ recommendation().title }}</h3>
+
+              <p>
+                Prioridad original:
+
+                @switch (recommendation().priority) {
+                  @case ('LOW') { Baja }
+                  @case ('MEDIUM') { Media }
+                  @case ('HIGH') { Alta }
+                }
+
+              </p>
+
+              @if (recommendation().indicator_id !== null) {
+                <p>
+                  Indicador asociado: {{ recommendation().indicator_id }}
+                </p>
+              }
+
+            </section>
+
+            <div class="ai-review__modal-warning">
+
+              <i
+                class="bi bi-exclamation-circle"
+                aria-hidden="true">
+              </i>
+
+              <div>
+
+                <strong>Consecuencias del rechazo</strong>
+
+                <p>
+                  La propuesta permanecerá registrada como rechazada
+                  y no se incorporará al plan de mejora.
+                </p>
+
+              </div>
+
+            </div>
+
+          </div>
+
+          <footer class="ai-review__modal-footer">
+
+            <div class="ai-review__modal-actions">
+
+            <button
+              type="button"
+              class="asg-btn ai-review__cancel"
+              data-testid="ai-review-cancel"
+              [disabled]="submitting()"
+              (click)="cancel()">
+
+              Cancelar
+
+            </button>
+
+            <button
+              type="button"
+              class="asg-btn ai-review__danger"
+              data-testid="ai-review-confirm-reject"
+              [disabled]="!canInteract()"
+              (click)="reject()">
+
+              @if (submitting()) {
+                <span
+                  class="spinner-border spinner-border-sm"
+                  aria-hidden="true">
+                </span>
+                Guardando...
+              } @else {
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+                Confirmar rechazo
+              }
+
+            </button>
+
+            </div>
+
+          </footer>
+
+        </dialog>
+
+      }
+    }
+
+  </section>
+
+}

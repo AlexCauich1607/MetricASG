@@ -28,7 +28,9 @@ import { ResultEvaluation } from
 import {
   AIRecommendation,
   AIRecommendationListResponse,
-  AIRecommendationGenerationResponse
+  AIRecommendationGenerationResponse,
+  AIRecommendationReviewResponse,
+  AIRecommendationAcceptRequest
 } from '../../../models/ai_recommendation';
 
 import { AIRecommendationService } from
@@ -1156,4 +1158,1261 @@ describe('FeedbackComponent', () => {
 
     expect(button.disabled).toBeFalse();
   });
+
+  // HU-060C T05: human review of AI recommendations.
+
+  const acceptanceRequest: AIRecommendationAcceptRequest = {
+    decision: 'ACCEPT',
+    recommendation_id: 25,
+    description: 'Updated improvement description',
+    priority: 'MEDIUM',
+    responsible: 'Environmental department',
+    target_date: '2027-01-31'
+  };
+
+  function reviewResponse(
+    status: 'ACCEPTED' | 'REJECTED' = 'ACCEPTED',
+    evaluationId = 10
+  ): AIRecommendationReviewResponse {
+    return {
+      evaluation_id: evaluationId,
+      recommendation: {
+        id: 25,
+        status,
+        reviewed_by: 4,
+        reviewed_at: '2026-11-30T12:00:00Z',
+        improvement_action_id: status === 'ACCEPTED' ? 42 : null
+      }
+    };
+  }
+
+  function persistedReview(
+    status: 'ACCEPTED' | 'REJECTED'
+  ): AIRecommendation {
+    return {
+      ...aiRecommendation,
+      ...reviewResponse(status).recommendation
+    };
+  }
+
+  async function preparePendingReview(): Promise<void> {
+    aiService.getRecommendations.and.returnValue(of({
+      evaluation_id: 10,
+      recommendations: [aiRecommendation]
+    }));
+
+    await selectCompany(3);
+  }
+
+  async function settleReview(): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  it('should accept a recommendation and reload persisted review data', async () => {
+    aiService.getRecommendations.and.returnValues(
+      of({
+        evaluation_id: 10,
+        recommendations: [aiRecommendation]
+      }),
+      of({
+        evaluation_id: 10,
+        recommendations: [persistedReview('ACCEPTED')]
+      })
+    );
+
+    aiService.reviewRecommendation.and.returnValue(
+      of(reviewResponse())
+    );
+
+    await selectCompany(3);
+
+    component.reviewRecommendation(acceptanceRequest);
+
+    await settleReview();
+
+    expect(aiService.reviewRecommendation)
+      .toHaveBeenCalledOnceWith(10, acceptanceRequest);
+
+    expect(component.aiSummary().accepted).toBe(1);
+    expect(component.aiSummary().pending).toBe(0);
+
+    expect(component.aiRecommendations()[0].improvement_action_id)
+      .toBe(42);
+
+    expect(component.aiRecommendations()[0].description)
+      .toBe(aiRecommendation.description);
+
+    expect(component.reviewFeedback()?.status).toBe('success');
+
+    expect(aiService.generateRecommendations)
+      .not.toHaveBeenCalled();
+  });
+
+  it('should reject a recommendation using only decision and ID', async () => {
+    aiService.getRecommendations.and.returnValues(
+      of({
+        evaluation_id: 10,
+        recommendations: [aiRecommendation]
+      }),
+      of({
+        evaluation_id: 10,
+        recommendations: [persistedReview('REJECTED')]
+      })
+    );
+
+    aiService.reviewRecommendation.and.returnValue(
+      of(reviewResponse('REJECTED'))
+    );
+
+    await selectCompany(3);
+
+    component.reviewRecommendation({
+      decision: 'REJECT',
+      recommendation_id: 25
+    });
+
+    await settleReview();
+
+    expect(aiService.reviewRecommendation)
+      .toHaveBeenCalledOnceWith(10, {
+        decision: 'REJECT',
+        recommendation_id: 25
+      });
+
+    expect(component.aiSummary().rejected).toBe(1);
+    expect(component.aiRecommendations()[0].improvement_action_id)
+      .toBeNull();
+  });
+
+  it('should reject an acceptance without a responsible person', async () => {
+    await preparePendingReview();
+
+    component.reviewRecommendation({
+      ...acceptanceRequest,
+      responsible: '   '
+    });
+
+    expect(aiService.reviewRecommendation).not.toHaveBeenCalled();
+    expect(component.reviewFeedback()?.status).toBe('error');
+  });
+
+  it('should enforce acceptance text length limits', async () => {
+    await preparePendingReview();
+
+    component.reviewRecommendation({
+      ...acceptanceRequest,
+      responsible: 'a'.repeat(151)
+    });
+
+    component.reviewRecommendation({
+      ...acceptanceRequest,
+      description: 'a'.repeat(2001)
+    });
+
+    expect(aiService.reviewRecommendation).not.toHaveBeenCalled();
+  });
+
+  it('should reject invalid calendar dates', async () => {
+    await preparePendingReview();
+
+    component.reviewRecommendation({
+      ...acceptanceRequest,
+      target_date: '2027-02-30'
+    });
+
+    component.reviewRecommendation({
+      ...acceptanceRequest,
+      target_date: ''
+    });
+
+    expect(aiService.reviewRecommendation).not.toHaveBeenCalled();
+  });
+
+  it('should not review recommendations outside the current list', async () => {
+    await preparePendingReview();
+
+    component.reviewRecommendation({
+      decision: 'REJECT',
+      recommendation_id: 999
+    });
+
+    expect(aiService.reviewRecommendation).not.toHaveBeenCalled();
+  });
+
+  it('should not review an already accepted recommendation', async () => {
+    aiService.getRecommendations.and.returnValue(of({
+      evaluation_id: 10,
+      recommendations: [persistedReview('ACCEPTED')]
+    }));
+
+    await selectCompany(3);
+
+    component.reviewRecommendation(acceptanceRequest);
+
+    expect(aiService.reviewRecommendation).not.toHaveBeenCalled();
+  });
+
+  it('should block reviews for collaborators', async () => {
+    await preparePendingReview();
+
+    selectedRole.set('COLLABORATOR');
+
+    component.reviewRecommendation(acceptanceRequest);
+
+    expect(component.canReviewRecommendations()).toBeFalse();
+    expect(aiService.reviewRecommendation).not.toHaveBeenCalled();
+  });
+
+  it('should prevent duplicate reviews and concurrent generation', async () => {
+    const pending = new Subject<AIRecommendationReviewResponse>();
+
+    aiService.reviewRecommendation.and.returnValue(
+      pending.asObservable()
+    );
+
+    await preparePendingReview();
+
+    component.reviewRecommendation(acceptanceRequest);
+    component.reviewRecommendation(acceptanceRequest);
+    component.generateRecommendations();
+
+    expect(aiService.reviewRecommendation).toHaveBeenCalledTimes(1);
+    expect(aiService.generateRecommendations).not.toHaveBeenCalled();
+
+    expect(component.isReviewingRecommendations()).toBeTrue();
+    expect(component.reviewingRecommendationId()).toBe(25);
+
+    pending.next(reviewResponse());
+    pending.complete();
+
+    await settleReview();
+
+    expect(component.isReviewingRecommendations()).toBeFalse();
+  });
+
+  it('should block review during an active generation', async () => {
+    const pending = new Subject<AIRecommendationGenerationResponse>();
+
+    aiService.generateRecommendations.and.returnValue(
+      pending.asObservable()
+    );
+
+    await preparePendingReview();
+
+    component.generateRecommendations();
+    component.reviewRecommendation(acceptanceRequest);
+
+    expect(component.canReviewRecommendations()).toBeFalse();
+    expect(aiService.reviewRecommendation).not.toHaveBeenCalled();
+
+    pending.complete();
+  });
+
+  it('should refresh persisted data when a review conflicts', async () => {
+    aiService.getRecommendations.and.returnValues(
+      of({
+        evaluation_id: 10,
+        recommendations: [aiRecommendation]
+      }),
+      of({
+        evaluation_id: 10,
+        recommendations: [persistedReview('REJECTED')]
+      })
+    );
+
+    aiService.reviewRecommendation.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 409 }))
+    );
+
+    await selectCompany(3);
+
+    component.reviewRecommendation(acceptanceRequest);
+
+    await settleReview();
+
+    expect(component.reviewFeedback()?.status).toBe('error');
+    expect(component.reviewFeedback()?.message)
+      .toContain('ya fue revisada');
+
+    expect(component.aiSummary().rejected).toBe(1);
+    expect(component.isReviewingRecommendations()).toBeFalse();
+  });
+
+  it('should preserve pending recommendations after a validation error', async () => {
+    await preparePendingReview();
+
+    aiService.reviewRecommendation.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 422 }))
+    );
+
+    component.reviewRecommendation(acceptanceRequest);
+
+    expect(component.reviewFeedback()?.status).toBe('error');
+    expect(component.aiSummary().pending).toBe(1);
+    expect(component.isReviewingRecommendations()).toBeFalse();
+  });
+
+  it('should not apply a delayed review to another company', async () => {
+    const pending = new Subject<AIRecommendationReviewResponse>();
+
+    evaluationService.getLastEvaluationResult.and.returnValues(
+      of(companyAResults),
+      of(companyBResults)
+    );
+
+    aiService.getRecommendations.and.returnValues(
+      of({
+        evaluation_id: 10,
+        recommendations: [aiRecommendation]
+      }),
+      of({
+        evaluation_id: 20,
+        recommendations: []
+      })
+    );
+
+    aiService.reviewRecommendation.and.returnValue(
+      pending.asObservable()
+    );
+
+    await selectCompany(3);
+
+    component.reviewRecommendation(acceptanceRequest);
+
+    await selectCompany(7);
+
+    expect(component.canReviewRecommendations()).toBeFalse();
+
+    pending.next(reviewResponse());
+    pending.complete();
+
+    await settleReview();
+
+    expect(component.reviewFeedback()).toBeNull();
+    expect(component.aiRecommendations()).toEqual([]);
+    expect(component.aiState().context?.evaluationId).toBe(20);
+    expect(aiService.getRecommendations).toHaveBeenCalledTimes(2);
+  });
+
+  it('should reject a submission from an obsolete evaluation context', async () => {
+    await preparePendingReview();
+
+    const previousContext = component.aiState().context;
+
+    evaluationService.getLastEvaluationResult.and.returnValue(
+      of(companyBResults)
+    );
+
+    aiService.getRecommendations.and.returnValue(of({
+      evaluation_id: 20,
+      recommendations: [aiRecommendation]
+    }));
+
+    await selectCompany(7);
+
+    component.reviewRecommendation(
+      acceptanceRequest,
+      previousContext
+    );
+
+    expect(aiService.reviewRecommendation).not.toHaveBeenCalled();
+  });
+
+  it('should detect an inconsistent review response', async () => {
+    await preparePendingReview();
+
+    aiService.reviewRecommendation.and.returnValue(
+      of(reviewResponse('ACCEPTED', 99))
+    );
+
+    component.reviewRecommendation(acceptanceRequest);
+
+    await settleReview();
+
+    expect(component.reviewFeedback()?.status).toBe('error');
+
+    expect(component.reviewFeedback()?.message)
+      .toContain('verificar');
+
+    expect(component.aiSummary().accepted).toBe(0);
+  });
+
+  // HU-060C T05.2B: human review form integration.
+
+  function reviewButton(testId: string): HTMLButtonElement {
+    return fixture.nativeElement.querySelector(
+      `[data-testid="${testId}"]`
+    );
+  }
+
+  function setReviewField(
+    testId: string,
+    value: string,
+    eventName = 'input'
+  ): void {
+    const field = fixture.nativeElement.querySelector(
+      `[data-testid="${testId}"]`
+    ) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+
+    field.value = value;
+    field.dispatchEvent(new Event(eventName, { bubbles: true }));
+    fixture.detectChanges();
+  }
+
+  it('should show review controls only for pending recommendations', async () => {
+    await preparePendingReview();
+
+    expect(reviewButton('ai-review-accept')).not.toBeNull();
+    expect(reviewButton('ai-review-reject')).not.toBeNull();
+  });
+
+  it('should prefill the original description and priority when accepting', async () => {
+    await preparePendingReview();
+
+    reviewButton('ai-review-accept').click();
+    fixture.detectChanges();
+
+    const description = fixture.nativeElement.querySelector(
+      '[data-testid="ai-review-description"]'
+    ) as HTMLTextAreaElement;
+
+    const priority = fixture.nativeElement.querySelector(
+      '[data-testid="ai-review-priority"]'
+    ) as HTMLSelectElement;
+
+    expect(description.value).toBe(aiRecommendation.description);
+    expect(priority.value).toBe(aiRecommendation.priority);
+
+    expect(reviewButton('ai-review-confirm-accept').disabled)
+      .toBeTrue();
+
+    expect(aiService.reviewRecommendation).not.toHaveBeenCalled();
+  });
+
+  it('should submit the edited acceptance form', async () => {
+    aiService.getRecommendations.and.returnValues(
+      of({
+        evaluation_id: 10,
+        recommendations: [aiRecommendation]
+      }),
+      of({
+        evaluation_id: 10,
+        recommendations: [persistedReview('ACCEPTED')]
+      })
+    );
+
+    aiService.reviewRecommendation.and.returnValue(
+      of(reviewResponse())
+    );
+
+    await selectCompany(3);
+
+    reviewButton('ai-review-accept').click();
+    fixture.detectChanges();
+
+    setReviewField(
+      'ai-review-description',
+      acceptanceRequest.description!
+    );
+
+    setReviewField(
+      'ai-review-priority',
+      acceptanceRequest.priority!,
+      'change'
+    );
+
+    setReviewField(
+      'ai-review-responsible',
+      acceptanceRequest.responsible
+    );
+
+    setReviewField(
+      'ai-review-date',
+      acceptanceRequest.target_date
+    );
+
+    expect(reviewButton('ai-review-confirm-accept').disabled)
+      .toBeFalse();
+
+    reviewButton('ai-review-confirm-accept').click();
+
+    await settleReview();
+
+    expect(aiService.reviewRecommendation)
+      .toHaveBeenCalledOnceWith(10, acceptanceRequest);
+
+    expect(component.aiSummary().accepted).toBe(1);
+    expect(reviewButton('ai-review-accept')).toBeNull();
+    expect(reviewButton('ai-review-reject')).toBeNull();
+  });
+
+  it('should require explicit confirmation before rejecting', async () => {
+    await preparePendingReview();
+
+    aiService.reviewRecommendation.and.returnValue(
+      of(reviewResponse('REJECTED'))
+    );
+
+    reviewButton('ai-review-reject').click();
+    fixture.detectChanges();
+
+    expect(aiService.reviewRecommendation).not.toHaveBeenCalled();
+
+    reviewButton('ai-review-confirm-reject').click();
+
+    await settleReview();
+
+    expect(aiService.reviewRecommendation)
+      .toHaveBeenCalledOnceWith(10, {
+        decision: 'REJECT',
+        recommendation_id: 25
+      });
+  });
+
+  it('should cancel review without sending a request', async () => {
+    await preparePendingReview();
+
+    reviewButton('ai-review-accept').click();
+    fixture.detectChanges();
+
+    reviewButton('ai-review-cancel').click();
+    fixture.detectChanges();
+
+    expect(reviewButton('ai-review-accept')).not.toBeNull();
+
+    expect(reviewButton('ai-review-confirm-accept'))
+      .toBeNull();
+
+    expect(aiService.reviewRecommendation).not.toHaveBeenCalled();
+  });
+
+  it('should preserve form data after a failed acceptance', async () => {
+    await preparePendingReview();
+
+    aiService.reviewRecommendation.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 422 }))
+    );
+
+    reviewButton('ai-review-accept').click();
+    fixture.detectChanges();
+
+    setReviewField('ai-review-responsible', 'Environmental department');
+    setReviewField('ai-review-date', '2027-01-31');
+
+    reviewButton('ai-review-confirm-accept').click();
+
+    await settleReview();
+
+    const responsible = fixture.nativeElement.querySelector(
+      '[data-testid="ai-review-responsible"]'
+    ) as HTMLInputElement;
+
+    expect(responsible.value).toBe('Environmental department');
+    expect(component.reviewFeedback()?.status).toBe('error');
+
+    expect(reviewButton('ai-review-confirm-accept').disabled)
+      .toBeFalse();
+  });
+
+  // HU-060C T05.3A: review safeguards and interaction.
+
+  it('should reject blank descriptions in the acceptance form', async () => {
+    await preparePendingReview();
+
+    reviewButton('ai-review-accept').click();
+    fixture.detectChanges();
+
+    setReviewField('ai-review-description', '   ');
+    setReviewField('ai-review-responsible', 'Environmental department');
+    setReviewField('ai-review-date', '2027-01-31');
+
+    expect(reviewButton('ai-review-confirm-accept').disabled)
+      .toBeTrue();
+
+    expect(aiService.reviewRecommendation)
+      .not.toHaveBeenCalled();
+  });
+
+  it('should reject whitespace-only responsible values in the form', async () => {
+    await preparePendingReview();
+
+    reviewButton('ai-review-accept').click();
+    fixture.detectChanges();
+
+    setReviewField('ai-review-responsible', '   ');
+    setReviewField('ai-review-date', '2027-01-31');
+
+    expect(reviewButton('ai-review-confirm-accept').disabled)
+      .toBeTrue();
+
+    expect(aiService.reviewRecommendation)
+      .not.toHaveBeenCalled();
+  });
+
+  it('should trim acceptance fields before submitting', async () => {
+    await preparePendingReview();
+
+    aiService.reviewRecommendation.and.returnValue(
+      of(reviewResponse())
+    );
+
+    reviewButton('ai-review-accept').click();
+    fixture.detectChanges();
+
+    setReviewField('ai-review-description', '  Updated action  ');
+    setReviewField('ai-review-responsible', '  Environmental department  ');
+    setReviewField('ai-review-date', '2027-01-31');
+
+    reviewButton('ai-review-confirm-accept').click();
+
+    expect(aiService.reviewRecommendation)
+      .toHaveBeenCalledOnceWith(10, {
+        decision: 'ACCEPT',
+        recommendation_id: 25,
+        description: 'Updated action',
+        priority: aiRecommendation.priority,
+        responsible: 'Environmental department',
+        target_date: '2027-01-31'
+      });
+
+    await settleReview();
+  });
+
+  it('should cancel rejection without changing the recommendation', async () => {
+    await preparePendingReview();
+
+    reviewButton('ai-review-reject').click();
+    fixture.detectChanges();
+
+    reviewButton('ai-review-cancel').click();
+    fixture.detectChanges();
+
+    expect(reviewButton('ai-review-reject')).not.toBeNull();
+    expect(reviewButton('ai-review-confirm-reject')).toBeNull();
+
+    expect(component.aiSummary().pending).toBe(1);
+
+    expect(aiService.reviewRecommendation)
+      .not.toHaveBeenCalled();
+  });
+
+  it('should disable review and generation controls while saving', async () => {
+    const pending = new Subject<AIRecommendationReviewResponse>();
+
+    aiService.reviewRecommendation.and.returnValue(
+      pending.asObservable()
+    );
+
+    await preparePendingReview();
+
+    reviewButton('ai-review-reject').click();
+    fixture.detectChanges();
+
+    reviewButton('ai-review-confirm-reject').click();
+    fixture.detectChanges();
+
+    expect(reviewButton('ai-review-confirm-reject').disabled)
+      .toBeTrue();
+
+    expect(reviewButton('ai-review-cancel').disabled)
+      .toBeTrue();
+
+    const generateButton =
+      fixture.nativeElement.querySelector(
+        '.feedback-ai__generate'
+      ) as HTMLButtonElement;
+
+    expect(generateButton.disabled).toBeTrue();
+
+    reviewButton('ai-review-confirm-reject').click();
+
+    expect(aiService.reviewRecommendation)
+      .toHaveBeenCalledTimes(1);
+
+    pending.error(new HttpErrorResponse({ status: 500 }));
+
+    await settleReview();
+
+    expect(component.isReviewingRecommendations()).toBeFalse();
+
+    expect(reviewButton('ai-review-confirm-reject').disabled)
+      .toBeFalse();
+  });
+
+  it('should remove an open review form when permissions are lost', async () => {
+    await preparePendingReview();
+
+    reviewButton('ai-review-accept').click();
+    fixture.detectChanges();
+
+    selectedRole.set('COLLABORATOR');
+
+    await settleReview();
+
+    expect(reviewButton('ai-review-confirm-accept')).toBeNull();
+    expect(reviewButton('ai-review-accept')).toBeNull();
+
+    expect(aiService.reviewRecommendation)
+      .not.toHaveBeenCalled();
+  });
+
+  it('should remove an open review form when the company changes', async () => {
+    evaluationService.getLastEvaluationResult.and.returnValues(
+      of(companyAResults),
+      of(companyBResults)
+    );
+
+    aiService.getRecommendations.and.returnValues(
+      of({
+        evaluation_id: 10,
+        recommendations: [aiRecommendation]
+      }),
+      of({
+        evaluation_id: 20,
+        recommendations: [aiRecommendation]
+      })
+    );
+
+    await selectCompany(3);
+
+    reviewButton('ai-review-accept').click();
+    fixture.detectChanges();
+
+    setReviewField(
+      'ai-review-responsible',
+      'Previous company responsible'
+    );
+
+    await selectCompany(7);
+
+    expect(reviewButton('ai-review-confirm-accept')).toBeNull();
+
+    reviewButton('ai-review-accept').click();
+    fixture.detectChanges();
+
+    const responsible =
+      fixture.nativeElement.querySelector(
+        '[data-testid="ai-review-responsible"]'
+      ) as HTMLInputElement;
+
+    expect(responsible.value).toBe('');
+
+    expect(aiService.reviewRecommendation)
+      .not.toHaveBeenCalled();
+  });
+
+  it('should associate acceptance labels with their corresponding fields', async () => {
+    await preparePendingReview();
+
+    reviewButton('ai-review-accept').click();
+    fixture.detectChanges();
+
+    const fields = [
+      'ai-review-description',
+      'ai-review-responsible',
+      'ai-review-priority',
+      'ai-review-date'
+    ];
+
+    for (const testId of fields) {
+      const field =
+        fixture.nativeElement.querySelector(
+          `[data-testid="${testId}"]`
+        ) as HTMLElement;
+
+      expect(field.id).toBeTruthy();
+
+      const label =
+        fixture.nativeElement.querySelector(
+          `label[for="${field.id}"]`
+        );
+
+      expect(label).not.toBeNull();
+    }
+  });
+
+  it('should expose an accessible rejection confirmation dialog', async () => {
+    await preparePendingReview();
+
+    reviewButton('ai-review-reject').click();
+    fixture.detectChanges();
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const heading =
+      fixture.nativeElement.querySelector(
+        '[data-testid="ai-review-reject-heading"]'
+      ) as HTMLElement;
+
+    expect(heading).not.toBeNull();
+    expect(heading.getAttribute('tabindex')).toBe('-1');
+    expect(heading.id).toBe('ai-reject-title-25');
+
+    const dialog = heading.closest<HTMLDialogElement>(
+      'dialog[data-testid="ai-review-reject-modal"]'
+    );
+
+    expect(dialog).not.toBeNull();
+
+    if (!dialog) {
+      return;
+    }
+
+    expect(dialog.getAttribute('role')).toBe('alertdialog');
+
+    expect(dialog.getAttribute('aria-labelledby'))
+      .toBe(heading.id);
+
+    expect(dialog.getAttribute('aria-describedby'))
+      .toBe('ai-reject-description-25');
+
+    const description = dialog.querySelector(
+      '#ai-reject-description-25'
+    );
+
+    expect(description).not.toBeNull();
+
+    expect(description?.textContent?.trim())
+      .toContain('rechazar');
+
+    expect(dialog.open).toBeTrue();
+
+    expect(
+      dialog.contains(document.activeElement)
+    ).toBeTrue();
+  });
+
+
+  // HU-060C T05.4B.4F.1F: native dialog error lifecycle.
+
+  function currentReviewDialog(): HTMLDialogElement | null {
+    return fixture.nativeElement.querySelector(
+      'dialog[open]'
+    );
+  }
+
+  function currentReviewError(): HTMLElement | null {
+    return currentReviewDialog()?.querySelector(
+      '[data-testid="ai-review-error"]'
+    ) ?? null;
+  }
+
+  async function openAcceptanceDialog(): Promise<void> {
+    reviewButton('ai-review-accept').click();
+    await settleReview();
+
+    expect(currentReviewDialog()?.open).toBeTrue();
+
+    setReviewField(
+      'ai-review-description',
+      acceptanceRequest.description!
+    );
+
+    setReviewField(
+      'ai-review-priority',
+      acceptanceRequest.priority!,
+      'change'
+    );
+
+    setReviewField(
+      'ai-review-responsible',
+      acceptanceRequest.responsible
+    );
+
+    setReviewField(
+      'ai-review-date',
+      acceptanceRequest.target_date
+    );
+  }
+
+  async function openRejectionDialog(): Promise<void> {
+    reviewButton('ai-review-reject').click();
+    await settleReview();
+
+    expect(currentReviewDialog()?.open).toBeTrue();
+  }
+
+  function reviewFieldValue(testId: string): string {
+    const field = fixture.nativeElement.querySelector(
+      `[data-testid="${testId}"]`
+    ) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+
+    return field.value;
+  }
+
+  it('should display a validation error inside the acceptance dialog', async () => {
+    await preparePendingReview();
+
+    aiService.reviewRecommendation.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 422 }))
+    );
+
+    await openAcceptanceDialog();
+
+    reviewButton('ai-review-confirm-accept').click();
+
+    await settleReview();
+
+    const alert = currentReviewError();
+
+    expect(currentReviewDialog()?.open).toBeTrue();
+    expect(alert).not.toBeNull();
+    expect(alert?.getAttribute('role')).toBe('alert');
+
+    expect(alert?.textContent).toContain(
+      'Los datos de revisión no son válidos'
+    );
+
+    expect(component.aiSummary().pending).toBe(1);
+  });
+
+  it('should preserve all acceptance fields after a recoverable error', async () => {
+    await preparePendingReview();
+
+    aiService.reviewRecommendation.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 500 }))
+    );
+
+    await openAcceptanceDialog();
+
+    reviewButton('ai-review-confirm-accept').click();
+
+    await settleReview();
+
+    expect(reviewFieldValue('ai-review-description'))
+      .toBe(acceptanceRequest.description!);
+
+    expect(reviewFieldValue('ai-review-priority'))
+      .toBe(acceptanceRequest.priority!);
+
+    expect(reviewFieldValue('ai-review-responsible'))
+      .toBe(acceptanceRequest.responsible);
+
+    expect(reviewFieldValue('ai-review-date'))
+      .toBe(acceptanceRequest.target_date);
+
+    expect(reviewButton('ai-review-confirm-accept').disabled)
+      .toBeFalse();
+
+    expect(aiService.getRecommendations)
+      .toHaveBeenCalledTimes(1);
+  });
+
+  it('should display server errors inside the rejection dialog', async () => {
+    await preparePendingReview();
+
+    aiService.reviewRecommendation.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 500 }))
+    );
+
+    await openRejectionDialog();
+
+    reviewButton('ai-review-confirm-reject').click();
+
+    await settleReview();
+
+    expect(currentReviewDialog()?.open).toBeTrue();
+
+    expect(currentReviewError()?.textContent)
+      .toContain('No pudimos confirmar la revisión');
+
+    expect(reviewButton('ai-review-confirm-reject').disabled)
+      .toBeFalse();
+
+    expect(component.aiSummary().pending).toBe(1);
+  });
+
+  it('should preserve the dialog after a connection failure', async () => {
+    await preparePendingReview();
+
+    aiService.reviewRecommendation.and.returnValue(
+      throwError(() => new HttpErrorResponse({
+        status: 0,
+        statusText: 'Unknown Error'
+      }))
+    );
+
+    await openAcceptanceDialog();
+
+    reviewButton('ai-review-confirm-accept').click();
+
+    await settleReview();
+
+    expect(currentReviewDialog()?.open).toBeTrue();
+    expect(currentReviewError()).not.toBeNull();
+
+    expect(reviewButton('ai-review-confirm-accept').disabled)
+      .toBeFalse();
+
+    expect(component.aiSummary().pending).toBe(1);
+  });
+
+  it('should clear the previous modal error when retrying a review', async () => {
+    await preparePendingReview();
+
+    const pending = new Subject<AIRecommendationReviewResponse>();
+
+    aiService.reviewRecommendation.and.returnValues(
+      throwError(() => new HttpErrorResponse({ status: 500 })),
+      pending.asObservable()
+    );
+
+    await openRejectionDialog();
+
+    reviewButton('ai-review-confirm-reject').click();
+
+    await settleReview();
+
+    expect(currentReviewError()).not.toBeNull();
+
+    reviewButton('ai-review-confirm-reject').click();
+
+    await settleReview();
+
+    expect(currentReviewError()).toBeNull();
+    expect(component.reviewFeedback()).toBeNull();
+
+    expect(component.isReviewingRecommendations()).toBeTrue();
+
+    expect(aiService.reviewRecommendation)
+      .toHaveBeenCalledTimes(2);
+
+    pending.error(new HttpErrorResponse({ status: 422 }));
+
+    await settleReview();
+
+    expect(currentReviewError()?.textContent)
+      .toContain('Los datos de revisión no son válidos');
+
+    expect(component.isReviewingRecommendations()).toBeFalse();
+  });
+
+  it('should dismiss stale errors when cancelling and reopening a dialog', async () => {
+    await preparePendingReview();
+
+    aiService.reviewRecommendation.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 500 }))
+    );
+
+    await openAcceptanceDialog();
+
+    reviewButton('ai-review-confirm-accept').click();
+
+    await settleReview();
+
+    expect(currentReviewError()).not.toBeNull();
+
+    reviewButton('ai-review-cancel').click();
+
+    await settleReview();
+
+    expect(currentReviewDialog()).toBeNull();
+    expect(component.reviewFeedback()).toBeNull();
+
+    await openAcceptanceDialog();
+
+    expect(currentReviewError()).toBeNull();
+
+    expect(aiService.reviewRecommendation)
+      .toHaveBeenCalledTimes(1);
+  });
+
+  it('should isolate modal errors by recommendation ID', async () => {
+    const secondRecommendation = {
+      ...aiRecommendation,
+      id: 26,
+      title: 'Second recommendation'
+    };
+
+    aiService.getRecommendations.and.returnValue(of({
+      evaluation_id: 10,
+      recommendations: [
+        aiRecommendation,
+        secondRecommendation
+      ]
+    }));
+
+    aiService.reviewRecommendation.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 422 }))
+    );
+
+    await selectCompany(3);
+
+    component.reviewRecommendation({
+      decision: 'REJECT',
+      recommendation_id: 25
+    });
+
+    await settleReview();
+
+    expect(component.reviewFeedback()?.recommendationId)
+      .toBe(25);
+
+    const secondCard: HTMLElement =
+      fixture.nativeElement.querySelector(
+        '[aria-labelledby="ai-title-26"]'
+      );
+
+    const secondButton = secondCard.querySelector<HTMLButtonElement>(
+      '[data-testid="ai-review-reject"]'
+    )!;
+
+    secondButton.click();
+
+    await settleReview();
+
+    expect(currentReviewDialog()?.getAttribute('aria-labelledby'))
+      .toBe('ai-reject-title-26');
+
+    expect(currentReviewError()).toBeNull();
+
+    expect(component.reviewFeedback()?.recommendationId)
+      .toBe(25);
+  });
+
+  it('should discard modal errors when changing company context', async () => {
+    evaluationService.getLastEvaluationResult.and.returnValues(
+      of(companyAResults),
+      of(companyBResults)
+    );
+
+    aiService.getRecommendations.and.returnValues(
+      of({
+        evaluation_id: 10,
+        recommendations: [aiRecommendation]
+      }),
+      of({
+        evaluation_id: 20,
+        recommendations: [aiRecommendation]
+      })
+    );
+
+    aiService.reviewRecommendation.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 500 }))
+    );
+
+    await selectCompany(3);
+
+    await openRejectionDialog();
+
+    reviewButton('ai-review-confirm-reject').click();
+
+    await settleReview();
+
+    expect(currentReviewError()).not.toBeNull();
+
+    const previousDialog = currentReviewDialog()!;
+
+    await selectCompany(7);
+
+    expect(previousDialog.isConnected).toBeFalse();
+    expect(currentReviewDialog()).toBeNull();
+    expect(component.reviewFeedback()).toBeNull();
+
+    await openRejectionDialog();
+
+    expect(currentReviewError()).toBeNull();
+
+    expect(component.aiState().context?.evaluationId)
+      .toBe(20);
+  });
+
+  it('should prevent Escape from closing a submitting dialog', async () => {
+    await preparePendingReview();
+
+    const pending = new Subject<AIRecommendationReviewResponse>();
+
+    aiService.reviewRecommendation.and.returnValue(
+      pending.asObservable()
+    );
+
+    await openRejectionDialog();
+
+    reviewButton('ai-review-confirm-reject').click();
+
+    await settleReview();
+
+    const dialog = currentReviewDialog()!;
+
+    const cancelEvent = new Event('cancel', {
+      cancelable: true
+    });
+
+    dialog.dispatchEvent(cancelEvent);
+
+    await settleReview();
+
+    expect(cancelEvent.defaultPrevented).toBeTrue();
+    expect(dialog.open).toBeTrue();
+
+    expect(component.isReviewingRecommendations()).toBeTrue();
+
+    expect(aiService.reviewRecommendation)
+      .toHaveBeenCalledTimes(1);
+
+    pending.error(new HttpErrorResponse({ status: 500 }));
+
+    await settleReview();
+
+    expect(currentReviewError()).not.toBeNull();
+
+    reviewButton('ai-review-cancel').click();
+
+    await settleReview();
+
+    expect(currentReviewDialog()).toBeNull();
+  });
+
+  it('should close the dialog and preserve contextual feedback after a review conflict', async () => {
+    aiService.getRecommendations.and.returnValues(
+      of({
+        evaluation_id: 10,
+        recommendations: [aiRecommendation]
+      }),
+      of({
+        evaluation_id: 10,
+        recommendations: [persistedReview('REJECTED')]
+      })
+    );
+
+    aiService.reviewRecommendation.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 409 }))
+    );
+
+    await selectCompany(3);
+
+    await openRejectionDialog();
+
+    reviewButton('ai-review-confirm-reject').click();
+
+    await settleReview();
+
+    expect(currentReviewDialog()).toBeNull();
+
+    expect(component.reviewFeedback()?.status)
+      .toBe('error');
+
+    expect(component.reviewFeedback()?.message)
+      .toContain('ya fue revisada');
+
+    expect(component.aiSummary().rejected).toBe(1);
+    expect(component.aiSummary().pending).toBe(0);
+
+    expect(aiService.getRecommendations)
+      .toHaveBeenCalledTimes(2);
+
+    const feedbackNotice =
+      fixture.nativeElement.querySelector(
+        '.feedback-ai__notice--error'
+      ) as HTMLElement;
+
+    expect(feedbackNotice).not.toBeNull();
+
+    expect(feedbackNotice.textContent)
+      .toContain('ya fue revisada');
+  });
+
 });

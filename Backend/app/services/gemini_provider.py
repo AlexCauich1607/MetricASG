@@ -36,6 +36,7 @@ class GeminiProvider(LLMProvider):
         *,
         system_prompt: str,
         user_prompt: str,
+        response_schema: dict | None = None,
     ) -> str:
         url = (
             f"{self.BASE_URL}/{self.model}:generateContent"
@@ -56,6 +57,12 @@ class GeminiProvider(LLMProvider):
                 }
             ],
         }
+
+        if response_schema is not None:
+            payload["generationConfig"] = {
+                "responseMimeType": "application/json",
+                "responseJsonSchema": response_schema,
+            }
 
         try:
             with httpx.Client(

@@ -6,6 +6,9 @@ from app.services.ai_recommendation_prompt import (
     AI_RECOMMENDATION_SYSTEM_PROMPT,
 )
 from app.services.llm_provider import LLMProvider
+from app.services.ai_recommendation_generation_schema import (
+    build_recommendation_generation_schema,
+)
 
 
 class AIRecommendationService:
@@ -25,4 +28,7 @@ class AIRecommendationService:
         return self.provider.generate(
             system_prompt=AI_RECOMMENDATION_SYSTEM_PROMPT,
             user_prompt=user_prompt,
+            response_schema=(
+                build_recommendation_generation_schema()
+            ),
         )

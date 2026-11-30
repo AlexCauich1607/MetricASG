@@ -37,6 +37,18 @@ class AIRecommendationExistingAction(BaseModel):
     target_date: date
 
 
+class AIRecommendationPreviousProposal(BaseModel):
+    id: int = Field(gt=0)
+    indicator_id: int | None = Field(default=None, gt=0)
+    gap_description: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    priority: str = Field(pattern="^(LOW|MEDIUM|HIGH)$")
+    status: str = Field(
+        pattern="^(PENDING|ACCEPTED|REJECTED)$"
+    )
+
+
 class AIRecommendationConstraints(BaseModel):
     budget: str | None = None
     resources: str | None = None
@@ -51,6 +63,9 @@ class AIRecommendationRequest(BaseModel):
     existing_actions: list[AIRecommendationExistingAction] = Field(
         default_factory=list
     )
+    previous_recommendations: list[
+        AIRecommendationPreviousProposal
+    ] = Field(default_factory=list)
     constraints: AIRecommendationConstraints = Field(
         default_factory=AIRecommendationConstraints
     )

@@ -4,6 +4,8 @@ import json
 
 from sqlalchemy import text, select
 
+from app.models.maturity_level_model import MaturityLevel
+
 from app.core.config import settings
 from app.main import app
 
@@ -120,6 +122,135 @@ def test_real_enriched_explanation_context(
     assert get_result(enriched) == official
 
 
+def find_registered_gap(context, indicator_id):
+    matches = [
+        gap
+        for gap in context.gaps
+        if (
+            gap.indicator_id == indicator_id
+            and gap.description == "Insufficient resource monitoring"
+            and gap.priority == "HIGH"
+        )
+    ]
+
+    assert len(matches) == 1
+
+    return matches[0]
+
+
+def expected_analytical_gaps(db, enriched, official):
+    levels = db.execute(
+        select(MaturityLevel).where(
+            MaturityLevel.methodology_id
+            == enriched["methodology"].id
+        )
+    ).scalars().all()
+
+    values = {level.value for level in levels}
+
+    assert values
+
+    minimum = min(values)
+    maximum = max(values)
+
+    names = {
+        level.value: level.name
+        for level in levels
+    }
+
+    indicators = {}
+
+    for ambit in official["ambits"]:
+        for component in ambit.get("components") or []:
+            for indicator in component["indicators"]:
+                indicators[indicator["indicator_id"]] = indicator
+
+        for indicator in ambit.get("unassigned_indicators") or []:
+            indicators[indicator["indicator_id"]] = indicator
+
+    assert indicators
+
+    expected = {}
+
+    for indicator_id, indicator in indicators.items():
+        score = indicator["score"]
+
+        assert score in values
+
+        if score == maximum:
+            continue
+
+        relative_distance = (
+            (maximum - score) / (maximum - minimum)
+        )
+
+        if relative_distance >= 2 / 3:
+            priority = "HIGH"
+        elif relative_distance >= 1 / 3:
+            priority = "MEDIUM"
+        else:
+            priority = "LOW"
+
+        description = (
+            f"El indicador presenta un nivel de madurez "
+            f"{names[score]} ({int(score)}), inferior "
+            f"al valor maximo metodologico ({maximum})."
+        )
+
+        expected[indicator_id] = (
+            description,
+            priority,
+        )
+
+    return expected, indicators
+
+
+def assert_analytical_gap_coverage(
+    db,
+    enriched,
+    official,
+    context,
+    registered_keys=(),
+):
+    expected, indicators = expected_analytical_gaps(
+        db,
+        enriched,
+        official,
+    )
+
+    expected_keys = {
+        (indicator_id, description, priority)
+        for indicator_id, (description, priority)
+        in expected.items()
+    }
+
+    expected_keys.update(registered_keys)
+
+    actual_keys = [
+        (
+            gap.indicator_id,
+            gap.description,
+            gap.priority,
+        )
+        for gap in context.gaps
+    ]
+
+    # Require complete coverage, without unexpected
+    # indicators, missing gaps or duplicate entries.
+    assert set(actual_keys) == expected_keys
+
+    assert len(actual_keys) == len(set(actual_keys))
+
+    for gap in context.gaps:
+        assert gap.indicator_id in indicators
+
+        assert gap.indicator_score == (
+            indicators[gap.indicator_id]["score"]
+        )
+
+    return expected
+
+
 def test_real_enriched_recommendation_context(
     db_session,
     enriched,
@@ -143,9 +274,36 @@ def test_real_enriched_recommendation_context(
         user_id=enriched["user"].id,
     )
 
-    assert len(context.gaps) == 1
+    expected = assert_analytical_gap_coverage(
+        db_session,
+        enriched,
+        official,
+        context,
+        registered_keys={
+            (
+                indicator_id,
+                "Insufficient resource monitoring",
+                "HIGH",
+            ),
+        },
+    )
 
-    gap = context.gaps[0]
+    # The manually registered gap and the analytical
+    # maturity gap must coexist for this indicator.
+    assert indicator_id in expected
+    assert expected[indicator_id][1] == "MEDIUM"
+
+    assert enriched["water_indicator_ids"][1] not in expected
+
+    assert (
+        expected[enriched["energy_indicator_id"]][1]
+        == "HIGH"
+    )
+
+    gap = find_registered_gap(
+        context,
+        indicator_id,
+    )
 
     assert gap.indicator_id == indicator_id
     assert gap.indicator_title == "Water efficiency"
@@ -183,7 +341,10 @@ def test_real_unassigned_indicator_context(
         user_id=enriched["user"].id,
     )
 
-    gap = context.gaps[0]
+    gap = find_registered_gap(
+        context,
+        indicator_id,
+    )
 
     assert gap.indicator_id == indicator_id
     assert gap.indicator_title is None
@@ -347,12 +508,31 @@ def test_enriched_recommendation_acceptance_flow(
             )
         )
 
-        assert sent_context.gaps[0].component_id == (
+        registered_gap = find_registered_gap(
+            sent_context,
+            indicator_id,
+        )
+
+        assert registered_gap.component_id == (
             enriched["water_id"]
         )
 
-        assert sent_context.gaps[0].indicator_title == (
+        assert registered_gap.indicator_title == (
             "Water efficiency"
+        )
+
+        assert_analytical_gap_coverage(
+            db_session,
+            enriched,
+            official,
+            sent_context,
+            registered_keys={
+                (
+                    indicator_id,
+                    original_action.gap_description,
+                    "HIGH",
+                ),
+            },
         )
 
         recommendations = db_session.execute(
@@ -538,3 +718,67 @@ def test_manual_indicator_association_lifecycle(
     )
 
     verify_persisted(first_id)
+
+
+def test_real_analytical_gaps_without_existing_actions(
+    db_session,
+    enriched,
+):
+    assert_test_database(db_session)
+
+    official = get_result(enriched)
+
+    evaluation_id = enriched["evaluation_id"]
+
+    actions = db_session.execute(
+        select(ImprovementAction).where(
+            ImprovementAction.evaluation_id == evaluation_id
+        )
+    ).scalars().all()
+
+    assert actions == []
+
+    context = AIRecommendationContextService(
+        db_session
+    ).build_context(
+        evaluation_id=evaluation_id,
+        user_id=enriched["user"].id,
+    )
+
+    assert context.existing_actions == []
+    assert context.previous_recommendations == []
+
+    expected = assert_analytical_gap_coverage(
+        db_session,
+        enriched,
+        official,
+        context,
+    )
+
+    assert expected
+
+    assert enriched["water_indicator_ids"][0] in expected
+    assert enriched["water_indicator_ids"][1] not in expected
+    assert enriched["energy_indicator_id"] in expected
+    assert enriched["unassigned_id"] in expected
+
+    assert context.global_result.score == (
+        official["global_score"]
+    )
+
+    assert get_result(enriched) == official
+
+    remaining_actions = db_session.execute(
+        select(ImprovementAction).where(
+            ImprovementAction.evaluation_id == evaluation_id
+        )
+    ).scalars().all()
+
+    recommendations = db_session.execute(
+        select(AIRecommendation).where(
+            AIRecommendation.evaluation_id == evaluation_id
+        )
+    ).scalars().all()
+
+    assert remaining_actions == []
+    assert recommendations == []

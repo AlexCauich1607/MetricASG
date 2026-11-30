@@ -35,8 +35,10 @@ import { EvaluationService } from
 import { CompanyContextService } from
   '../../../services/company-context.service';
 
-import { AIRecommendation } from
-  '../../../models/ai_recommendation';
+import {
+  AIRecommendation,
+  AIRecommendationReviewRequest
+} from '../../../models/ai_recommendation';
 
 import { AIRecommendationService } from
   '../../../services/ai-recommendation.service';
@@ -80,6 +82,18 @@ interface AIRecommendationState {
 
 interface AIGenerationFeedback {
   context: AIRecommendationContext;
+  status: 'success' | 'error';
+  message: string;
+}
+
+interface AIReviewOperation {
+  context: AIRecommendationContext;
+  recommendationId: number;
+}
+
+interface AIReviewFeedback {
+  context: AIRecommendationContext;
+  recommendationId: number;
   status: 'success' | 'error';
   message: string;
 }
@@ -281,9 +295,61 @@ export class FeedbackComponent {
     return (
       this.aiContext() !== null &&
       !this.isGeneratingRecommendations() &&
+      !this.isReviewingRecommendations() &&
       (status === 'ready' || status === 'empty')
     );
   });
+
+  private readonly activeReview =
+    signal<AIReviewOperation | null>(null);
+
+  private readonly reviewFeedbackState =
+    signal<AIReviewFeedback | null>(null);
+
+  readonly isReviewingRecommendations = computed(
+    () => this.activeReview() !== null
+  );
+
+  readonly reviewingRecommendationId = computed(() => {
+    const review = this.activeReview();
+
+    return review?.context === this.aiContext()
+      ? review.recommendationId
+      : null;
+  });
+
+  readonly reviewFeedback = computed(() => {
+    const feedback = this.reviewFeedbackState();
+
+    return feedback !== null &&
+      feedback.context === this.aiContext()
+      ? feedback
+      : null;
+  });
+
+  dismissReviewFeedback(
+    recommendationId: number,
+    context: AIRecommendationContext
+  ): void {
+    const feedback = this.reviewFeedbackState();
+
+    if (
+      this.aiContext() === context &&
+      feedback?.context === context &&
+      feedback.recommendationId === recommendationId &&
+      feedback.status === 'error' &&
+      !this.isReviewingRecommendations()
+    ) {
+      this.reviewFeedbackState.set(null);
+    }
+  }
+
+  readonly canReviewRecommendations = computed(() =>
+    this.aiContext() !== null &&
+    this.aiState().status === 'ready' &&
+    !this.isGeneratingRecommendations() &&
+    !this.isReviewingRecommendations()
+  );
 
   constructor() {
 
@@ -511,6 +577,227 @@ export class FeedbackComponent {
             status: 'error',
             message
           });
+        }
+      });
+  }
+
+  private isValidReviewDate(value: string): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return false;
+    }
+
+    if (value.startsWith('0000-')) {
+      return false;
+    }
+
+    const date = new Date(`${value}T00:00:00Z`);
+
+    return !Number.isNaN(date.getTime()) &&
+      date.toISOString().slice(0, 10) === value;
+  }
+
+  reviewRecommendation(
+    payload: AIRecommendationReviewRequest,
+    expectedContext: AIRecommendationContext | null =
+      this.aiContext()
+  ): void {
+    const context = this.aiContext();
+
+    if (
+      context === null ||
+      context !== expectedContext ||
+      !this.canReviewRecommendations()
+    ) {
+      return;
+    }
+
+    const recommendation = this.aiRecommendations().find(
+      item =>
+        item.id === payload.recommendation_id &&
+        item.status === 'PENDING'
+    );
+
+    if (
+      !recommendation ||
+      !Number.isSafeInteger(recommendation.id) ||
+      recommendation.id <= 0
+    ) {
+      return;
+    }
+
+    const setFeedback = (
+      status: 'success' | 'error',
+      message: string
+    ): void => {
+      if (this.aiContext() !== context) {
+        return;
+      }
+
+      this.reviewFeedbackState.set({
+        context,
+        recommendationId: recommendation.id,
+        status,
+        message
+      });
+    };
+
+    let request: AIRecommendationReviewRequest;
+
+    if (payload.decision === 'ACCEPT') {
+      const description =
+        (payload.description ?? recommendation.description).trim();
+
+      const responsible =
+        (payload.responsible ?? '').trim();
+
+      const priority =
+        payload.priority ?? recommendation.priority;
+
+      const targetDate =
+        (payload.target_date ?? '').trim();
+
+      if (
+        !description ||
+        Array.from(description).length > 2000 ||
+        !responsible ||
+        Array.from(responsible).length > 150 ||
+        !['LOW', 'MEDIUM', 'HIGH'].includes(priority) ||
+        !this.isValidReviewDate(targetDate)
+      ) {
+        setFeedback(
+          'error',
+          'Verifica la descripción, prioridad, responsable y fecha objetivo.'
+        );
+
+        return;
+      }
+
+      request = {
+        decision: 'ACCEPT',
+        recommendation_id: recommendation.id,
+        description,
+        priority,
+        responsible,
+        target_date: targetDate
+      };
+    } else if (payload.decision === 'REJECT') {
+      request = {
+        decision: 'REJECT',
+        recommendation_id: recommendation.id
+      };
+    } else {
+      return;
+    }
+
+    this.reviewFeedbackState.set(null);
+
+    this.activeReview.set({
+      context,
+      recommendationId: recommendation.id
+    });
+
+    const refreshCurrentContext = (): void => {
+      const current = this.aiContext();
+
+      if (
+        current === null ||
+        current.companyId !== context.companyId ||
+        current.evaluationId !== context.evaluationId
+      ) {
+        return;
+      }
+
+      this.storedAIState.set({
+        context: current,
+        status: 'loading',
+        recommendations: []
+      });
+
+      this.retryAIRecommendations();
+    };
+
+    this.aiRecommendationService
+      .reviewRecommendation(context.evaluationId, request)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.activeReview.set(null))
+      )
+      .subscribe({
+        next: response => {
+          const result = response.recommendation;
+
+          const expectedStatus =
+            request.decision === 'ACCEPT'
+              ? 'ACCEPTED'
+              : 'REJECTED';
+
+          const validActionLink =
+            request.decision === 'ACCEPT'
+              ? result?.improvement_action_id != null &&
+                Number.isSafeInteger(result.improvement_action_id) &&
+                result.improvement_action_id > 0
+              : result?.improvement_action_id === null;
+
+          if (
+            response.evaluation_id !== context.evaluationId ||
+            result?.id !== recommendation.id ||
+            result.status !== expectedStatus ||
+            !validActionLink
+          ) {
+            setFeedback(
+              'error',
+              'No fue posible verificar el resultado de la revisión. Se actualizarán las recomendaciones.'
+            );
+
+            refreshCurrentContext();
+            return;
+          }
+
+          setFeedback(
+            'success',
+            request.decision === 'ACCEPT'
+              ? 'Recomendación aceptada e incorporada al plan de mejora.'
+              : 'La recomendación fue rechazada correctamente.'
+          );
+
+          refreshCurrentContext();
+        },
+
+        error: error => {
+          let message =
+            'No pudimos confirmar la revisión. Inténtalo nuevamente.';
+
+          switch (error.status) {
+            case 403:
+              message =
+                'No tienes permisos para revisar esta recomendación.';
+              break;
+
+            case 404:
+              message =
+                'La recomendación o evaluación ya no está disponible.';
+              break;
+
+            case 409:
+              message =
+                'Esta recomendación ya fue revisada. Se actualizará su estado.';
+              break;
+
+            case 422:
+              message =
+                'Los datos de revisión no son válidos. Verifica los campos.';
+              break;
+          }
+
+          setFeedback('error', message);
+
+          if (
+            error.status === 409 ||
+            error.status === 404 ||
+            error.status === 403
+          ) {
+            refreshCurrentContext();
+          }
         }
       });
   }

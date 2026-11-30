@@ -300,6 +300,13 @@
           [canGenerateRecommendations]="canGenerateRecommendations()"
           [isGeneratingRecommendations]="isGeneratingRecommendations()"
           [generationFeedback]="generationFeedback()"
+          [reviewContext]="aiState().context"
+          [canReviewRecommendations]="canReviewRecommendations()"
+          [isReviewingRecommendations]="isReviewingRecommendations()"
+          [reviewingRecommendationId]="reviewingRecommendationId()"
+          [reviewFeedback]="reviewFeedback()"
+          (reviewFeedbackDismissed)="dismissReviewFeedback($event.recommendationId, $event.context)"
+          (reviewRequested)="reviewRecommendation($event.payload, $event.context)"
           (generateRequested)="generateRecommendations()"
           (retryRequested)="retryAIRecommendations()">
         </app-ai-recommendations>
