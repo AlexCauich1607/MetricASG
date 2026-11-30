@@ -14,6 +14,10 @@ import {
   ImprovementAction
 } from '../../../../models/improvement_action';
 
+import {
+  PlanMethodologyContext
+} from '../plan-methodology-context';
+
 @Component({
   selector: 'app-plan-action-details',
   standalone: true,
@@ -28,6 +32,8 @@ import {
 })
 export class PlanActionDetailsComponent {
   @Input({ required: true }) action!: ImprovementAction;
+
+  @Input() methodologyContext: PlanMethodologyContext | null = null;
   @Input({ required: true }) statusLabel!: string;
   @Input({ required: true }) priorityLabel!: string;
 

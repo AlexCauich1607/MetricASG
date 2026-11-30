@@ -1,0 +1,337 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.thematic-analysis {
+  min-width: 0;
+
+  &__header {
+    margin-bottom: var(--asg-space-4);
+
+    h2 {
+      margin: 0 0 .25rem;
+      color: var(--asg-color-brand-primary);
+      font-size: clamp(1.25rem, 2.5vw, 1.5rem);
+      font-weight: 700;
+    }
+
+    p {
+      margin: 0;
+      color: var(--asg-color-text-muted);
+      font-size: .875rem;
+    }
+  }
+
+  &__panel {
+    display: grid;
+    gap: 1.25rem;
+    min-width: 0;
+  }
+
+  &__selector {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .375rem;
+    padding: .25rem;
+    background: #f1f5f9;
+    border-radius: var(--asg-radius-sm);
+  }
+
+  &__option {
+    flex: 1 1 100px;
+    min-width: 0;
+    min-height: 44px;
+    padding: .5rem .75rem;
+    border: 1px solid transparent;
+    border-radius: var(--asg-radius-sm);
+    background: transparent;
+    color: var(--asg-color-brand-primary);
+    font-size: .875rem;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+
+    &.is-selected {
+      background: #fff;
+      border-color: #dce5ee;
+      font-weight: 600;
+    }
+  }
+
+  &__content {
+    min-width: 0;
+  }
+
+  &__identity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  &__icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    background: #f1f5f9;
+    border-radius: var(--asg-radius-sm);
+    color: var(--thematic-accent);
+    font-size: 1.25rem;
+  }
+
+  &__identity-text {
+    flex: 1 1 130px;
+    min-width: 0;
+
+    h3 {
+      margin: 0;
+      color: var(--asg-color-brand-primary);
+      font-size: 1rem;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
+    p {
+      margin: 0;
+      color: var(--asg-color-text-muted);
+      font-size: .8125rem;
+    }
+  }
+
+  &__official {
+    color: var(--asg-color-brand-primary);
+    font-size: 1.5rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__note {
+    display: flex;
+    align-items: flex-start;
+    gap: .5rem;
+    padding-top: .875rem;
+    border-top: 1px solid #e2e8f0;
+    color: var(--asg-color-text-muted);
+    font-size: .75rem;
+
+    p {
+      margin: 0;
+    }
+  }
+}
+
+.thematic-group {
+  min-width: 0;
+  padding: .875rem 0;
+  border-bottom: 1px solid #e2e8f0;
+
+  &:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  &__summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 20px;
+    align-items: center;
+    gap: .625rem;
+    min-height: 44px;
+    min-width: 0;
+    list-style: none;
+    cursor: pointer;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+
+  &__heading {
+    display: grid;
+    gap: .25rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  &__name {
+    color: var(--asg-color-brand-primary);
+    font-size: .9375rem;
+    font-weight: 600;
+  }
+
+  &__coverage {
+    color: var(--asg-color-text-muted);
+    font-size: .75rem;
+  }
+
+  &__score {
+    color: var(--asg-color-brand-primary);
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  &__chevron {
+    color: var(--asg-color-text-muted);
+    font-size: .875rem;
+    text-align: center;
+
+    &--unassigned {
+      grid-column: 3;
+    }
+  }
+
+  &[open] &__chevron {
+    transform: rotate(180deg);
+  }
+
+  &__track {
+    grid-column: 1 / -1;
+    display: block;
+    height: 7px;
+    overflow: hidden;
+    background: #e2e8f0;
+    border-radius: 999px;
+  }
+
+  &__fill {
+    display: block;
+    height: 100%;
+    background: var(--thematic-accent);
+    border-radius: inherit;
+  }
+
+  &__body {
+    display: grid;
+    gap: .75rem;
+    margin-top: .875rem;
+    padding: 1rem;
+    background: #f5f8fc;
+    border: 1px solid #dce5ee;
+    border-radius: var(--asg-radius-sm);
+    min-width: 0;
+  }
+
+  &__description,
+  &__empty {
+    margin: 0;
+    color: var(--asg-color-text-muted);
+    font-size: .875rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+.thematic-indicators {
+  display: grid;
+  min-width: 0;
+}
+
+.thematic-indicator {
+  padding-block: .75rem;
+  border-bottom: 1px solid #dce5ee;
+  min-width: 0;
+
+  &:first-child {
+    padding-top: 0;
+  }
+
+  &:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  &__header {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: .75rem;
+  }
+
+  &__identity {
+    flex: 1 1 180px;
+    min-width: 0;
+
+    h4 {
+      margin: 0 0 .25rem;
+      color: var(--asg-color-brand-primary);
+      font-size: .875rem;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
+    p {
+      margin: 0;
+      color: var(--asg-color-text-muted);
+      font-size: .8125rem;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  &__question--primary {
+    color: var(--asg-color-brand-primary) !important;
+    font-weight: 500;
+  }
+
+  &__result {
+    display: grid;
+    gap: .25rem;
+    min-width: 0;
+    max-width: 100%;
+    text-align: right;
+    color: var(--asg-color-brand-primary);
+    font-size: .875rem;
+    overflow-wrap: anywhere;
+  }
+
+  &__maturity {
+    color: var(--asg-color-text-muted);
+    font-size: .75rem;
+  }
+
+  &__answer {
+    margin: .5rem 0 0;
+    font-size: .8125rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+
+    span {
+      color: var(--asg-color-text-muted);
+      font-weight: 500;
+    }
+  }
+}
+
+small {
+  color: var(--asg-color-text-muted);
+  font-size: .75rem;
+  font-weight: 400;
+}
+
+:is(button, summary):focus-visible {
+  outline: 2px solid var(--asg-focus-color, #00245d);
+  outline-offset: 3px;
+  border-radius: var(--asg-radius-sm);
+}
+
+@media (max-width: 575.98px) {
+
+  .thematic-analysis__panel {
+    padding: 1rem;
+    gap: 1rem;
+  }
+
+  .thematic-group__body {
+    padding: .75rem;
+  }
+
+  .thematic-analysis__official {
+    font-size: 1.25rem;
+  }
+
+  .thematic-indicator__result {
+    text-align: left;
+  }
+}

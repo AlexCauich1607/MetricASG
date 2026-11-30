@@ -107,6 +107,84 @@
 
                             </div>
 
+                            <div class="plan-form-field plan-form-field--full">
+
+                                <label for="actionIndicator" class="form-label">
+                                    <i class="bi bi-link-45deg" aria-hidden="true"></i>
+                                    Indicador asociado (opcional)
+                                </label>
+
+                                <select
+                                    id="actionIndicator"
+                                    name="indicator_id"
+                                    class="form-select"
+                                    [(ngModel)]="newAction.indicator_id"
+                                    [disabled]="saving ||
+                                        indicatorOptionsLoading ||
+                                        !indicatorOptionsAvailable ||
+                                        indicatorOptions.length === 0">
+
+                                    <option [ngValue]="null">
+                                        Sin indicador asociado
+                                    </option>
+
+                                    @if (
+                                        newAction.indicator_id != null &&
+                                        !hasIndicatorOption(newAction.indicator_id)
+                                    ) {
+
+                                        <option [ngValue]="newAction.indicator_id">
+                                            Indicador asociado #{{ newAction.indicator_id }}
+                                        </option>
+
+                                    }
+
+                                    @for (
+                                        group of indicatorOptions;
+                                        track group.ambitId
+                                    ) {
+
+                                        <optgroup [label]="group.ambitName">
+
+                                            @for (
+                                                indicator of group.indicators;
+                                                track indicator.id
+                                            ) {
+
+                                                <option [ngValue]="indicator.id">
+                                                    {{ indicator.label }}
+                                                </option>
+
+                                            }
+
+                                        </optgroup>
+
+                                    }
+
+                                </select>
+
+                                @if (indicatorOptionsLoading) {
+
+                                    <div class="form-text" role="status">
+                                        Cargando indicadores...
+                                    </div>
+
+                                } @else if (!indicatorOptionsAvailable) {
+
+                                    <div class="form-text">
+                                        No fue posible cargar los indicadores.
+                                    </div>
+
+                                } @else if (indicatorOptions.length === 0) {
+
+                                    <div class="form-text">
+                                        No hay indicadores disponibles.
+                                    </div>
+
+                                }
+
+                            </div>
+
                         </div>
 
                     </section>
@@ -340,6 +418,84 @@
                                     placeholder="Describe la acción que se implementará para atender la brecha..."
                                     [(ngModel)]="editAction.description">
                                     </textarea>
+
+                            </div>
+
+                            <div class="plan-form-field plan-form-field--full">
+
+                                <label for="editActionIndicator" class="form-label">
+                                    <i class="bi bi-link-45deg" aria-hidden="true"></i>
+                                    Indicador asociado (opcional)
+                                </label>
+
+                                <select
+                                    id="editActionIndicator"
+                                    name="edit_indicator_id"
+                                    class="form-select"
+                                    [(ngModel)]="editAction.indicator_id"
+                                    [disabled]="updating ||
+                                        indicatorOptionsLoading ||
+                                        !indicatorOptionsAvailable ||
+                                        indicatorOptions.length === 0">
+
+                                    <option [ngValue]="null">
+                                        Sin indicador asociado
+                                    </option>
+
+                                    @if (
+                                        editAction.indicator_id != null &&
+                                        !hasIndicatorOption(editAction.indicator_id)
+                                    ) {
+
+                                        <option [ngValue]="editAction.indicator_id">
+                                            Indicador asociado #{{ editAction.indicator_id }}
+                                        </option>
+
+                                    }
+
+                                    @for (
+                                        group of indicatorOptions;
+                                        track group.ambitId
+                                    ) {
+
+                                        <optgroup [label]="group.ambitName">
+
+                                            @for (
+                                                indicator of group.indicators;
+                                                track indicator.id
+                                            ) {
+
+                                                <option [ngValue]="indicator.id">
+                                                    {{ indicator.label }}
+                                                </option>
+
+                                            }
+
+                                        </optgroup>
+
+                                    }
+
+                                </select>
+
+                                @if (indicatorOptionsLoading) {
+
+                                    <div class="form-text" role="status">
+                                        Cargando indicadores...
+                                    </div>
+
+                                } @else if (!indicatorOptionsAvailable) {
+
+                                    <div class="form-text">
+                                        No fue posible cargar los indicadores.
+                                    </div>
+
+                                } @else if (indicatorOptions.length === 0) {
+
+                                    <div class="form-text">
+                                        No hay indicadores disponibles.
+                                    </div>
+
+                                }
 
                             </div>
 

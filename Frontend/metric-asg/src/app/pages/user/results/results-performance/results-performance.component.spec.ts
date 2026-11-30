@@ -97,6 +97,58 @@ describe('ResultsPerformanceComponent', () => {
 
   }
 
+  it('shows indicator detail when titles exist without components',
+    fakeAsync(() => {
+
+      setAmbits([{
+        ...environmental,
+        components: [],
+        unassigned_indicators: [{
+          indicator_id: 101,
+          title: 'Environmental policy',
+          question: 'Environmental question',
+          score: 8,
+          maturity_level_id: 2,
+          maturity_level: 'Intermediate',
+          maturity_color: '#315D91',
+          indicator_answer_id: 201,
+          answer_text: 'Registered environmental answer'
+        }]
+      }]);
+
+      expect(component.hasThematicComponents).toBeTrue();
+
+      const element: HTMLElement = fixture.nativeElement;
+
+      expect(element.querySelector(
+        'app-results-components'
+      )).not.toBeNull();
+
+      expect(element.textContent).toContain(
+        'Environmental policy'
+      );
+
+      expect(component.barScores).toEqual([
+        environmental.score
+      ]);
+
+    })
+  );
+
+  it('preserves legacy results without thematic indicators',
+    fakeAsync(() => {
+
+      setAmbits([environmental, social, governance]);
+
+      expect(component.hasThematicComponents).toBeFalse();
+
+      expect(fixture.nativeElement.querySelector(
+        'app-results-components'
+      )).toBeNull();
+
+    })
+  );
+
   it('should create', () => {
 
     fixture.detectChanges();

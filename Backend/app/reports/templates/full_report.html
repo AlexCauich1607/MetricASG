@@ -633,6 +633,12 @@
 
     </div>
 
+    {% if detail.has_components | default(false) %}
+
+    {% include "components/thematic_chart.html" %}
+
+    {% else %}
+
     <h3 class="ambit-detail-heading">
         Resultados por indicador
     </h3>
@@ -745,6 +751,8 @@
 
     {% endif %}
 
+    {% endif %}
+
     <table class="ambit-feedback-table">
 
         <thead>
@@ -793,23 +801,28 @@
             Volver al desempeño ASG
         </a>
 
-        {% if detail.indicators %}
+        {% if detail.indicators or
+                  (detail.has_thematic_detail | default(false)) %}
 
         <a href="#indicator-detail-{{ detail.letter }}">
             Consultar detalle de indicadores
         </a>
 
+        {% endif %}
+
         <a href="#report-index">
             Volver al índice
         </a>
-
-        {% endif %}
 
     </div>
 
 </div>
 
-{% if detail.indicators %}
+{% if detail.has_thematic_detail | default(false) %}
+
+{% include "components/thematic_indicator_detail.html" %}
+
+{% elif detail.indicators %}
 
 <div class="ambit-indicator-detail">
 
@@ -930,6 +943,8 @@
         <a href="#asg-performance">
             Desempeño ASG general
         </a>
+
+        <a href="#report-index">Volver al &iacute;ndice</a>
 
     </div>
 
@@ -1097,6 +1112,18 @@
 <p>La puntuación del indicador procede de la respuesta registrada y su nivel de madurez. El resultado del ámbito es la media aritmética de sus indicadores; los tres ámbitos tienen igual peso en el resultado global.</p>
 <div class="method-formula">ASG = (A + S + G) / 3</div>
 <p>El reporte utiliza puntuaciones y niveles registrados; no recalcula resultados históricos ni convierte datos ausentes en ceros.</p>
+{% if ambit_details | selectattr(
+        'has_components', 'defined'
+    ) | selectattr('has_components') | list %}
+
+<p>
+    Los resultados por componente corresponden a la media
+    de las puntuaciones registradas de sus indicadores
+    respondidos. Son resultados anal&iacute;ticos y no
+    modifican las puntuaciones oficiales.
+</p>
+
+{% endif %}
 <h3>02 · Escala y madurez</h3>
 <p>Configuración de la metodología seleccionada. Límite inferior incluido; límite superior excluido, salvo el último nivel.</p>
 <div class="method-scale">{% for row in method_notes.levels %}<div style="width:{{ row.width }}%;background:{{ row.color }}">{{ row.name }}</div>{% endfor %}</div>
@@ -1115,10 +1142,12 @@
 
 {% endif %}
 {% if not ((section.id == "historical-analysis" and loop.first) or section.id in ["benchmark", "findings"] or section.id in ["improvement-plan", "conclusions", "methodology"]) %}
+{% if not (section.id == "asg-performance" and not loop.first) %}
 <a href="#report-index"
            class="back-to-index">
             Volver al índice
         </a>
+{% endif %}
 {% endif %}
 
     </section>

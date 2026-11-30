@@ -31,6 +31,13 @@ class Ambit(Base):
         nullable=False,
     )
 
+    components = relationship(
+        "AmbitComponent",
+        back_populates="ambit",
+        passive_deletes="all",
+        order_by="AmbitComponent.display_order, AmbitComponent.id",
+    )
+
     indicators = relationship(
         "Indicator",
         cascade="all, delete",

@@ -1,0 +1,327 @@
+@if (selectedAmbit(); as selected) {
+
+  <section class="thematic-analysis"
+    aria-labelledby="thematic-analysis-title">
+
+    <header class="thematic-analysis__header">
+      <h2 id="thematic-analysis-title">
+        @if (components().length) {
+          An&aacute;lisis por componentes
+        } @else {
+          Detalle de indicadores
+        }
+      </h2>
+
+      <p>
+        @if (components().length) {
+          Consulta el desempe&ntilde;o espec&iacute;fico
+          de cada &aacute;rea tem&aacute;tica.
+        } @else {
+          Consulta los indicadores, sus puntuaciones
+          y las respuestas registradas.
+        }
+      </p>
+    </header>
+
+    <div class="asg-card thematic-analysis__panel">
+
+      <div class="thematic-analysis__selector"
+        role="group"
+        aria-label="Seleccionar &aacute;mbito">
+
+        @for (ambit of thematicAmbits(); track ambit.ambit_id) {
+
+          <button
+            type="button"
+            class="thematic-analysis__option"
+            [class.is-selected]="
+              selected.ambit_id === ambit.ambit_id
+            "
+            [attr.aria-pressed]="
+              selected.ambit_id === ambit.ambit_id
+            "
+            (click)="selectAmbit(ambit.ambit_id)">
+
+            {{ ambit.ambit_name }}
+
+          </button>
+
+        }
+
+      </div>
+
+      @for (ambit of [selected]; track ambit.ambit_id) {
+
+        <div
+          class="thematic-analysis__content"
+          [style.--thematic-accent]="ambit.color || '#00245D'">
+
+          <header class="thematic-analysis__identity">
+
+            <span class="thematic-analysis__icon"
+              aria-hidden="true">
+
+              <i [class]="
+                ambit.letter === 'A' ? 'bi bi-tree' :
+                ambit.letter === 'S' ? 'bi bi-people' :
+                ambit.letter === 'G' ? 'bi bi-bank' :
+                'bi bi-diagram-3'
+              "></i>
+
+            </span>
+
+            <div class="thematic-analysis__identity-text">
+              <h3>{{ ambit.ambit_name }}</h3>
+              <p>Resultado oficial del &aacute;mbito</p>
+            </div>
+
+            <strong class="thematic-analysis__official">
+
+              @if (validScore(ambit.score)) {
+                {{ ambit.score | number:'1.1-1' }}
+                <small>/ 10</small>
+              } @else {
+                <small>Sin datos</small>
+              }
+
+            </strong>
+
+          </header>
+
+          <div class="thematic-analysis__groups">
+
+            @for (component of components();
+              track component.component_id) {
+
+              <details class="thematic-group">
+
+                <summary class="thematic-group__summary">
+
+                  <span class="thematic-group__heading">
+                    <span class="thematic-group__name">
+                      {{ component.name }}
+                    </span>
+
+                    <span class="thematic-group__coverage">
+                      {{ component.answered_count }}
+                      de {{ component.indicator_count }}
+                      indicadores respondidos
+                    </span>
+                  </span>
+
+                  <strong class="thematic-group__score">
+
+                    @if (validScore(component.score)) {
+                      {{ component.score | number:'1.1-1' }}
+                      <small>/ 10</small>
+                    } @else {
+                      <small>Sin datos</small>
+                    }
+
+                  </strong>
+
+                  <i class="bi bi-chevron-down thematic-group__chevron"
+                    aria-hidden="true"></i>
+
+                  @if (validScore(component.score)) {
+
+                    <span class="thematic-group__track"
+                      aria-hidden="true">
+
+                      <span
+                        class="thematic-group__fill"
+                        [style.width.%]="scoreWidth(component.score)">
+                      </span>
+
+                    </span>
+
+                  }
+
+                </summary>
+
+                <div class="thematic-group__body">
+
+                  @if (component.description) {
+                    <p class="thematic-group__description">
+                      {{ component.description }}
+                    </p>
+                  }
+
+                  <ng-container
+                    *ngTemplateOutlet="
+                      indicatorList;
+                      context: { $implicit: component.indicators }
+                    ">
+                  </ng-container>
+
+                </div>
+
+              </details>
+
+            }
+
+            @if (!components().length) {
+
+              <div class="thematic-group__body">
+
+                <ng-container
+                  *ngTemplateOutlet="
+                    indicatorList;
+                    context: {
+                      $implicit: ambit.unassigned_indicators ?? []
+                    }
+                  ">
+                </ng-container>
+
+              </div>
+
+            } @else if (ambit.unassigned_indicators?.length) {
+
+              <details class="thematic-group">
+
+                <summary class="thematic-group__summary">
+
+                  <span class="thematic-group__heading">
+
+                    <span class="thematic-group__name">
+                      Sin componente
+                    </span>
+
+                    <span class="thematic-group__coverage">
+                      {{ ambit.unassigned_indicators?.length }}
+                      indicadores sin asociaci&oacute;n
+                    </span>
+
+                  </span>
+
+                  <i class="bi bi-chevron-down thematic-group__chevron
+                    thematic-group__chevron--unassigned"
+                    aria-hidden="true"></i>
+
+                </summary>
+
+                <div class="thematic-group__body">
+
+                  <ng-container
+                    *ngTemplateOutlet="
+                      indicatorList;
+                      context: {
+                        $implicit: ambit.unassigned_indicators ?? []
+                      }
+                    ">
+                  </ng-container>
+
+                </div>
+
+              </details>
+
+            }
+
+          </div>
+
+        </div>
+
+      }
+
+      <footer class="thematic-analysis__note">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+
+        <p>
+          @if (components().length) {
+            Las puntuaciones tem&aacute;ticas son anal&iacute;ticas
+            y no modifican el resultado oficial ASG.
+          } @else {
+            Las puntuaciones individuales corresponden
+            a los resultados registrados en la evaluaci&oacute;n.
+          }
+        </p>
+      </footer>
+
+    </div>
+
+  </section>
+
+}
+
+<ng-template #indicatorList let-indicators>
+
+  @if (indicators.length === 0) {
+
+    <p class="thematic-group__empty">
+      Este componente no tiene indicadores configurados.
+    </p>
+
+  } @else {
+
+    <div class="thematic-indicators">
+
+      @for (indicator of indicators; track indicator.indicator_id) {
+
+        <article class="thematic-indicator">
+
+          <div class="thematic-indicator__header">
+
+            <div class="thematic-indicator__identity">
+
+              @if (indicator.title?.trim()) {
+
+                <h4>{{ indicator.title }}</h4>
+
+              }
+
+              <p [class.thematic-indicator__question--primary]="
+                !indicator.title?.trim()
+              ">
+                {{ indicator.question ||
+                  ('Indicador ' + indicator.indicator_id) }}
+              </p>
+
+            </div>
+
+            <div class="thematic-indicator__result">
+
+              @if (validScore(indicator.score)) {
+
+                <strong>
+                  {{ indicator.score | number:'1.0-1' }}
+                  <small>/ 10</small>
+                </strong>
+
+                @if (indicator.maturity_level) {
+
+                  <span class="thematic-indicator__maturity">
+
+                    {{ indicator.maturity_level }}
+
+                  </span>
+
+                }
+
+              } @else {
+
+                <span>Sin datos</span>
+
+              }
+
+            </div>
+
+          </div>
+
+          @if (indicator.answer_text?.trim()) {
+
+            <p class="thematic-indicator__answer">
+              <span>Respuesta registrada:</span>
+              {{ indicator.answer_text }}
+            </p>
+
+          }
+
+        </article>
+
+      }
+
+    </div>
+
+  }
+
+</ng-template>

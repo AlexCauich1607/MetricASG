@@ -1,22 +1,86 @@
-<div class="p-4 bg-white">
-    <h5 class="modal-title fw-bold text-center text-my-purple mb-3">
-        Editar Retroalimentación: {{data.name}}
-    </h5>
+<section class="feedback-form">
 
-    <div class="modal-body mb-4" [formGroup]="form">
+  <header class="feedback-form__header">
 
-        <div class="mb-3">
-            <label class="form-label sw-fs-7 fw-bold text-my-purple"><i class="bi bi-text-paragraph me-1"></i> Texto</label>
-            <textarea type="text" class="form-control sw-fs-7" formControlName="text" placeholder="Descripción de {{data.name}}"></textarea>
+    <h2 mat-dialog-title>
+      {{ readOnly ? 'Consultar retroalimentación' : 'Editar retroalimentación' }}
+    </h2>
+
+    <p>{{ data.name }}</p>
+
+  </header>
+
+  <form [formGroup]="form" (ngSubmit)="save()">
+
+    <mat-dialog-content>
+
+      @if (readOnly) {
+        <div class="alert alert-secondary">
+          <i class="bi bi-lock me-1" aria-hidden="true"></i>
+          Metodología protegida. Solo lectura.
         </div>
-    </div>
+      }
 
-    <div class="modal-footer d-flex justify-content-between gap-2">
-        <button class="sw-btn-white-purple text-my-purple bg-white sw-cursor-pointer sw-fs-7 mb-3" (click)="close()">
-            <i class="bi bi-x-lg"></i> Descartar
+      @if (error) {
+        <div class="alert alert-danger" role="alert">
+          {{ error }}
+
+          @if (!loaded && !loading) {
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-danger"
+              (click)="loadFeedback()">
+              Reintentar
+            </button>
+          }
+        </div>
+      }
+
+      @if (loading) {
+
+        <p role="status">Cargando retroalimentación...</p>
+
+      } @else if (loaded) {
+
+        <label for="feedback-text" class="form-label fw-semibold">
+          Retroalimentación
+        </label>
+
+        <textarea
+          id="feedback-text"
+          class="form-control"
+          rows="7"
+          formControlName="text"
+          [readonly]="readOnly">
+        </textarea>
+
+      }
+
+    </mat-dialog-content>
+
+    <mat-dialog-actions class="feedback-form__actions">
+
+      <button
+        type="button"
+        class="btn btn-outline-secondary"
+        [disabled]="saving"
+        (click)="close()">
+        {{ readOnly ? 'Cerrar' : 'Cancelar' }}
+      </button>
+
+      @if (!readOnly) {
+
+        <button
+          type="submit"
+          class="btn-my-purple"
+          [disabled]="saving || loading || !loaded">
+          {{ saving ? 'Guardando...' : 'Guardar cambios' }}
         </button>
-        <button class="btn-my-purple sw-cursor-pointer sw-h-20 sw-fs-7 mb-3" [disabled]="form.invalid" (click)="save()">
-            <i class="bi bi-check-lg"></i> Guardar
-        </button>
-    </div>
-</div>
+
+      }
+
+    </mat-dialog-actions>
+
+  </form>
+
+</section>

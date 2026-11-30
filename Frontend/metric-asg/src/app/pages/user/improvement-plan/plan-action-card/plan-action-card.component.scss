@@ -315,3 +315,40 @@
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* HU-060B: optional methodological references. */
+
+.plan-action-card__methodology {
+    display: grid;
+    gap: .2rem;
+    margin: .15rem 0 .35rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.plan-action-card__methodology-path {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: .3rem;
+    margin: 0;
+    color: #475569;
+    font-size: .75rem;
+    line-height: 1.45;
+}
+
+.plan-action-card__methodology-path i {
+    font-size: .6rem;
+    color: #64748b;
+}
+
+.plan-action-card__indicator {
+    margin: 0;
+    color: #64748b;
+    font-size: .75rem;
+    line-height: 1.45;
+}
+
+.plan-action-card__ambit-name {
+    font-weight: 600;
+}

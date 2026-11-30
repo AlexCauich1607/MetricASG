@@ -1,55 +1,242 @@
-<div class="p-4 bg-white sw-modal">
-  <h5 class="modal-title fw-bold text-center text-my-purple mb-3">
-    {{ data.indicator ? 'Editar Indicador' : 'Nuevo Indicador' }}
-  </h5>
+<section class="indicator-form">
 
-  <div class="modal-body">
+  <header class="indicator-form__header">
 
-    <div class="mb-3" [formGroup]="form">
-      <label class="form-label sw-fs-6 fw-bold text-my-purple"><i class="bi bi-question-circle me-1"></i>
-    Pregunta</label>
-    <input type="text" class="form-control sw-fs-7" formControlName="question"
-      placeholder="Ingrese la pregunta" />
-      @if (getValue('question')!.invalid && (getValue('question')!.dirty || getValue('question')!.touched)) {
-        <div
-          >
-          <p class="sw-text-error">*Este campo no puede estar vacio</p>
-        </div>
-      }
-    </div>
-    <label class="form-label sw-fs-6 fw-bold text-my-purple mb-3"><i class="bi bi-chat-dots me-1"></i>
-  Respuestas</label>
-  @if (!loading) {
-    <div class="mb-4">
-      @for (pregunta of preguntas; track pregunta; let i = $index) {
-        <div  class="mb-3">
-          <div class=" sw-row s-v-center">
-            <label class="form-label sw-fs-7 fw-bold text-my-purple mt-2 me-2">{{pregunta.level_name}}: </label>
-            <input type="text" class="form-control sw-fs-7" [(ngModel)]="pregunta.text" (focus)="touch(i)"/>
-          </div>
-          @if ((pregunta.text.length <= 0 && (form_send || touched[i]==true))) {
-            <div>
-              <p class="sw-text-error">*Este campo no puede estar vacio</p>
-            </div>
+    <h2 mat-dialog-title>
+      {{ editing ? 'Editar indicador' : 'Nuevo indicador' }}
+    </h2>
+
+    <p>
+      Configura la pregunta y sus respuestas metodológicas.
+    </p>
+
+  </header>
+
+  <form [formGroup]="form" (ngSubmit)="save()">
+
+    <mat-dialog-content>
+
+      @if (error) {
+
+        <div class="alert alert-danger" role="alert">
+          {{ error }}
+
+          @if (!loaded && !loading) {
+
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-danger mt-2"
+              (click)="loadCatalog()">
+              Reintentar
+            </button>
+
           }
-        </div>
-      }
-    </div>
-  }
-</div>
 
-<div class="modal-footer d-flex justify-content-between gap-2">
-  <button class="sw-btn-white-purple text-my-purple bg-white sw-cursor-pointer sw-fs-7 mb-3" (click)="close()">
-    <i class="bi bi-x-lg"></i> Descartar
-  </button>
-  @if (data.indicator) {
-    <button class="sw-btn-red-secondary text-my-purple sw-cursor-pointer sw-fs-7 mb-3"
-      (click)="delete()">
-      <i class="bi bi-trash"></i> Eliminar
-    </button>
-  }
-  <button class="btn-my-purple sw-cursor-pointer sw-h-20 sw-fs-7 mb-3" (click)="save()">
-    <i class="bi bi-check-lg"></i> Guardar
-  </button>
-</div>
-</div>
+        </div>
+
+      }
+
+      @if (loading) {
+
+        <div aria-busy="true" class="indicator-loading">
+
+          <p role="status">
+            Cargando configuración del indicador...
+          </p>
+
+          <div class="indicator-skeleton"></div>
+          <div class="indicator-skeleton"></div>
+          <div class="indicator-skeleton"></div>
+
+        </div>
+
+      } @else if (loaded) {
+
+        <div class="indicator-field">
+
+          <label for="indicator-title" class="form-label">
+            Título descriptivo
+          </label>
+
+          <input
+            id="indicator-title"
+            type="text"
+            class="form-control"
+            formControlName="title"
+            maxlength="255"
+            aria-describedby="indicator-title-help"
+            placeholder="Ej. Eficiencia energética"
+          />
+
+          <small
+            id="indicator-title-help"
+            class="text-muted">
+            Opcional. Máximo 255 caracteres.
+          </small>
+
+        </div>
+
+        <div class="indicator-field">
+
+          <label
+            for="indicator-component"
+            class="form-label">
+            Componente temático
+          </label>
+
+          <select
+            id="indicator-component"
+            class="form-select"
+            formControlName="component_id">
+
+            <option [ngValue]="null">
+              Sin componente
+            </option>
+
+            @for (item of components; track item.id) {
+
+              <option [ngValue]="item.id">
+                {{ item.name }}
+              </option>
+
+            }
+
+          </select>
+
+          @if (components.length === 0) {
+
+            <small class="text-muted">
+              Este ámbito no tiene componentes configurados.
+            </small>
+
+          }
+
+        </div>
+
+        <div class="indicator-field">
+
+          <label
+            for="indicator-question"
+            class="form-label">
+            Pregunta de evaluación
+          </label>
+
+          <textarea
+            id="indicator-question"
+            rows="3"
+            class="form-control"
+            formControlName="question"
+            [attr.aria-invalid]="
+              form.get('question')?.invalid &&
+              form.get('question')?.touched
+            "
+            placeholder="Introduce la pregunta de evaluación">
+          </textarea>
+
+          @if (
+            form.get('question')?.invalid &&
+            form.get('question')?.touched
+          ) {
+
+            <p class="indicator-error" role="alert">
+              Introduce una pregunta válida.
+            </p>
+
+          }
+
+        </div>
+
+        <section class="indicator-answers">
+
+          <h3>Respuestas por nivel de madurez</h3>
+
+          <p class="text-muted">
+            Configura las opciones que se mostrarán durante la evaluación.
+          </p>
+
+          @for (
+            pregunta of preguntas;
+            track pregunta.id_level;
+            let i = $index
+          ) {
+
+            <div class="indicator-field">
+
+              <label
+                class="form-label"
+                [for]="'indicator-answer-' + pregunta.id_level">
+
+                {{ pregunta.level_name }}
+
+              </label>
+
+              <textarea
+                class="form-control"
+                rows="3"
+                [id]="'indicator-answer-' + pregunta.id_level"
+                [value]="pregunta.text"
+                [disabled]="saving"
+                (input)="setAnswer(i, $event)">
+              </textarea>
+
+            </div>
+
+          }
+
+        </section>
+
+      }
+
+      @if (saving) {
+
+        <p class="mt-3" role="status">
+          Guardando los cambios...
+        </p>
+
+      }
+
+    </mat-dialog-content>
+
+    <mat-dialog-actions class="indicator-form__actions">
+
+      @if (editing) {
+
+        <button
+          type="button"
+          class="btn btn-outline-danger"
+          [disabled]="saving || loading"
+          (click)="delete()">
+
+          <i class="bi bi-trash me-1" aria-hidden="true"></i>
+          Eliminar
+
+        </button>
+
+      }
+
+      <button
+        type="button"
+        class="btn btn-outline-secondary"
+        [disabled]="saving"
+        (click)="close()">
+
+        Cancelar
+
+      </button>
+
+      <button
+        type="submit"
+        class="btn-my-purple"
+        [disabled]="!canSave">
+
+        <i class="bi bi-check-lg me-1" aria-hidden="true"></i>
+
+        {{ saving ? 'Guardando...' : 'Guardar cambios' }}
+
+      </button>
+
+    </mat-dialog-actions>
+
+  </form>
+
+</section>

@@ -1,0 +1,142 @@
+/* HU-060B - Thematic component analysis */
+
+.thematic-chart {
+    margin-top: 4mm;
+}
+
+.thematic-intro {
+    color: #64748B;
+    font-size: 8pt;
+    line-height: 1.4;
+    margin: 1.5mm 0 3mm;
+    orphans: 2;
+    widows: 2;
+}
+
+.thematic-chart-row {
+    margin: 0 0 3mm;
+    padding: 2mm 0;
+    border-bottom: .2mm solid #E2E8F0;
+    break-inside: avoid;
+}
+
+.thematic-chart-label {
+    display: inline-block;
+    width: 77%;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    font-size: 9pt;
+    color: #00245D;
+}
+
+.thematic-chart-label span {
+    display: block;
+    font-size: 7.5pt;
+    color: #64748B;
+}
+
+.thematic-chart-value {
+    display: inline-block;
+    width: 20%;
+    vertical-align: top;
+    text-align: right;
+    font-size: 11pt;
+    font-weight: 700;
+    color: #00245D;
+}
+
+.thematic-missing {
+    color: #64748B;
+    font-size: 8pt;
+    font-weight: 400;
+}
+
+.thematic-vector-bar {
+    display: block;
+    margin-top: 2mm;
+}
+
+.thematic-axis {
+    display: flex;
+    justify-content: space-between;
+    color: #64748B;
+    font-size: 7.5pt;
+    break-inside: avoid;
+}
+
+.thematic-indicator-detail {
+    margin-top: 6mm;
+    break-inside: auto;
+}
+
+.thematic-indicator-detail > .ambit-continuation-label,
+.thematic-indicator-detail > .ambit-detail-heading,
+.thematic-indicator-detail > .ambit-table-description:first-of-type {
+    break-after: avoid;
+}
+
+.thematic-detail-table {
+    margin: 3mm 0 5mm;
+    break-inside: auto;
+}
+
+.thematic-detail-table thead {
+    display: table-header-group;
+    break-inside: avoid;
+    break-after: avoid;
+}
+
+.thematic-detail-table .thematic-group-header th {
+    border-left: 1mm solid #64748B;
+    color: #00245D;
+    text-align: left;
+    padding: 3mm;
+}
+
+.thematic-group-name {
+    font-size: 11pt;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.thematic-group-score {
+    display: block;
+    font-size: 9pt;
+    margin-top: 1mm;
+}
+
+.thematic-group-coverage {
+    color: #475569;
+    font-size: 8pt;
+    font-weight: 400;
+}
+
+.thematic-indicator-title {
+    display: block;
+    color: #00245D;
+    margin-bottom: 1mm;
+    overflow-wrap: anywhere;
+}
+
+.thematic-answer {
+    margin-top: 2mm;
+    color: #475569;
+    font-size: 8.5pt;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    orphans: 2;
+    widows: 2;
+}
+
+.thematic-detail-table .thematic-description-row td,
+.thematic-detail-table .thematic-empty-row td {
+    color: #64748B;
+    font-size: 8.5pt;
+    font-weight: 400;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.thematic-detail-table .thematic-description-row {
+    break-after: avoid;
+}

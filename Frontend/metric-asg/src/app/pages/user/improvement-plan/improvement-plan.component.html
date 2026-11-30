@@ -379,6 +379,7 @@
 
             <app-plan-action-card
                 [action]="action"
+                    [methodologyContext]="getMethodologyContext(action)"
                 [priorityLabel]="getPriorityLabel(action.priority)"
                 [statusLabel]="getStatusLabel(action.status)"
                 [canEdit]="canEditAction"
@@ -406,6 +407,9 @@
         [activeModal]="activeModal"
         [editingActionId]="editingActionId"
         [newAction]="newAction"
+        [indicatorOptions]="indicatorOptions"
+        [indicatorOptionsLoading]="indicatorOptionsLoading"
+        [indicatorOptionsAvailable]="indicatorOptionsAvailable"
         [editAction]="editAction"
         [saving]="saving"
         [updating]="updating"
@@ -423,6 +427,7 @@
 
     <app-plan-action-details
         [action]="selectedAction"
+        [methodologyContext]="getMethodologyContext(selectedAction)"
         [statusLabel]="getStatusLabel(selectedAction.status)"
         [priorityLabel]="getPriorityLabel(selectedAction.priority)"
         [canEdit]="canEditAction"

@@ -53,6 +53,13 @@ import { PlanActionModalComponent } from './plan-action-modal/plan-action-modal.
 import { PlanActionDetailsComponent } from './plan-action-details/plan-action-details.component';
 import { PlanDeleteConfirmationComponent } from './plan-delete-confirmation/plan-delete-confirmation.component';
 
+import {
+  PlanMethodologyContext,
+  buildPlanMethodologyContext,
+  buildPlanIndicatorOptions,
+  PlanIndicatorGroup
+} from './plan-methodology-context';
+
 @Component({
   selector: 'app-improvement-plan',
   standalone: true,
@@ -71,6 +78,33 @@ import { PlanDeleteConfirmationComponent } from './plan-delete-confirmation/plan
 export class ImprovementPlanComponent implements OnInit, OnDestroy {
   evaluationId: number | null = null;
   actions: ImprovementAction[] = [];
+
+  private methodologyContexts =
+    new Map<number, PlanMethodologyContext>();
+
+  indicatorOptions: PlanIndicatorGroup[] = [];
+  indicatorOptionsLoading = false;
+  indicatorOptionsAvailable = false;
+
+  getMethodologyContext(
+    action: ImprovementAction
+  ): PlanMethodologyContext | null {
+
+    if (
+      !this.hasValidContext ||
+      this.companyContext.selectedCompanyId() !==
+        this.activeCompanyId ||
+      action.evaluation_id !== this.evaluationId ||
+      action.indicator_id === null
+    ) {
+      return null;
+    }
+
+    return this.methodologyContexts.get(
+      action.indicator_id
+    ) ?? null;
+
+  }
 
   searchQuery = '';
   statusFilter: ImprovementStatus | 'ALL' = 'ALL';
@@ -197,6 +231,11 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
 
 
   private resetPlanContext(): void {
+
+    this.methodologyContexts.clear();
+    this.indicatorOptions = [];
+    this.indicatorOptionsLoading = false;
+    this.indicatorOptionsAvailable = false;
 
     this.contextReset$.next();
     this.requestedEvaluationId = null;
@@ -572,6 +611,8 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
 
           this.loadProgressMetrics();
 
+          this.loadMethodologyContext();
+
         },
 
         error: () => {
@@ -606,6 +647,69 @@ export class ImprovementPlanComponent implements OnInit, OnDestroy {
     }
 
     this.validateEvaluationContext();
+
+  }
+
+  private loadMethodologyContext(): void {
+
+    if (!this.hasValidContext || this.evaluationId === null) {
+      return;
+    }
+
+    const evaluationId = this.evaluationId;
+    const companyId = this.activeCompanyId;
+
+    this.methodologyContexts.clear();
+    this.indicatorOptions = [];
+    this.indicatorOptionsLoading = true;
+    this.indicatorOptionsAvailable = false;
+
+    const isCurrentRequest = (): boolean =>
+      this.hasValidContext &&
+      this.evaluationId === evaluationId &&
+      this.activeCompanyId === companyId &&
+      this.companyContext.selectedCompanyId() === companyId;
+
+    this.evaluationService
+      .getEvaluationResultById(evaluationId)
+      .pipe(
+        take(1),
+        takeUntil(this.contextReset$),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe({
+        next: result => {
+
+          if (!isCurrentRequest()) {
+            return;
+          }
+
+          this.indicatorOptionsLoading = false;
+
+          if (result.evaluation_id !== evaluationId) {
+            return;
+          }
+
+          this.methodologyContexts =
+            buildPlanMethodologyContext(result);
+
+          this.indicatorOptions =
+            buildPlanIndicatorOptions(result);
+
+          this.indicatorOptionsAvailable = true;
+
+        },
+        error: () => {
+
+          if (isCurrentRequest()) {
+            this.methodologyContexts.clear();
+            this.indicatorOptions = [];
+            this.indicatorOptionsLoading = false;
+            this.indicatorOptionsAvailable = false;
+          }
+
+        }
+      });
 
   }
 

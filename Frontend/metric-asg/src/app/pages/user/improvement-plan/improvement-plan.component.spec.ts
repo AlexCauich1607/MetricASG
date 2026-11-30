@@ -133,11 +133,21 @@ describe('ImprovementPlanComponent', () => {
     evaluationService =
       jasmine.createSpyObj<EvaluationService>(
         'EvaluationService',
-        ['getEvaluationHistory']
+        ['getEvaluationHistory', 'getEvaluationResultById']
       );
 
     evaluationService.getEvaluationHistory.and.returnValue(
       of(buildHistory([10, 11, 20]))
+    );
+
+    evaluationService.getEvaluationResultById.and.callFake(
+      evaluationId => of({
+        evaluation_id: evaluationId,
+        date: '2026-11-20',
+        global_score: 7.5,
+        global_maturity_level: 'Intermedio',
+        ambits: []
+      })
     );
 
     await TestBed.configureTestingModule({
@@ -3358,6 +3368,680 @@ describe('ImprovementPlanComponent', () => {
     fixture.detectChanges();
     expect(improvementActionService.deleteAction).toHaveBeenCalledOnceWith(10, 5);
     expect(component.actions).toEqual([]);
+  });
+
+
+
+  describe('HU-060B methodological context isolation', () => {
+
+    function enrichedResult(evaluationId: number) {
+
+      return {
+        evaluation_id: evaluationId,
+        methodology_id: 2,
+        methodology_version: '1.0',
+        date: '2026-11-20',
+        global_score: 8,
+        global_maturity_level: 'Intermedio',
+        ambits: [{
+          ambit_id: 1,
+          ambit_name: 'Ambiental',
+          letter: 'A',
+          color: '#5D9732',
+          score: 8,
+          maturity_level: 'Intermedio',
+          maturity_color: '#315D91',
+          feedback: '',
+          components: [{
+            component_id: 51,
+            name: 'Energy management',
+            description: 'Component description',
+            display_order: 1,
+            score: 8,
+            indicator_count: 1,
+            answered_count: 1,
+            indicators: [{
+              indicator_id: 101,
+              title: 'Energy efficiency',
+              question: 'Energy question',
+              score: 8,
+              maturity_level_id: 2,
+              maturity_level: 'Intermedio',
+              maturity_color: '#315D91',
+              indicator_answer_id: 201,
+              answer_text: 'Recorded answer'
+            }]
+          }],
+          unassigned_indicators: []
+        }]
+      };
+
+    }
+
+
+    function thematicAction(evaluationId: number) {
+
+      return {
+        id: 20,
+        evaluation_id: evaluationId,
+        indicator_id: 101,
+        title: 'Monitoring',
+        gap_description: 'Gap',
+        description: 'Action',
+        priority: 'HIGH' as const,
+        responsible: 'Operations',
+        target_date: '2026-12-15',
+        status: 'PENDING' as const,
+        created_at: '2026-11-20',
+        updated_at: '2026-11-20'
+      };
+
+    }
+
+    it('resolves authorized methodological context', () => {
+
+      evaluationService.getEvaluationResultById.and.returnValue(
+        of(enrichedResult(10))
+      );
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '10' })
+      );
+
+      expect(component.evaluationId).toBe(10);
+
+      const context = component.getMethodologyContext(
+        thematicAction(10)
+      );
+
+      expect(context).not.toBeNull();
+      expect(context?.indicatorId).toBe(101);
+      expect(context?.componentId).toBe(51);
+      expect(context?.indicatorTitle).toBe('Energy efficiency');
+
+    });
+
+    it('should cancel pending methodological results when changing evaluations', () => {
+
+      const previous = new Subject<
+        ReturnType<typeof enrichedResult>
+      >();
+
+      const current = enrichedResult(20);
+
+      current.ambits[0].components[0].name =
+        'Current energy component';
+
+      evaluationService.getEvaluationResultById.and.callFake(
+        evaluationId =>
+          evaluationId === 10
+            ? previous.asObservable()
+            : of(current)
+      );
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '10' })
+      );
+
+      expect(previous.observed).toBeTrue();
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '20' })
+      );
+
+      expect(previous.observed).toBeFalse();
+      expect(component.evaluationId).toBe(20);
+
+      previous.next(enrichedResult(10));
+
+      expect(
+        component.getMethodologyContext(thematicAction(10))
+      ).toBeNull();
+
+      expect(
+        component.getMethodologyContext(thematicAction(20))
+          ?.componentName
+      ).toBe('Current energy component');
+
+      previous.complete();
+
+    });
+
+    it('clears previously loaded methodological context', () => {
+
+      evaluationService.getEvaluationResultById.and.callFake(
+        evaluationId => of(enrichedResult(evaluationId))
+      );
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '10' })
+      );
+
+      expect(
+        component.getMethodologyContext(thematicAction(10))
+      ).not.toBeNull();
+
+      const pending = new Subject<
+        ReturnType<typeof enrichedResult>
+      >();
+
+      evaluationService.getEvaluationResultById.and.returnValue(
+        pending.asObservable()
+      );
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '20' })
+      );
+
+      expect(
+        component.getMethodologyContext(thematicAction(10))
+      ).toBeNull();
+
+      expect(
+        component.getMethodologyContext(thematicAction(20))
+      ).toBeNull();
+
+      pending.next(enrichedResult(20));
+
+      expect(
+        component.getMethodologyContext(thematicAction(20))
+      ).not.toBeNull();
+
+      pending.complete();
+
+    });
+
+    it('preserves plan availability when methodology loading fails', () => {
+
+      evaluationService.getEvaluationResultById.and.returnValue(
+        throwError(() => new Error('Metadata unavailable'))
+      );
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '10' })
+      );
+
+      expect(component.evaluationId).toBe(10);
+
+      expect(
+        component.getMethodologyContext(thematicAction(10))
+      ).toBeNull();
+
+      expect(component.errorMessage).toBeNull();
+
+      expect(
+        improvementActionService.getActions
+      ).toHaveBeenCalledWith(10);
+
+      expect(
+        improvementActionService.getProgressMetrics
+      ).toHaveBeenCalledWith(10);
+
+    });
+
+    it('rejects results belonging to a different evaluation', () => {
+
+      evaluationService.getEvaluationResultById.and.returnValue(
+        of(enrichedResult(999))
+      );
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '10' })
+      );
+
+      expect(component.evaluationId).toBe(10);
+
+      expect(
+        component.getMethodologyContext(thematicAction(10))
+      ).toBeNull();
+
+    });
+
+    it('cancels pending methodology requests on destruction', () => {
+
+      const pending = new Subject<
+        ReturnType<typeof enrichedResult>
+      >();
+
+      evaluationService.getEvaluationResultById.and.returnValue(
+        pending.asObservable()
+      );
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '10' })
+      );
+
+      expect(pending.observed).toBeTrue();
+
+      fixture.destroy();
+
+      expect(pending.observed).toBeFalse();
+
+      pending.complete();
+
+    });
+
+
+
+    function loadSelectableIndicators(): void {
+
+      const result = enrichedResult(10);
+
+      const first =
+        result.ambits[0].components[0].indicators[0];
+
+      result.ambits[0].components[0].indicators.push({
+        ...first,
+        indicator_id: 102,
+        title: 'Water consumption',
+        indicator_answer_id: 202
+      });
+
+      result.ambits[0].components[0].indicator_count = 2;
+      result.ambits[0].components[0].answered_count = 2;
+
+      evaluationService.getEvaluationResultById.and.returnValue(
+        of(result)
+      );
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '10' })
+      );
+
+      fixture.detectChanges();
+
+    }
+
+    function chooseIndicator(
+      selectorId: string,
+      label: string
+    ): void {
+
+      const select: HTMLSelectElement =
+        fixture.nativeElement.querySelector(
+          '#' + selectorId
+        );
+
+      expect(select).not.toBeNull();
+      expect(select.disabled).toBeFalse();
+
+      const option = Array.from(select.options).find(
+        item => item.textContent?.trim() === label
+      );
+
+      expect(option).toBeDefined();
+
+      if (!option) {
+        throw new Error('Indicator option not found');
+      }
+
+      select.value = option.value;
+
+      select.dispatchEvent(new Event('change'));
+
+      fixture.detectChanges();
+
+    }
+
+    it('should create an action with a selected indicator', async () => {
+
+      loadSelectableIndicators();
+
+      improvementActionService.createAction.and.returnValue(
+        of({ ...action, indicator_id: 101 })
+      );
+
+      component.toggleCreateForm();
+
+      component.newAction = {
+        indicator_id: null,
+        title: 'Monitoring',
+        gap_description: 'Registered gap',
+        description: 'Action description',
+        priority: 'HIGH',
+        responsible: 'Operations',
+        target_date: '2026-12-15'
+      };
+
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      chooseIndicator(
+        'actionIndicator',
+        'Energy management - Energy efficiency'
+      );
+
+      expect(component.newAction.indicator_id).toBe(101);
+
+      component.createAction();
+
+      expect(
+        improvementActionService.createAction
+      ).toHaveBeenCalledWith(
+        10,
+        jasmine.objectContaining({
+          indicator_id: 101
+        })
+      );
+
+    });
+
+    it('should preselect an existing indicator when editing', async () => {
+
+      loadSelectableIndicators();
+
+      component.startEditing({
+        ...action,
+        indicator_id: 101
+      });
+
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const select: HTMLSelectElement =
+        fixture.nativeElement.querySelector(
+          '#editActionIndicator'
+        );
+
+      expect(component.editAction.indicator_id).toBe(101);
+
+      expect(
+        select.selectedOptions[0].textContent?.trim()
+      ).toBe('Energy management - Energy efficiency');
+
+    });
+
+    it('should persist reassigned indicator identifiers', async () => {
+
+      loadSelectableIndicators();
+
+      improvementActionService.updateAction.and.returnValue(
+        of({ ...action, indicator_id: 102 })
+      );
+
+      component.startEditing({
+        ...action,
+        indicator_id: 101
+      });
+
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      chooseIndicator(
+        'editActionIndicator',
+        'Energy management - Water consumption'
+      );
+
+      expect(component.editAction.indicator_id).toBe(102);
+
+      component.updateAction();
+
+      expect(
+        improvementActionService.updateAction
+      ).toHaveBeenCalledWith(
+        10,
+        action.id,
+        jasmine.objectContaining({
+          indicator_id: 102
+        })
+      );
+
+    });
+
+    it('should allow unlinking an existing indicator', async () => {
+
+      loadSelectableIndicators();
+
+      improvementActionService.updateAction.and.returnValue(
+        of({ ...action, indicator_id: null })
+      );
+
+      component.startEditing({
+        ...action,
+        indicator_id: 101
+      });
+
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      chooseIndicator(
+        'editActionIndicator',
+        'Sin indicador asociado'
+      );
+
+      expect(component.editAction.indicator_id).toBeNull();
+
+      component.updateAction();
+
+      expect(
+        improvementActionService.updateAction
+      ).toHaveBeenCalledWith(
+        10,
+        action.id,
+        jasmine.objectContaining({
+          indicator_id: null
+        })
+      );
+
+    });
+
+    it('should preserve association when indicator loading fails', async () => {
+
+      evaluationService.getEvaluationResultById.and.returnValue(
+        throwError(() => new Error('Catalog unavailable'))
+      );
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '10' })
+      );
+
+      fixture.detectChanges();
+
+      component.startEditing({
+        ...action,
+        indicator_id: 101
+      });
+
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const select: HTMLSelectElement =
+        fixture.nativeElement.querySelector(
+          '#editActionIndicator'
+        );
+
+      expect(select.disabled).toBeTrue();
+      expect(component.editAction.indicator_id).toBe(101);
+
+      improvementActionService.updateAction.and.returnValue(
+        of({ ...action, indicator_id: 101 })
+      );
+
+      component.updateAction();
+
+      expect(
+        improvementActionService.updateAction
+      ).toHaveBeenCalledWith(
+        10,
+        action.id,
+        jasmine.objectContaining({
+          indicator_id: 101
+        })
+      );
+
+    });
+
+    it('should preserve selection after a failed update', () => {
+
+      loadSelectableIndicators();
+
+      improvementActionService.updateAction.and.returnValue(
+        throwError(() => new Error('Update failed'))
+      );
+
+      component.startEditing({
+        ...action,
+        indicator_id: 101
+      });
+
+      component.editAction.indicator_id = 102;
+
+      component.updateAction();
+
+      expect(component.editAction.indicator_id).toBe(102);
+      expect(component.activeModal).toBe('edit');
+      expect(component.editError).not.toBeNull();
+
+    });
+
+    it('should cancel pending indicator options when changing companies', () => {
+
+      const pending = new Subject<
+        ReturnType<typeof enrichedResult>
+      >();
+
+      evaluationService.getEvaluationResultById.and.returnValue(
+        pending.asObservable()
+      );
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '10' })
+      );
+
+      expect(pending.observed).toBeTrue();
+      expect(component.indicatorOptionsLoading).toBeTrue();
+
+      selectedCompanyId.set(2);
+
+      TestBed.flushEffects();
+
+      fixture.detectChanges();
+
+      expect(pending.observed).toBeFalse();
+
+      pending.next(enrichedResult(10));
+
+      expect(component.indicatorOptions).toEqual([]);
+      expect(component.indicatorOptionsAvailable).toBeFalse();
+      expect(component.indicatorOptionsLoading).toBeFalse();
+
+      expect(
+        component.getMethodologyContext(thematicAction(10))
+      ).toBeNull();
+
+      pending.complete();
+
+    });
+
+    it('should clear loaded indicator options on company change', () => {
+
+      loadSelectableIndicators();
+
+      expect(component.indicatorOptions.length).toBeGreaterThan(0);
+
+      selectedCompanyId.set(2);
+
+      TestBed.flushEffects();
+
+      fixture.detectChanges();
+
+      expect(component.indicatorOptions).toEqual([]);
+      expect(component.indicatorOptionsAvailable).toBeFalse();
+
+      expect(
+        component.getMethodologyContext(thematicAction(10))
+      ).toBeNull();
+
+    });
+
+    it('should reject late indicator responses before company effects run', () => {
+
+      const pending = new Subject<
+        ReturnType<typeof enrichedResult>
+      >();
+
+      evaluationService.getEvaluationResultById.and.returnValue(
+        pending.asObservable()
+      );
+
+      routeParams.next(
+        convertToParamMap({ evaluationId: '10' })
+      );
+
+      expect(pending.observed).toBeTrue();
+
+      selectedCompanyId.set(2);
+
+      pending.next(enrichedResult(10));
+
+      expect(component.indicatorOptions).toEqual([]);
+      expect(component.indicatorOptionsAvailable).toBeFalse();
+
+      expect(
+        component.getMethodologyContext(thematicAction(10))
+      ).toBeNull();
+
+      TestBed.flushEffects();
+
+      fixture.detectChanges();
+
+      expect(component.indicatorOptions).toEqual([]);
+
+      pending.complete();
+
+    });
+
+    it('preserves authorized evaluation identifiers', () => {
+
+      const action = {
+        id: 20,
+        evaluation_id: 10,
+        indicator_id: 101,
+        title: 'Monitoring',
+        gap_description: 'Gap',
+        description: 'Action',
+        priority: 'HIGH' as const,
+        responsible: 'Operations',
+        target_date: '2026-12-15',
+        status: 'PENDING' as const,
+        created_at: '2026-11-20',
+        updated_at: '2026-11-20'
+      };
+
+      evaluationService.getEvaluationResultById.and.returnValue(
+        of(enrichedResult(10))
+      );
+
+      component.ngOnInit();
+
+      expect(
+        component.getMethodologyContext({
+          ...action,
+          evaluation_id: 999
+        })
+      ).toBeNull();
+
+      expect(
+        component.getMethodologyContext({
+          ...action,
+          indicator_id: null
+        })
+      ).toBeNull();
+
+      expect(
+        component.getMethodologyContext({
+          ...action,
+          indicator_id: 999
+        })
+      ).toBeNull();
+
+    });
+
   });
 
 });

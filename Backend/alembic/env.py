@@ -9,6 +9,7 @@ import app.models.reevaluation_reminder_model
 import app.models.notification_preference_model
 import app.models.evaluation_evidence_model
 import app.models.ambit_model
+import app.models.ambit_component_model
 import app.models.company_relationship_model
 import app.models.company_sector_model
 import app.models.company_sizes_model

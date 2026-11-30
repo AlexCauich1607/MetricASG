@@ -12,6 +12,13 @@ from app.models.ai_explanation_request import (
 
 class AIRecommendationGap(BaseModel):
     indicator_id: int | None = Field(default=None, gt=0)
+    indicator_title: str | None = None
+    indicator_score: float | None = None
+    ambit_id: int | None = Field(default=None, gt=0)
+    ambit_name: str | None = None
+    component_id: int | None = Field(default=None, gt=0)
+    component_name: str | None = None
+    component_description: str | None = None
     indicator_question: str | None = None
     indicator_answer: str | None = None
     maturity_level: str | None = None

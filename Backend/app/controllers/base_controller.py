@@ -30,6 +30,8 @@ class BaseController:
     model: Type = None
     prefix: str = None
     service_class = BaseService
+    create_schema = None
+    update_schema = None
 
     read_only_admin: bool =  False
     read_all_only_admin: bool = False
@@ -43,6 +45,17 @@ class BaseController:
             raise Exception("Debes definir 'model' y 'prefix' en la clase hija.")
 
         self.Schema = generate_schema(self.model)
+        CreateSchema = self.create_schema or Dict[str, Any]
+        UpdateSchema = self.update_schema or Dict[str, Any]
+
+        def payload_dict(data):
+            if isinstance(data, dict):
+                return data
+
+            if hasattr(data, "model_dump"):
+                return data.model_dump(exclude_unset=True)
+
+            return data.dict(exclude_unset=True)
         read_all_dependencies = (
             [Depends(require_admin)]
             if self.read_all_only_admin
@@ -101,10 +114,11 @@ class BaseController:
             dependencies=create_dependencies,
         )
         def create(
-            data: Dict[str, Any],
+            data: CreateSchema,
             db: Session = Depends(get_db),
             current_user = Depends(get_current_user),
         ):
+            data = payload_dict(data)
             service = self.service_class(self.model, db)
 
             if getattr(service, "requires_actor", False):
@@ -122,10 +136,11 @@ class BaseController:
         )
         def update(
             item_id: int,
-            data: Dict[str, Any],
+            data: UpdateSchema,
             db: Session = Depends(get_db),
             current_user = Depends(get_current_user),
         ):
+            data = payload_dict(data)
             service = self.service_class(self.model, db)
 
             if getattr(service, "requires_actor", False):

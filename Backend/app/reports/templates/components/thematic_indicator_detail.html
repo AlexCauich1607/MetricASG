@@ -1,0 +1,441 @@
+
+{% macro indicator_rows(indicators) %}
+
+    {% for indicator in indicators %}
+
+    <tr class="thematic-indicator-row">
+
+        <td>{{ indicator.code }}</td>
+
+        <td>
+
+            {% if indicator.title %}
+
+            <strong class="thematic-indicator-title">
+                {{ indicator.title }}
+            </strong>
+
+            {% endif %}
+
+            <div>
+                {{ indicator.question or "Pregunta no disponible" }}
+            </div>
+
+            {% if indicator.answer_text %}
+
+            <div class="thematic-answer">
+
+                <b>Respuesta registrada:</b>
+                {{ indicator.answer_text }}
+
+            </div>
+
+            {% endif %}
+
+        </td>
+
+        <td class="indicator-maturity"
+            style="color: {{ indicator.maturity_color }};">
+
+            {{ indicator.maturity or "N/D" }}
+
+        </td>
+
+        <td>
+
+            {% if indicator.score is not none %}
+
+                {{ "%.2f" | format(indicator.score) }}
+
+            {% else %}
+
+                N/D
+
+            {% endif %}
+
+        </td>
+
+    </tr>
+
+    {% endfor %}
+
+{% endmacro %}
+
+{% macro reading_group(name, description, indicators, score,
+                       is_component, detail) %}
+
+<div class="thematic-reading-group">
+
+    {% if name %}
+    <div class="thematic-reading-header"
+         style="background: {{ detail.tint }};
+                border-left-color: {{ detail.color }};">
+
+        <div class="thematic-group-name">
+            {{ name }}
+        </div>
+
+        {% if is_component %}
+
+        <div class="thematic-group-score">
+
+            {% if score is not none %}
+
+                {{ "%.2f" | format(score) }}
+                / {{ detail.maximum }}
+
+            {% else %}
+
+                Sin datos
+
+            {% endif %}
+
+        </div>
+
+        {% endif %}
+
+        <div class="thematic-group-coverage">
+
+            {{ indicators | length }}
+            {{ "indicador" if indicators | length == 1
+               else "indicadores" }}
+
+        </div>
+
+    </div>
+
+    {% endif %}
+
+    {% if description %}
+
+    <p class="thematic-reading-description">
+        {{ description }}
+    </p>
+
+    {% endif %}
+
+    {% for indicator in indicators %}
+
+    <div class="thematic-reading-indicator">
+
+        <div class="thematic-reading-meta">
+
+            {{ indicator.code }} &middot;
+
+            {{ indicator.maturity or "N/D" }}
+            &middot;
+
+            {% if indicator.score is not none %}
+
+                {{ "%.2f" | format(indicator.score) }}
+                / {{ detail.maximum }}
+
+            {% else %}
+
+                N/D
+
+            {% endif %}
+
+        </div>
+
+        {% if indicator.title %}
+
+        <strong class="thematic-indicator-title">
+
+            {{ indicator.title }}
+
+        </strong>
+
+        {% endif %}
+
+        <p class="thematic-reading-question">
+
+            {{ indicator.question or "Pregunta no disponible" }}
+
+        </p>
+
+        {% if indicator.answer_text %}
+
+        <div class="thematic-answer">
+
+            <b>Respuesta registrada:</b>
+            {{ indicator.answer_text }}
+
+        </div>
+
+        {% endif %}
+
+    </div>
+
+    {% else %}
+
+    <p class="thematic-intro">
+
+        Este componente no tiene indicadores configurados.
+
+    </p>
+
+    {% endfor %}
+
+</div>
+
+{% endmacro %}
+
+{% macro group_table(name, description, indicators, score,
+                     is_component, detail) %}
+
+{% set layout = namespace(
+    extended=(description or '') | length > 450
+) %}
+
+{% for indicator in indicators %}
+
+    {% set content_length =
+        ((indicator.title or '') | length)
+        + ((indicator.question or '') | length)
+        + ((indicator.answer_text or '') | length)
+    %}
+
+    {% if content_length > 800 %}
+
+        {% set layout.extended = true %}
+
+    {% endif %}
+
+{% endfor %}
+
+{% if layout.extended %}
+
+    {{ reading_group(
+        name, description, indicators, score,
+        is_component, detail
+    ) }}
+
+{% else %}
+
+
+<table class="ambit-indicator-table thematic-detail-table">
+
+    <colgroup>
+        <col style="width: 12%;">
+        <col style="width: 56%;">
+        <col style="width: 20%;">
+        <col style="width: 12%;">
+    </colgroup>
+
+    <thead>
+
+        {% if name %}
+        <tr class="thematic-group-header">
+
+            <th colspan="4"
+                style="background: {{ detail.tint }};
+                       border-left-color: {{ detail.color }};">
+
+                <div class="thematic-group-name">
+
+                    {{ name }}
+
+                    {% if is_component %}
+
+                        <span class="thematic-group-score">
+
+                            {% if score is not none %}
+                                {{ "%.2f" | format(score) }}
+                                / {{ detail.maximum }}
+                            {% else %}
+                                Sin datos
+                            {% endif %}
+
+                        </span>
+
+                    {% endif %}
+
+                </div>
+
+                <div class="thematic-group-coverage">
+
+                    {{ indicators | length }}
+                    {{ "indicador" if indicators | length == 1
+                       else "indicadores" }}
+
+                </div>
+
+            </th>
+
+        </tr>
+
+        {% endif %}
+
+        <tr class="ambit-column-header">
+
+            <th>C&oacute;digo</th>
+            <th>Indicador evaluado</th>
+            <th>Nivel de madurez</th>
+            <th>Puntos</th>
+
+        </tr>
+
+    </thead>
+
+    <tbody>
+
+        {% if description %}
+
+        <tr class="thematic-description-row">
+
+            <td colspan="4">{{ description }}</td>
+
+        </tr>
+
+        {% endif %}
+
+        {% if indicators %}
+
+            {{ indicator_rows(indicators) }}
+
+        {% else %}
+
+        <tr class="thematic-empty-row">
+
+            <td colspan="4">
+
+                Este componente no tiene indicadores
+                configurados.
+
+            </td>
+
+        </tr>
+
+        {% endif %}
+
+    </tbody>
+
+</table>
+
+{% endif %}
+
+{% endmacro %}
+
+
+<div class="thematic-indicator-detail">
+
+    <div class="ambit-continuation-label">
+
+        {{ detail.name }} / Detalle de indicadores
+
+    </div>
+
+    <h3 class="ambit-detail-heading"
+        id="indicator-detail-{{ detail.letter }}">
+
+        Preguntas y resultados
+
+    </h3>
+
+    <p class="ambit-table-description">
+
+        {% if detail.has_components %}
+        Indicadores agrupados por componente.
+        {% else %}
+        Resultados individuales de los indicadores.
+        {% endif %}
+        N/D identifica informaci&oacute;n no disponible.
+
+    </p>
+
+    {% for component in detail.thematic_components %}
+
+        {{ group_table(
+            component.name,
+            component.description,
+            component.indicators,
+            component.score,
+            true,
+            detail
+        ) }}
+
+    {% endfor %}
+
+    {% if detail.unassigned_indicators %}
+
+        {{ group_table(
+            "Sin componente" if detail.has_components else none,
+            none,
+            detail.unassigned_indicators,
+            none,
+            false,
+            detail
+        ) }}
+
+    {% endif %}
+
+    <div class="ambit-distribution"
+         style="background: {{ detail.tint }};">
+
+        <div class="ambit-distribution-title">
+
+            Distribuci&oacute;n por nivel de madurez
+
+        </div>
+
+        <div class="ambit-distribution-items">
+
+            {% for level in detail.distribution %}
+
+            <div class="ambit-distribution-item">
+
+                <div class="ambit-distribution-value"
+                     style="color: {{ level.color }};">
+
+                    {{ level.count }}
+
+                </div>
+
+                <div class="ambit-distribution-name">
+
+                    {{ level.name }}
+
+                </div>
+
+            </div>
+
+            {% endfor %}
+
+        </div>
+
+    </div>
+
+    <p class="ambit-table-description">
+
+        {{ detail.indicators | length }}
+        {{ "indicador" if detail.indicators | length == 1
+           else "indicadores" }}
+        con puntuaci&oacute;n disponible.
+
+        Escala documentada de {{ method_notes.minimum }}
+        a {{ detail.maximum }} puntos.
+
+    </p>
+
+    <div class="ambit-navigation">
+
+        <a href="#ambit-performance-{{ detail.letter }}">
+
+            Volver al desempe&ntilde;o del &aacute;mbito
+
+        </a>
+
+        <a href="#asg-performance">
+
+            Desempe&ntilde;o ASG general
+
+        </a>
+
+        <a href="#report-index">Volver al &iacute;ndice</a>
+
+
+
+    </div>
+
+</div>

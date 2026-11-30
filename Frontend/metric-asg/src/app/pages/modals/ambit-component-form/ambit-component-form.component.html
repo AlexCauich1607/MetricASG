@@ -1,0 +1,131 @@
+<section class="component-form">
+
+  <header class="component-form__header">
+    <h2 mat-dialog-title>
+      {{ editing ? 'Editar componente' : 'Nuevo componente' }}
+    </h2>
+
+    <p class="component-form__context">
+      {{ data.ambitName }}
+    </p>
+  </header>
+
+  <form [formGroup]="form" (ngSubmit)="save()">
+
+    <mat-dialog-content>
+
+      <div class="mb-3">
+        <label
+          for="component-name"
+          class="form-label fw-semibold">
+          Nombre del componente
+        </label>
+
+        <input
+          id="component-name"
+          type="text"
+          class="form-control"
+          formControlName="name"
+          maxlength="150"
+          autocomplete="off"
+          aria-describedby="component-name-help"
+          [attr.aria-invalid]="
+            form.get('name')?.invalid &&
+            form.get('name')?.touched
+          "
+          placeholder="Ej. Gestión energética"
+        />
+
+        <small
+          id="component-name-help"
+          class="text-muted">
+          Máximo 150 caracteres.
+        </small>
+
+        @if (
+          form.get('name')?.invalid &&
+          form.get('name')?.touched
+        ) {
+          <p class="component-form__error" role="alert">
+            Introduce un nombre válido.
+          </p>
+        }
+      </div>
+
+      <div class="mb-3">
+        <label
+          for="component-description"
+          class="form-label fw-semibold">
+          Descripción (opcional)
+        </label>
+
+        <textarea
+          id="component-description"
+          class="form-control"
+          formControlName="description"
+          rows="4"
+          placeholder="Describe el alcance del componente">
+        </textarea>
+      </div>
+
+      <div class="mb-3">
+        <label
+          for="component-order"
+          class="form-label fw-semibold">
+          Orden de visualización
+        </label>
+
+        <input
+          id="component-order"
+          type="number"
+          class="form-control"
+          formControlName="display_order"
+          min="0"
+          max="2147483647"
+          step="1"
+          aria-describedby="component-order-help"
+          [attr.aria-invalid]="
+            form.get('display_order')?.invalid &&
+            form.get('display_order')?.touched
+          "
+        />
+
+        <small
+          id="component-order-help"
+          class="text-muted">
+          Los valores menores aparecen primero.
+        </small>
+
+        @if (
+          form.get('display_order')?.invalid &&
+          form.get('display_order')?.touched
+        ) {
+          <p class="component-form__error" role="alert">
+            Introduce un número entero no negativo.
+          </p>
+        }
+      </div>
+
+    </mat-dialog-content>
+
+    <mat-dialog-actions class="component-form__actions">
+
+      <button
+        type="button"
+        class="btn btn-outline-secondary"
+        (click)="close()">
+        Cancelar
+      </button>
+
+      <button
+        type="submit"
+        class="btn-my-purple">
+        <i class="bi bi-check-lg me-1" aria-hidden="true"></i>
+        Guardar
+      </button>
+
+    </mat-dialog-actions>
+
+  </form>
+
+</section>

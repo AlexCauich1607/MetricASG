@@ -8,6 +8,61 @@ from app.services.evaluations_service import EvaluationService
 from app.services.improvement_action_service import ImprovementActionService
 
 
+def prepare_indicator(indicator: dict) -> dict:
+    title = indicator.get("title")
+
+    return {
+        "indicator_id": indicator["indicator_id"],
+        "title": (
+            (title.strip() or None)
+            if isinstance(title, str)
+            else None
+        ),
+        "question": indicator.get("question"),
+        "score": indicator.get("score"),
+        "maturity_level": indicator.get("maturity_level"),
+    }
+
+
+def prepare_thematic_ambit(ambit: dict) -> dict:
+    components = ambit.get("components") or []
+    unassigned = ambit.get("unassigned_indicators") or []
+
+    has_titles = any(
+        isinstance(item.get("title"), str)
+        and bool(item["title"].strip())
+        for item in unassigned
+    )
+
+    if not components and not has_titles:
+        return {
+            "components": [],
+            "unassigned_indicators": [],
+        }
+
+    return {
+        "components": [
+            {
+                "component_id": component["component_id"],
+                "name": component["name"],
+                "description": component.get("description"),
+                "score": component.get("score"),
+                "indicator_count": component["indicator_count"],
+                "answered_count": component["answered_count"],
+                "indicators": [
+                    prepare_indicator(indicator)
+                    for indicator in component["indicators"]
+                ],
+            }
+            for component in components
+        ],
+        "unassigned_indicators": [
+            prepare_indicator(indicator)
+            for indicator in unassigned
+        ],
+    }
+
+
 class AIExplanationContextService:
     """Construye el contexto autorizado para generar explicaciones ASG."""
 
@@ -70,6 +125,7 @@ class AIExplanationContextService:
                     "score": ambit["score"],
                     "maturity_level": ambit["maturity_level"],
                     "feedback": ambit["feedback"],
+                    **prepare_thematic_ambit(ambit),
                 }
                 for ambit in results["ambits"]
             ],
