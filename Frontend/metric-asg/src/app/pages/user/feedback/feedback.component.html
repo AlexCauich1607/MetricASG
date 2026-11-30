@@ -296,7 +296,7 @@
         <section
           class="asg-card"
           aria-labelledby="feedback-ai-title"
-          [attr.aria-busy]="aiState().status === 'loading'">
+          [attr.aria-busy]="aiState().status === 'loading' || isGeneratingRecommendations()">
 
           <h2 id="feedback-ai-title">
             Recomendaciones generadas con IA
@@ -306,6 +306,49 @@
             Propuestas de mejora basadas en tu evaluación ASG.
             Requieren revisión humana antes de incorporarse al plan.
           </p>
+
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <button
+              type="button"
+              class="asg-btn asg-btn--primary"
+              [disabled]="!canGenerateRecommendations()"
+              (click)="generateRecommendations()">
+
+              @if (isGeneratingRecommendations()) {
+                <span
+                  class="spinner-border spinner-border-sm"
+                  aria-hidden="true">
+                </span>
+
+                Generando recomendaciones...
+              } @else {
+                <i
+                  class="bi bi-stars"
+                  aria-hidden="true">
+                </i>
+
+                Generar recomendaciones IA
+              }
+            </button>
+          </div>
+
+          @if (isGeneratingRecommendations()) {
+            <p role="status">
+              Hay una generación de recomendaciones IA en curso.
+            </p>
+          }
+
+          @if (generationFeedback(); as feedback) {
+            @if (feedback.status === 'error') {
+              <p class="alert alert-danger" role="alert">
+                {{ feedback.message }}
+              </p>
+            } @else {
+              <p class="alert alert-success" role="status">
+                {{ feedback.message }}
+              </p>
+            }
+          }
 
           @switch (aiState().status) {
             @case ('loading') {

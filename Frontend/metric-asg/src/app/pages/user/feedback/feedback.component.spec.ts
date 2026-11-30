@@ -27,7 +27,8 @@ import { ResultEvaluation } from
 
 import {
   AIRecommendation,
-  AIRecommendationListResponse
+  AIRecommendationListResponse,
+  AIRecommendationGenerationResponse
 } from '../../../models/ai_recommendation';
 
 import { AIRecommendationService } from
@@ -761,5 +762,241 @@ describe('FeedbackComponent', () => {
 
     expect(component.aiState().status).toBe('error');
     expect(component.results()).toEqual(companyAResults);
+  });
+
+  // HU-060C T03: explicit AI recommendation generation.
+
+  function generationResponse(
+    evaluationId = 10
+  ): AIRecommendationGenerationResponse {
+    return {
+      evaluation_id: evaluationId,
+      generated_by_ai: true,
+      requires_human_approval: true,
+      recommendations: [aiRecommendation]
+    };
+  }
+
+  it('should not automatically generate AI recommendations', async () => {
+    await selectCompany(3);
+
+    expect(component.canGenerateRecommendations()).toBeTrue();
+    expect(aiService.generateRecommendations).not.toHaveBeenCalled();
+  });
+
+  it('should generate recommendations and reload persisted proposals', async () => {
+    aiService.generateRecommendations.and.returnValue(
+      of(generationResponse())
+    );
+
+    aiService.getRecommendations.and.returnValues(
+      of({
+        evaluation_id: 10,
+        recommendations: []
+      }),
+      of({
+        evaluation_id: 10,
+        recommendations: [aiRecommendation]
+      })
+    );
+
+    await selectCompany(3);
+
+    component.generateRecommendations();
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(aiService.generateRecommendations)
+      .toHaveBeenCalledOnceWith(10);
+
+    expect(aiService.getRecommendations)
+      .toHaveBeenCalledTimes(2);
+
+    expect(component.aiRecommendations())
+      .toEqual([aiRecommendation]);
+
+    expect(component.generationFeedback()?.status)
+      .toBe('success');
+
+    expect(aiService.reviewRecommendation)
+      .not.toHaveBeenCalled();
+  });
+
+  it('should block duplicate generation requests', async () => {
+    const pending = new Subject<AIRecommendationGenerationResponse>();
+
+    aiService.generateRecommendations.and.returnValue(
+      pending.asObservable()
+    );
+
+    await selectCompany(3);
+
+    component.generateRecommendations();
+    component.generateRecommendations();
+
+    expect(aiService.generateRecommendations)
+      .toHaveBeenCalledTimes(1);
+
+    expect(component.isGeneratingRecommendations()).toBeTrue();
+    expect(component.canGenerateRecommendations()).toBeFalse();
+
+    pending.next(generationResponse());
+    pending.complete();
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.isGeneratingRecommendations()).toBeFalse();
+  });
+
+  it('should not generate recommendations for collaborators', async () => {
+    selectedRole.set('COLLABORATOR');
+
+    await selectCompany(3);
+
+    component.generateRecommendations();
+
+    expect(component.canGenerateRecommendations()).toBeFalse();
+
+    expect(aiService.generateRecommendations)
+      .not.toHaveBeenCalled();
+  });
+
+  it('should not generate recommendations without an evaluation', async () => {
+    await fixture.whenStable();
+
+    component.generateRecommendations();
+
+    expect(aiService.generateRecommendations)
+      .not.toHaveBeenCalled();
+  });
+
+  it('should preserve existing recommendations when AI is unavailable', async () => {
+    aiService.getRecommendations.and.returnValue(of({
+      evaluation_id: 10,
+      recommendations: [aiRecommendation]
+    }));
+
+    aiService.generateRecommendations.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 503 }))
+    );
+
+    await selectCompany(3);
+
+    component.generateRecommendations();
+
+    expect(component.generationFeedback()?.status)
+      .toBe('error');
+
+    expect(component.generationFeedback()?.message)
+      .toContain('no está disponible');
+
+    expect(component.aiRecommendations())
+      .toEqual([aiRecommendation]);
+
+    expect(component.isGeneratingRecommendations()).toBeFalse();
+    expect(component.canGenerateRecommendations()).toBeTrue();
+  });
+
+  it('should report invalid AI responses without discarding persisted data', async () => {
+    aiService.generateRecommendations.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 422 }))
+    );
+
+    await selectCompany(3);
+
+    component.generateRecommendations();
+
+    expect(component.generationFeedback()?.message)
+      .toContain('validar');
+
+    expect(component.aiState().status).toBe('empty');
+    expect(component.isGeneratingRecommendations()).toBeFalse();
+  });
+
+  it('should handle generation with no new recommendations', async () => {
+    aiService.generateRecommendations.and.returnValue(of({
+      ...generationResponse(),
+      recommendations: []
+    }));
+
+    await selectCompany(3);
+
+    component.generateRecommendations();
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.generationFeedback()?.message)
+      .toContain('No se generaron nuevas');
+
+    expect(aiService.getRecommendations)
+      .toHaveBeenCalledTimes(2);
+  });
+
+  it('should not apply generation results to another company', async () => {
+    const pending = new Subject<AIRecommendationGenerationResponse>();
+
+    evaluationService.getLastEvaluationResult.and.returnValues(
+      of(companyAResults),
+      of(companyBResults)
+    );
+
+    aiService.generateRecommendations.and.returnValue(
+      pending.asObservable()
+    );
+
+    await selectCompany(3);
+
+    component.generateRecommendations();
+
+    await selectCompany(7);
+
+    component.generateRecommendations();
+
+    expect(aiService.generateRecommendations)
+      .toHaveBeenCalledTimes(1);
+
+    expect(component.canGenerateRecommendations()).toBeFalse();
+
+    pending.next(generationResponse());
+    pending.complete();
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.generationFeedback()).toBeNull();
+
+    expect(component.aiState().context?.evaluationId)
+      .toBe(20);
+
+    expect(component.aiRecommendations()).toEqual([]);
+
+    expect(aiService.getRecommendations)
+      .toHaveBeenCalledTimes(2);
+
+    expect(component.isGeneratingRecommendations()).toBeFalse();
+  });
+
+  it('should reject a generation response for an unexpected evaluation', async () => {
+    aiService.generateRecommendations.and.returnValue(
+      of(generationResponse(99))
+    );
+
+    await selectCompany(3);
+
+    component.generateRecommendations();
+
+    expect(component.generationFeedback()?.status)
+      .toBe('error');
+
+    expect(component.aiRecommendations()).toEqual([]);
+
+    expect(aiService.getRecommendations)
+      .toHaveBeenCalledTimes(1);
+
+    expect(component.isGeneratingRecommendations()).toBeFalse();
   });
 });

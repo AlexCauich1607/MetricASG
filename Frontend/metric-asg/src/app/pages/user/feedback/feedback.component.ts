@@ -19,6 +19,7 @@ import { Router } from '@angular/router';
 import {
   catchError,
   combineLatest,
+  finalize,
   map,
   of,
   startWith,
@@ -72,6 +73,12 @@ interface AIRecommendationState {
   context: AIRecommendationContext | null;
   status: AIRecommendationLoadStatus;
   recommendations: AIRecommendation[];
+}
+
+interface AIGenerationFeedback {
+  context: AIRecommendationContext;
+  status: 'success' | 'error';
+  message: string;
 }
 
 @Component({
@@ -222,6 +229,41 @@ export class FeedbackComponent {
     () => this.aiState().recommendations
   );
 
+  private readonly activeGeneration =
+    signal<AIRecommendationContext | null>(null);
+
+  private readonly generationFeedbackState =
+    signal<AIGenerationFeedback | null>(null);
+
+  readonly isGeneratingRecommendations = computed(
+    () => this.activeGeneration() !== null
+  );
+
+  readonly generationFeedback = computed(() => {
+    const feedback = this.generationFeedbackState();
+    const context = this.aiContext();
+
+    if (
+      context === null ||
+      feedback === null ||
+      feedback.context !== context
+    ) {
+      return null;
+    }
+
+    return feedback;
+  });
+
+  readonly canGenerateRecommendations = computed(() => {
+    const status = this.aiState().status;
+
+    return (
+      this.aiContext() !== null &&
+      !this.isGeneratingRecommendations() &&
+      (status === 'ready' || status === 'empty')
+    );
+  });
+
   constructor() {
 
     combineLatest([
@@ -342,6 +384,114 @@ export class FeedbackComponent {
       this.storedAIState.set(state);
     });
 
+  }
+
+  generateRecommendations(): void {
+    const context = this.aiContext();
+
+    if (
+      context === null ||
+      !this.canGenerateRecommendations()
+    ) {
+      return;
+    }
+
+    this.activeGeneration.set(context);
+    this.generationFeedbackState.set(null);
+
+    this.aiRecommendationService
+      .generateRecommendations(context.evaluationId)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+
+        finalize(() => {
+          this.activeGeneration.set(null);
+        })
+      )
+      .subscribe({
+        next: response => {
+          const current = this.aiContext();
+
+          if (
+            response.evaluation_id !== context.evaluationId
+          ) {
+            if (current === context) {
+              this.generationFeedbackState.set({
+                context,
+                status: 'error',
+                message: 'La respuesta no corresponde a esta evaluación.'
+              });
+            }
+
+            return;
+          }
+
+          if (
+            current === null ||
+            current.companyId !== context.companyId ||
+            current.evaluationId !== context.evaluationId
+          ) {
+            return;
+          }
+
+          if (current === context) {
+            const count = response.recommendations.length;
+
+            this.generationFeedbackState.set({
+              context,
+              status: 'success',
+              message: count === 0
+                ? 'No se generaron nuevas recomendaciones.'
+                : 'Las recomendaciones IA se generaron correctamente.'
+            });
+          }
+
+          this.storedAIState.set({
+            context: current,
+            status: 'loading',
+            recommendations: []
+          });
+
+          this.retryAIRecommendations();
+        },
+
+        error: error => {
+          if (this.aiContext() !== context) {
+            return;
+          }
+
+          let message =
+            'No pudimos generar las recomendaciones IA. Inténtalo nuevamente.';
+
+          switch (error.status) {
+            case 403:
+              message =
+                'No tienes permisos para generar recomendaciones IA.';
+              break;
+
+            case 404:
+              message =
+                'La evaluación ya no está disponible.';
+              break;
+
+            case 422:
+              message =
+                'No fue posible validar las recomendaciones generadas.';
+              break;
+
+            case 503:
+              message =
+                'El servicio de IA no está disponible en este momento.';
+              break;
+          }
+
+          this.generationFeedbackState.set({
+            context,
+            status: 'error',
+            message
+          });
+        }
+      });
   }
 
   retryAIRecommendations(): void {
