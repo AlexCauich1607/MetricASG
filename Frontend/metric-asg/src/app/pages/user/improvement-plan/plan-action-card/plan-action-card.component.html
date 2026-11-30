@@ -100,6 +100,40 @@
 
             </h3>
 
+            @if (methodologyContext; as context) {
+
+                <div class="plan-action-card__methodology">
+
+                    <p class="plan-action-card__methodology-path">
+
+                        <span class="plan-action-card__ambit-name"
+                            [style.color]="context.ambitColor || null">
+                            {{ context.ambitName }}
+                        </span>
+
+                        @if (context.componentName) {
+
+                            <i class="bi bi-chevron-right"
+                                aria-hidden="true"></i>
+
+                            <span>{{ context.componentName }}</span>
+
+                        }
+
+                    </p>
+
+                    @if (context.indicatorTitle) {
+
+                        <p class="plan-action-card__indicator">
+                            Indicador: {{ context.indicatorTitle }}
+                        </p>
+
+                    }
+
+                </div>
+
+            }
+
             <p class="plan-action-card__description">
 
                 {{ action.description }}

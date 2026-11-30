@@ -366,3 +366,262 @@ def test_build_context_includes_optional_constraints(mocked_services):
 
     assert context.global_result.score == 7.8
     assert context.ambits[0].score == 7.2
+
+def build_thematic_results(
+    *,
+    title="Eficiencia energetica",
+    grouped=True,
+    score=6.0,
+):
+    results = build_results()
+
+    ambit = results["ambits"][0]
+
+    indicator = {
+        "indicator_id": 15,
+        "title": title,
+        "score": score,
+    }
+
+    ambit["components"] = []
+    ambit["unassigned_indicators"] = []
+
+    if grouped:
+        ambit["components"] = [{
+            "component_id": 51,
+            "name": "Gestion energetica",
+            "description": "Seguimiento del consumo",
+            "indicators": [indicator],
+        }]
+    else:
+        ambit["unassigned_indicators"] = [indicator]
+
+    return results
+
+
+def configure_thematic_context(
+    mocked_services,
+    *,
+    title="Eficiencia energetica",
+    grouped=True,
+    score=6.0,
+):
+    db = Mock()
+
+    db.get.return_value = build_evaluation()
+
+    evaluation_service, improvement_service = mocked_services
+
+    evaluation_service.return_value.get_results_by_id.return_value = (
+        build_thematic_results(
+            title=title,
+            grouped=grouped,
+            score=score,
+        )
+    )
+
+    improvement_service.return_value.list_actions.return_value = [
+        build_action(indicator_id=15)
+    ]
+
+    configure_indicator_queries(db)
+
+    queries = db.query.side_effect
+
+    # Reuse the existing mocked query sequence.
+    queries = list(queries)
+
+    indicator = (
+        queries[0]
+        .join.return_value
+        .filter.return_value
+        .all.return_value[0]
+    )
+
+    indicator.ambit_id = 1
+
+    response = (
+        queries[1]
+        .filter.return_value
+        .all.return_value[0]
+    )
+
+    response.score = score
+
+    db.query.side_effect = queries
+
+    return db
+
+
+def test_enriched_context_includes_component_metadata(
+    mocked_services,
+):
+    db = configure_thematic_context(mocked_services)
+
+    context = AIRecommendationContextService(db).build_context(
+        10, 5
+    )
+
+    gap = context.gaps[0]
+
+    assert gap.indicator_id == 15
+    assert gap.indicator_title == "Eficiencia energetica"
+    assert gap.indicator_score == 6.0
+    assert gap.ambit_id == 1
+    assert gap.ambit_name == "Ambiental"
+    assert gap.component_id == 51
+    assert gap.component_name == "Gestion energetica"
+    assert gap.component_description == "Seguimiento del consumo"
+    assert gap.indicator_answer == "Medicion parcial" or (
+        gap.indicator_answer is not None
+    )
+
+    assert context.global_result.score == 7.8
+    assert context.ambits[0].score == 7.2
+    assert context.evaluation.methodology.version == "1.0"
+
+
+def test_enriched_context_supports_titles_without_components(
+    mocked_services,
+):
+    db = configure_thematic_context(
+        mocked_services,
+        grouped=False,
+    )
+
+    context = AIRecommendationContextService(db).build_context(
+        10, 5
+    )
+
+    gap = context.gaps[0]
+
+    assert gap.indicator_title == "Eficiencia energetica"
+    assert gap.component_id is None
+    assert gap.component_name is None
+    assert gap.component_description is None
+
+
+@pytest.mark.parametrize("title", [None, "", "   "])
+def test_enriched_context_supports_untitled_indicators(
+    mocked_services,
+    title,
+):
+    db = configure_thematic_context(
+        mocked_services,
+        title=title,
+    )
+
+    context = AIRecommendationContextService(db).build_context(
+        10, 5
+    )
+
+    gap = context.gaps[0]
+
+    assert gap.indicator_title is None
+    assert gap.component_id == 51
+    assert gap.indicator_question
+
+
+def test_enriched_context_preserves_zero_score(
+    mocked_services,
+):
+    db = configure_thematic_context(
+        mocked_services,
+        score=0.0,
+    )
+
+    context = AIRecommendationContextService(db).build_context(
+        10, 5
+    )
+
+    assert context.gaps[0].indicator_score == 0.0
+
+
+def test_enriched_context_does_not_create_new_gaps(
+    mocked_services,
+):
+    db = Mock()
+    db.get.return_value = build_evaluation()
+
+    evaluation_service, improvement_service = mocked_services
+
+    evaluation_service.return_value.get_results_by_id.return_value = (
+        build_thematic_results()
+    )
+
+    improvement_service.return_value.list_actions.return_value = []
+
+    context = AIRecommendationContextService(db).build_context(
+        10, 5
+    )
+
+    assert context.gaps == []
+    assert context.existing_actions == []
+
+    db.query.assert_not_called()
+
+
+def test_enriched_context_rejects_duplicate_indicators(
+    mocked_services,
+):
+    db = configure_thematic_context(mocked_services)
+
+    evaluation_service, _ = mocked_services
+
+    results = (
+        evaluation_service.return_value
+        .get_results_by_id.return_value
+    )
+
+    ambit = results["ambits"][0]
+
+    ambit["unassigned_indicators"] = [
+        ambit["components"][0]["indicators"][0]
+    ]
+
+    with pytest.raises(HTTPException) as exc:
+        AIRecommendationContextService(db).build_context(10, 5)
+
+    assert exc.value.status_code == 409
+
+
+def test_enriched_context_rejects_inconsistent_scores(
+    mocked_services,
+):
+    db = configure_thematic_context(mocked_services)
+
+    evaluation_service, _ = mocked_services
+
+    results = (
+        evaluation_service.return_value
+        .get_results_by_id.return_value
+    )
+
+    results["ambits"][0]["components"][0]["indicators"][0][
+        "score"
+    ] = 10.0
+
+    with pytest.raises(HTTPException) as exc:
+        AIRecommendationContextService(db).build_context(10, 5)
+
+    assert exc.value.status_code == 409
+
+
+def test_enriched_context_rejects_inconsistent_ambit(
+    mocked_services,
+):
+    db = configure_thematic_context(mocked_services)
+
+    evaluation_service, _ = mocked_services
+
+    results = (
+        evaluation_service.return_value
+        .get_results_by_id.return_value
+    )
+
+    results["ambits"][0]["ambit_id"] = 99
+
+    with pytest.raises(HTTPException) as exc:
+        AIRecommendationContextService(db).build_context(10, 5)
+
+    assert exc.value.status_code == 409

@@ -3,6 +3,10 @@ import { DatePipe } from '@angular/common';
 import { CdkMenuModule } from '@angular/cdk/menu';
 import { ImprovementAction } from '../../../../models/improvement_action';
 
+import {
+  PlanMethodologyContext
+} from '../plan-methodology-context';
+
 @Component({
   selector: 'app-plan-action-card',
   standalone: true,
@@ -13,6 +17,8 @@ import { ImprovementAction } from '../../../../models/improvement_action';
 })
 export class PlanActionCardComponent {
   @Input({ required: true }) action!: ImprovementAction;
+
+  @Input() methodologyContext: PlanMethodologyContext | null = null;
   @Input({ required: true }) priorityLabel!: string;
   @Input({ required: true }) statusLabel!: string;
   @Input() canEdit = false;

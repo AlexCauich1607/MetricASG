@@ -160,6 +160,103 @@
 
                 </h3>
 
+                @if (methodologyContext; as context) {
+
+                    <section
+                        class="plan-details-modal__methodology"
+                        aria-labelledby="plan-methodology-heading">
+
+                        <h4 id="plan-methodology-heading">
+                            Contexto metodol&oacute;gico
+                        </h4>
+
+                        <p class="plan-methodology-path">
+
+                            <span class="plan-methodology-ambit-name"
+                                [style.color]="context.ambitColor || null">
+                                {{ context.ambitName }}
+                            </span>
+
+                            @if (context.componentName) {
+
+                                <span aria-hidden="true"> &rsaquo; </span>
+
+                                {{ context.componentName }}
+
+                            }
+
+                        </p>
+
+                        @if (context.indicatorTitle) {
+                            <p class="plan-methodology-title">
+                                {{ context.indicatorTitle }}
+                            </p>
+                        }
+
+                        @if (context.componentDescription) {
+
+                            <p class="plan-methodology-text">
+                                {{ context.componentDescription }}
+                            </p>
+
+                        }
+
+                        @if (context.question) {
+
+                            <p class="plan-methodology-label">
+                                Pregunta original
+                            </p>
+
+                            <p class="plan-methodology-text">
+                                {{ context.question }}
+                            </p>
+
+                        }
+
+                        <div class="plan-methodology-metrics">
+
+                            <div>
+
+                                <span class="plan-methodology-label">
+                                    Puntuaci&oacute;n registrada
+                                </span>
+
+                                <strong>
+                                    {{ context.score ?? 'N/D' }}
+                                </strong>
+
+                            </div>
+
+                            <div>
+
+                                <span class="plan-methodology-label">
+                                    Nivel de madurez
+                                </span>
+
+                                <strong>
+                                    {{ context.maturity || 'N/D' }}
+                                </strong>
+
+                            </div>
+
+                        </div>
+
+                        @if (context.answer) {
+
+                            <p class="plan-methodology-label">
+                                Respuesta registrada
+                            </p>
+
+                            <p class="plan-methodology-text">
+                                {{ context.answer }}
+                            </p>
+
+                        }
+
+                    </section>
+
+                }
+
                 <section class="plan-details-section"
                     aria-labelledby="plan-details-description-title">
 

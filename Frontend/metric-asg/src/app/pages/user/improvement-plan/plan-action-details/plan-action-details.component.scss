@@ -340,3 +340,71 @@
         display: none;
     }
 }
+
+/* HU-060B: methodological context in action details. */
+
+.plan-details-modal__methodology {
+    margin: 1rem 0;
+    padding: .875rem 0;
+    border-top: 1px solid #e2e8f0;
+    border-bottom: 1px solid #e2e8f0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.plan-details-modal__methodology h4 {
+    color: #00245d;
+    font-size: .95rem;
+    font-weight: 600;
+    margin: 0 0 .6rem;
+}
+
+.plan-methodology-path {
+    color: #475569;
+    font-size: .8rem;
+    margin: 0 0 .35rem;
+}
+
+.plan-methodology-title {
+    color: #00245d;
+    font-size: .9rem;
+    font-weight: 600;
+    margin: 0 0 .5rem;
+}
+
+.plan-methodology-label {
+    display: block;
+    color: #64748b;
+    font-size: .75rem;
+    font-weight: 500;
+    margin: .45rem 0 .2rem;
+}
+
+.plan-methodology-text {
+    font-size: .85rem;
+    line-height: 1.55;
+    margin: 0 0 .65rem;
+    white-space: pre-wrap;
+}
+
+.plan-methodology-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .75rem;
+    margin: .75rem 0;
+}
+
+.plan-methodology-metrics strong {
+    color: #00245d;
+    font-size: .95rem;
+}
+
+@media (max-width: 360px) {
+    .plan-methodology-metrics {
+        grid-template-columns: 1fr;
+    }
+}
+
+.plan-methodology-ambit-name {
+    font-weight: 600;
+}

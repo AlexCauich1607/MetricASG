@@ -147,6 +147,57 @@ class AIRecommendationContextService:
                 }
 
 
+        # Reuse the authorized methodological presentation.
+        # These fields provide context only: no score recalculation.
+        indicator_context = {}
+
+        def register_indicator(raw, ambit, component=None):
+            indicator_id = raw["indicator_id"]
+
+            if indicator_id not in indicator_ids:
+                return
+
+            if indicator_id in indicator_context:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Duplicate indicator in evaluation context",
+                )
+
+            title = raw.get("title")
+
+            indicator_context[indicator_id] = {
+                "indicator_title": (
+                    title.strip() or None
+                    if isinstance(title, str)
+                    else None
+                ),
+                "indicator_score": raw.get("score"),
+                "ambit_id": ambit["ambit_id"],
+                "ambit_name": ambit["ambit_name"],
+                "component_id": (
+                    component["component_id"]
+                    if component is not None else None
+                ),
+                "component_name": (
+                    component["name"]
+                    if component is not None else None
+                ),
+                "component_description": (
+                    component.get("description")
+                    if component is not None else None
+                ),
+            }
+
+        for ambit in results["ambits"]:
+            for component in ambit.get("components") or []:
+                for raw in component["indicators"]:
+                    register_indicator(
+                        raw, ambit, component
+                    )
+
+            for raw in ambit.get("unassigned_indicators") or []:
+                register_indicator(raw, ambit)
+
         gaps = []
 
         for action in actions:
@@ -192,7 +243,27 @@ class AIRecommendationContextService:
                         ),
                     )
 
+            metadata = indicator_context.get(
+                action.indicator_id, {}
+            )
+
+            if indicator is not None and metadata:
+                if (
+                    metadata["ambit_id"]
+                    != indicator.ambit_id
+                    or metadata["indicator_score"]
+                    != response.score
+                ):
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=(
+                            "Inconsistent enriched indicator "
+                            "evaluation context"
+                        ),
+                    )
+
             gaps.append({
+                **metadata,
                 "indicator_id": action.indicator_id,
                 "indicator_question": (
                     indicator.question if indicator else None
