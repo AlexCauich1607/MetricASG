@@ -1,5 +1,6 @@
 
 from app.models.ambit_model import Ambit
+from app.models.ambit_component_model import AmbitComponent
 from app.models.company_relationship_model import CompanyRelationship
 from app.models.company_sector_model import CompanySector
 from app.models.company_sizes_model import CompanySize

@@ -1,10 +1,20 @@
-from sqlalchemy import Column, Integer, Text, ForeignKey, event
+from sqlalchemy import Column, Integer, String, Text, ForeignKey, ForeignKeyConstraint, Index, event
 from sqlalchemy.orm import relationship
 from sqlalchemy import event
 from ..database.database import Base
 
 class Indicator(Base):
     __tablename__ = "indicators"
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["component_id", "ambit_id"],
+            ["ambit_components.id", "ambit_components.ambit_id"],
+            name="fk_indicators_component_ambit",
+            ondelete="RESTRICT",
+        ),
+        Index("ix_indicators_component_id", "component_id"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
 
@@ -15,6 +25,22 @@ class Indicator(Base):
     )
 
     question = Column(Text)
+
+    title = Column(String(255), nullable=True)
+
+    component_id = Column(Integer, nullable=True)
+
+    component = relationship(
+        "AmbitComponent",
+        back_populates="indicators",
+        foreign_keys=[component_id],
+        primaryjoin=(
+            "and_("
+            "AmbitComponent.id == Indicator.component_id, "
+            "AmbitComponent.ambit_id == Indicator.ambit_id"
+            ")"
+        ),
+    )
 
 
     answers = relationship(
