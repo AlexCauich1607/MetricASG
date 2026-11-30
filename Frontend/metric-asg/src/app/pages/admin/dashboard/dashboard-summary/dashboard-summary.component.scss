@@ -1,0 +1,350 @@
+// HU-061 / T02 - Resumen administrativo
+.admin-summary {
+    display: grid;
+    gap: var(--asg-space-4);
+    min-width: 0;
+    margin-bottom: var(--asg-space-6);
+    container-type: inline-size;
+
+    &__heading {
+        h3 {
+            margin: 0 0 var(--asg-space-1);
+            color: var(--asg-color-brand-primary);
+            font-size: var(--asg-font-size-xl);
+            font-weight: var(--asg-font-weight-bold);
+        }
+
+        p {
+            margin: 0;
+            color: var(--asg-color-text-muted);
+            font-size: var(--asg-font-size-sm);
+            line-height: 1.5;
+        }
+    }
+
+    &__grid {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 2fr);
+        gap: var(--asg-space-4);
+        min-width: 0;
+        align-items: stretch;
+    }
+}
+
+.admin-summary-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--asg-space-3);
+    min-width: 0;
+    padding: var(--asg-space-4);
+    background: var(--asg-color-surface-default);
+    border: 1px solid #d9e1e8;
+    border-radius: var(--asg-radius-card);
+    box-shadow: var(--asg-shadow-sm);
+    color: var(--asg-color-brand-primary);
+
+    h4 {
+        margin: 0;
+        font-size: var(--asg-font-size-md);
+        font-weight: var(--asg-font-weight-semibold);
+        overflow-wrap: anywhere;
+    }
+
+    &__icon {
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+        width: 40px;
+        height: 40px;
+        background: var(--asg-color-surface-blue);
+        border-radius: var(--asg-radius-sm);
+        color: var(--asg-color-brand-primary);
+        font-size: 1.25rem;
+    }
+
+    &__header {
+        display: flex;
+        align-items: center;
+        gap: var(--asg-space-3);
+        min-width: 0;
+    }
+
+    &__metric {
+        display: flex;
+        flex-direction: column;
+        gap: var(--asg-space-1);
+        min-width: 0;
+        margin: auto 0 0;
+
+        dt {
+            order: 2;
+            color: var(--asg-color-text-muted);
+            font-size: var(--asg-font-size-sm);
+            font-weight: var(--asg-font-weight-regular);
+            overflow-wrap: anywhere;
+        }
+    }
+
+    dd {
+        margin: 0;
+        font-size: clamp(1.75rem, 3vw, 2.5rem);
+        font-weight: var(--asg-font-weight-bold);
+        font-variant-numeric: tabular-nums;
+        line-height: 1.15;
+        overflow-wrap: anywhere;
+    }
+
+    &__scale {
+        color: #d8e6f7;
+        font-size: var(--asg-font-size-sm);
+        font-weight: var(--asg-font-weight-regular);
+    }
+
+    &__asg-copy {
+        display: flex;
+        flex-direction: column;
+        gap: var(--asg-space-2);
+        min-width: 0;
+        flex: 1;
+    }
+
+    &__metric--asg {
+        margin: 0;
+        gap: var(--asg-space-2);
+
+        dd {
+            display: flex;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: var(--asg-space-1);
+            color: #ffffff;
+            font-size: clamp(2.5rem, 4vw, 3.5rem);
+            line-height: 1.1;
+        }
+
+        dt {
+            color: #d8e6f7;
+            font-size: var(--asg-font-size-sm);
+        }
+    }
+
+    &__company-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--asg-space-2);
+        margin: 0;
+        flex: 1;
+        min-width: 0;
+    }
+
+    // Visual pattern from shared/ambit-card (featured dashboard variant).
+    &__ring {
+        position: relative;
+        flex: 0 1 112px;
+        width: 112px;
+        max-width: 40%;
+        align-self: center;
+        aspect-ratio: 1;
+
+        svg {
+            display: block;
+            width: 100%;
+        }
+
+        circle {
+            fill: none;
+            stroke-width: 7;
+        }
+    }
+
+    &__gauge-track { stroke: rgb(255 255 255 / 15%); }
+
+    &__gauge-fill {
+        stroke: #a6d47d;
+        stroke-linecap: round;
+    }
+
+    &__brand {
+        position: absolute;
+        inset: 0;
+        margin: auto;
+        width: 46%;
+        height: 46%;
+        background-color: #a6d47d;
+        mask: url('../../../../../assets/icons/metrics.svg') center / contain no-repeat;
+    }
+
+    &--asg {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--asg-space-3);
+        background: linear-gradient(135deg, #00245d, #123d73);
+        border-color: transparent;
+        color: #ffffff;
+
+        h4 {
+            color: #d8e6f7;
+            font-size: var(--asg-font-size-sm);
+            font-weight: 600;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+        }
+    }
+
+    &--users {
+        justify-content: space-between;
+
+        .admin-summary-card__metric {
+            margin: 0;
+            flex: 1;
+            justify-content: center;
+        }
+
+        dd {
+            font-size: clamp(2.25rem, 3.4vw, 3rem);
+        }
+    }
+}
+
+.admin-summary-metric {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: var(--asg-space-2);
+    min-width: 0;
+    padding: var(--asg-space-3);
+    background: #f5f7fa;
+    border: 1px solid #e2e8f0;
+    border-radius: var(--asg-radius-sm);
+    color: var(--asg-color-text-muted);
+
+    i {
+        font-size: 1.375rem;
+    }
+
+    dt {
+        order: 2;
+        font-size: var(--asg-font-size-sm);
+        font-weight: var(--asg-font-weight-semibold);
+        overflow-wrap: anywhere;
+    }
+
+    dd {
+        font-size: clamp(2rem, 2.6vw, 2.75rem);
+    }
+
+    &--completed {
+        background: #eff6e8;
+        border-color: #d7e7ca;
+        color: #487c29;
+    }
+}
+
+@container (max-width: 799px) {
+    .admin-summary__grid {
+        grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+        grid-template-areas:
+            'asg users'
+            'companies companies';
+    }
+
+    .admin-summary-card--asg {
+        grid-area: asg;
+    }
+
+    .admin-summary-card--users {
+        grid-area: users;
+    }
+
+    .admin-summary-card--companies {
+        grid-area: companies;
+    }
+}
+
+@container (max-width: 479px) {
+    .admin-summary__grid {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+            'asg'
+            'users'
+            'companies';
+        gap: var(--asg-space-3);
+    }
+
+    .admin-summary-card {
+        padding: var(--asg-space-3);
+    }
+
+    .admin-summary-card--asg {
+        .admin-summary-card__ring {
+            flex-basis: 76px;
+            width: 76px;
+        }
+
+        .admin-summary-card__metric--asg dd {
+            font-size: clamp(2rem, 11vw, 2.5rem);
+        }
+    }
+
+    .admin-summary-card--users {
+        display: grid;
+        grid-template-columns: 40px minmax(0, 1fr) minmax(0, auto);
+        align-items: center;
+        gap: var(--asg-space-2);
+
+        .admin-summary-card__header {
+            display: contents;
+        }
+
+        .admin-summary-card__icon {
+            grid-column: 1;
+            grid-row: 1 / span 2;
+        }
+
+        h4 {
+            grid-column: 2;
+            grid-row: 1;
+        }
+
+        .admin-summary-card__metric {
+            display: contents;
+        }
+
+        dt {
+            grid-column: 2;
+            grid-row: 2;
+        }
+
+        dd {
+            grid-column: 3;
+            grid-row: 1 / span 2;
+            max-width: 5ch;
+            font-size: clamp(1.9rem, 10vw, 2.5rem);
+        }
+    }
+
+    .admin-summary-metric {
+        padding: var(--asg-space-2);
+
+        dd {
+            font-size: clamp(1.8rem, 9vw, 2.4rem);
+        }
+    }
+}
+
+// Compact secondary metrics, only when the three cards share a row.
+@container (min-width: 800px) {
+    .admin-summary-card--companies .admin-summary-metric {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: auto auto;
+        align-content: center;
+        align-items: center;
+        gap: var(--asg-space-2);
+
+        i { grid-column: 2; grid-row: 1; }
+        dd { grid-column: 1; grid-row: 1; }
+        dt { grid-column: 1 / -1; grid-row: 2; }
+    }
+}

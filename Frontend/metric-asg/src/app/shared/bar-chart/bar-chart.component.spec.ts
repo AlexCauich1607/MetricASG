@@ -1,4 +1,3 @@
-
 import {
   ComponentFixture,
   TestBed,
@@ -168,6 +167,7 @@ describe('BarChartComponent', () => {
   }));
 
   it('should not restrict administrative charts to ten', fakeAsync(() => {
+    component.variant = 'admin';
 
     component.data = ['Usuarios'];
     component.scores = [150];
@@ -393,6 +393,17 @@ describe('BarChartComponent', () => {
       component.chart.scales.y.max
     ).toBeGreaterThanOrEqual(275);
 
+  }));
+
+  it('should share the modern vertical bar styling for administrative charts', fakeAsync(() => {
+    renderChart('admin');
+    const dataset = component.chart.data.datasets[0];
+    expect(dataset.borderWidth).toBe(0);
+    expect(dataset.borderRadius).toEqual({ topLeft: 7, topRight: 7, bottomLeft: 0, bottomRight: 0 });
+    expect(dataset.borderSkipped).toBeFalse();
+    expect(dataset.maxBarThickness).toBe(64);
+    expect(component.chart.options.animation).toBeFalse();
+    expect(component.accessibleValueHeading).toBe('Usuarios');
   }));
 
   it('should configure adaptive administrative ticks', fakeAsync(() => {

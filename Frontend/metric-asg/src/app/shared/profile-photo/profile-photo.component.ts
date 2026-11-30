@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ChangeDetectionStrategy, Input } from '@angular/core';
 import { SessionService } from '../class/temporalStorage';
 import { SidebarComponent } from '../../pages/modals/settings/sidebar/sidebar.component';
 import { Dialog } from '@angular/cdk/dialog';
@@ -12,6 +12,8 @@ import { MatDialog, MatDialogRef } from '@angular/material/dialog';
   styleUrl: './profile-photo.component.scss'
 })
 export class ProfilePhotoComponent {
+  @Input() showAccountLabel = false;
+  accountName = SessionService.getSessionItem('user');
   photo = SessionService.getSessionItem('photo');
 
   constructor(private dialog: MatDialog){

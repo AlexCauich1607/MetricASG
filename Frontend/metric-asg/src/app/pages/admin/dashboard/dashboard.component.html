@@ -1,71 +1,89 @@
 <div class="container-fluid admin-dashboard admin-page">
-  <div
-    class="d-flex align-items-center color-bg justify-content-between py-2 px-5 pt-5 pb-4 sw-sticky admin-dashboard-header admin-page-header">
-    <div class="d-flex align-items-center">
-      <img src="assets/logo.png" alt="MetricASG" height="38" class="me-2">
-      <span class="fw-bold text-my-purple font-logo fs-4 ">MetricASG</span>
+  <header class="admin-dashboard-header admin-page-header admin-dashboard-intro">
+    <div class="admin-dashboard-intro__heading">
+      <p class="admin-dashboard-intro__eyebrow">
+        <i class="bi bi-speedometer2" aria-hidden="true"></i> Administración
+      </p>
+      <h1>Panel administrativo</h1>
+      <p class="admin-dashboard-intro__description">
+        ¡Bienvenido, <strong>{{ name }}</strong>! Consulta y administra la información de MetricASG.
+      </p>
     </div>
-    <app-profile-photo></app-profile-photo>
-  </div>
+  </header>
   <div class="px-5 pb-5 admin-dashboard-body admin-page-body">
-    <h2 class="mb-4 text-my-purple fw-bold">!Bienvenido, <b class="text-my-green">{{name}}</b>!</h2>
 
-    <div class="card border-0 rounded-4 sw-bg-gris  mb-4">
-      <div class="card-body d-flex align-items-center px-5 py-5 admin-dashboard-warning">
-        <span class="material-icons text-white display-1 me-4">warning</span>
-        <div>
-          <p class="text-white admin-dashboard-warning-text">
-            Actualmente se encuentra en la Página de Administración de <b class="font-logo fs-5">MetricASG</b>. Las
-            modificaciones aquí realizadas
-            afectan el comportamiento y la data de la aplicación.
-          </p>
-        </div>
+    <section
+      class="admin-dashboard-warning"
+      aria-labelledby="admin-dashboard-warning-title">
 
-      </div>
-    </div>
+      <span
+        class="admin-dashboard-warning__icon material-icons"
+        aria-hidden="true">warning_amber</span>
 
-    <div class="row g-3 mb-4 align-items-stretch">
+      <h3
+        id="admin-dashboard-warning-title"
+        class="admin-dashboard-warning__title">
+        Panel de administración
+      </h3>
 
-      @for (stat of stats; track stat) {
-      <div class="col-sm-6 col-lg-3">
-        <div class="card h-100 border-0 shadow-sm" [style.backgroundColor]="stat.color">
-          <div class="card-body text-white d-flex flex-column">
-            <small class="fw-bold mb-3">{{ stat.label }}</small>
-            <div class="mt-auto d-flex align-items-center justify-content-between">
-              <span class="sw-bg-sm-white p-2 rounded-2 material-icons fs-1">{{stat.icon}}</span>
-              <h3 class="fw-bold fs-1">{{ stat.value }}</h3>
-            </div>
-          </div>
-        </div>
-      </div>
-      }
+      <p class="admin-dashboard-warning__description">
+        Los cambios realizados en esta sección pueden afectar los datos
+        y el funcionamiento de MetricASG. Verifica la información antes
+        de guardar cualquier modificación.
+      </p>
 
-    </div>
+    </section>
+
+    <app-admin-dashboard-summary
+      [usersTotal]="stats[0].value"
+      [companiesCompleted]="stats[1].value"
+      [companiesPending]="stats[2].value"
+      [asgAverage]="stats[3].value">
+    </app-admin-dashboard-summary>
+
     @if (loadingChart) {
-    <div class="row g-1 split-margin">
-      <div class="col-12 col-lg-6 ">
-        <div class="border rounded bg-white p-4 m-2 shadow-sm">
-          <h5 class="text-center fw-bold mb-3 " [style.color]="blueColor">
-            <b class="text-white px-1 rounded" [style.backgroundColor]="blueColor"><i class="bi bi-person-fill"></i></b>
-            {{usersData.name}}
-          </h5>
-          <app-bar-chart variant="admin" [data]="usersData.data" [scores]="usersData.value" [colors]="usersData.colors"
-            [id]="0"></app-bar-chart>
+      <section class="admin-analysis" aria-labelledby="admin-analysis-title">
+        <header class="admin-analysis__heading">
+          <h3 id="admin-analysis-title">Análisis de la plataforma</h3>
+          <p>Consulta las estadísticas de usuarios y los niveles de madurez ASG.</p>
+        </header>
+
+        <div class="admin-analysis__grid">
+          <article class="asg-card admin-chart" aria-labelledby="admin-chart-users-title">
+            <header class="admin-chart__header">
+              <div>
+                <h4 id="admin-chart-users-title">{{ usersData.name }}</h4>
+                <p>Registros por mes</p>
+              </div>
+              <span class="admin-chart__icon" aria-hidden="true"><i class="bi bi-people"></i></span>
+            </header>
+            <app-bar-chart variant="admin" [data]="userMonthLabels" [scores]="usersData.value" [colors]="usersData.colors"
+              [id]="0"></app-bar-chart>
+          </article>
+
+          @for (ambito of data | keyvalue; track ambito.key) {
+            <article class="asg-card admin-chart" [attr.aria-labelledby]="'admin-chart-ambit-' + ambito.key"
+              [style.--admin-chart-accent]="ambito.value.color || 'var(--asg-color-brand-primary)'">
+              <header class="admin-chart__header">
+                <div>
+                  <h4 [id]="'admin-chart-ambit-' + ambito.key">{{ ambito.value.name }}</h4>
+                  <p>Distribución de madurez</p>
+                </div>
+                <span class="admin-chart__icon" aria-hidden="true">
+                  @switch ((ambito.value.letter || '').trim().toUpperCase()) {
+                    @case ('A') { <i class="bi bi-tree"></i> }
+                    @case ('S') { <i class="bi bi-people"></i> }
+                    @case ('G') { <i class="bi bi-bank"></i> }
+                    @default { <i class="bi bi-bar-chart"></i> }
+                  }
+                </span>
+              </header>
+              <app-bar-chart variant="admin" [data]="ambito.value.data" [scores]="ambito.value.scores"
+                [colors]="ambito.value.colors" [id]="ambito.key"></app-bar-chart>
+            </article>
+          }
         </div>
-      </div>
-      @for (ambito of data | keyvalue; track ambito) {
-      <div class="col-12 col-lg-6 ">
-        <div class="border rounded bg-white p-4 m-2 shadow-sm">
-          <h5 class="text-center fw-bold mb-3 " [style.color]="ambito.value.color">
-            <b class="text-white px-2 rounded" [style.backgroundColor]="ambito.value.color">{{ambito.value.letter}}</b>
-            {{ambito.value.name}}
-          </h5>
-          <app-bar-chart variant="admin" [data]="data.get(ambito.key)?.data??[]" [scores]="data.get(ambito.key)?.scores??[]"
-            [colors]="data.get(ambito.key)?.colors??[]" [id]="ambito.key"></app-bar-chart>
-        </div>
-      </div>
-      }
-    </div>
+      </section>
     }
   </div>
 </div>

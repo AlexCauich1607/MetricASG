@@ -1,4 +1,4 @@
-<a class="nav-link  d-flex align-items-center m-0 p-0"  role="button" data-bs-toggle="dropdown" (click)="openConfiguration()">
+<button type="button" class="nav-link d-flex align-items-center m-0 p-0 border-0 bg-transparent" aria-label="Configuración de usuario" [class.profile-photo--account]="showAccountLabel" (click)="openConfiguration()">
   @if (!photo || photo.length <= 0) {
     <div class="bg-my-purple sw-all-center sw-circle" style="height: 40px; width: 40px;"><i
     class="bi bi-person-fill text-white fs-5"></i></div>
@@ -7,4 +7,10 @@
     <img class="sw-circle sw-all-center" style="height: 40px;width: 40px;" [src]="getImage()"
       alt="Foto de usuario" />
   }
-</a>
+  @if (showAccountLabel) {
+    <span class="profile-photo__copy">
+      <strong>{{ accountName || 'Mi cuenta' }}</strong>
+      <small>Configuración de usuario</small>
+    </span>
+  }
+</button>

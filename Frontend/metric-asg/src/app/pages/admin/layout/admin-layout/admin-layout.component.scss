@@ -16,6 +16,11 @@
   min-width: 0;
   width: auto;
   margin-left: var(--admin-sidebar-width);
+  background:
+    radial-gradient(ellipse at 0% 0%, #e3ebf3, transparent 50%),
+    radial-gradient(ellipse at 100% 100%, #ebeff5, transparent 75%),
+    #fafbfc;
+  color: var(--asg-color-text-primary);
 }
 
 @media (max-width: 767px) {
