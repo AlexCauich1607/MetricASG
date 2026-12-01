@@ -1,0 +1,6 @@
+@use '../../../../shared/styles/dashboard-skeleton';
+.users-loading-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--asg-space-3); }
+    .users-loading-row { display:grid; grid-template-columns:2fr 1fr 1fr 1fr; gap:var(--asg-space-3); align-items:center; padding-block:var(--asg-space-3); }
+    @media(max-width:1199.98px) { .users-loading-metrics {grid-template-columns:repeat(2,minmax(0,1fr));} }
+    @media(max-width:575.98px) { .users-loading-row {grid-template-columns:1fr 1fr;} }
+    @media(max-width:359.98px) { .users-loading-metrics {grid-template-columns:1fr;} }

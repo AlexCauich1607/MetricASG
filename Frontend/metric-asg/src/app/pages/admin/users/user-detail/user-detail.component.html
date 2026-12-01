@@ -1,0 +1,25 @@
+    <div class="plan-modal"><div class="modal-content bg-white">
+      <header class="modal-header"><div class="plan-modal__identity"><span class="plan-modal__icon" aria-hidden="true"><i class="bi bi-person-vcard"></i></span><div class="plan-modal__heading"><h2 class="modal-title" id="admin-detail-title">Detalle del usuario</h2><p>Consulta la cuenta y sus relaciones empresariales.</p></div></div><button type="button" class="btn-close" aria-label="Cerrar" mat-dialog-close></button></header>
+      <mat-dialog-content class="modal-body users-detail">
+        <section class="plan-form-section" aria-label="Información de la cuenta">
+          <div class="detail-person"><app-user-avatar [name]="user.name" [lastname]="user.lastname" [email]="user.email"></app-user-avatar><div class="detail-person__identity"><h3>{{ data.name }}</h3><p>{{ user.email }}</p></div><span class="members-status" [class.members-status--active]="user.active" [class.members-status--inactive]="!user.active"><span class="members-status__dot" aria-hidden="true"></span>{{ user.active ? 'Activo' : 'Inactivo' }}</span></div>
+          <dl class="plan-form-grid detail-grid">
+            <div><dt><i class="bi bi-person" aria-hidden="true"></i> Tipo de cuenta</dt><dd>{{ user.role === 'admin' ? 'Administrador global' : 'Usuario' }}</dd></div>
+            <div><dt><i class="bi bi-briefcase" aria-hidden="true"></i> Puesto</dt><dd>{{ user.position || 'Sin especificar' }}</dd></div>
+            <div><dt><i class="bi bi-calendar" aria-hidden="true"></i> Fecha de registro</dt><dd>{{ user.joined ? (user.joined | date:'dd/MM/yyyy') : 'Sin registro' }}</dd></div>
+            <div><dt><i class="bi bi-clock" aria-hidden="true"></i> Último acceso</dt><dd>{{ user.last_login ? (user.last_login | date:'dd/MM/yyyy, HH:mm') : 'Nunca' }}</dd></div>
+          </dl>
+        </section>
+        <section class="plan-form-section" aria-labelledby="detail-memberships"><div class="detail-memberships-heading"><h3 id="detail-memberships"><i class="bi bi-building" aria-hidden="true"></i> Membresías empresariales</h3><p>{{ user.company_count }} de {{ user.memberships.length }} vigentes</p></div>
+          @for (membership of user.memberships; track membership.membership_id) {
+            <article class="detail-membership">
+              <div class="detail-membership__identity"><span class="plan-modal__icon" aria-hidden="true"><i class="bi bi-building"></i></span><div><h4>{{ membership.company_name }}</h4><p>{{ data.roleLabels[membership.role] || membership.role }}</p></div></div>
+              <div><p>Membresía</p><span class="members-status" [class.members-status--active]="membership.status === 'ACTIVE'" [class.members-status--inactive]="membership.status !== 'ACTIVE'"><span class="members-status__dot" aria-hidden="true"></span>{{ membership.status === 'ACTIVE' ? 'Activa' : 'Inactiva' }}</span></div>
+              <div><p>Empresa</p><span class="members-status" [class.members-status--active]="membership.company_active" [class.members-status--inactive]="!membership.company_active"><span class="members-status__dot" aria-hidden="true"></span>{{ membership.company_active ? 'Activa' : 'Inactiva' }}</span></div>
+              <div class="detail-membership__date"><p>Vinculación</p>{{ membership.joined_at | date:'dd/MM/yyyy' }}</div>
+            </article>
+          } @empty { <p>No hay membresías registradas.</p> }
+        </section>
+      </mat-dialog-content>
+
+    </div></div>

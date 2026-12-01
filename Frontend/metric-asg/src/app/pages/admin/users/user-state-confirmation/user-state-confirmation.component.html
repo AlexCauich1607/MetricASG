@@ -1,0 +1,20 @@
+    <div class="plan-delete-modal">
+      <div class="modal-content plan-delete-confirmation">
+        <header class="modal-header">
+          <span class="plan-delete-modal__icon" [class.users-confirm-activate]="!data.active" aria-hidden="true"><i class="bi" [class.bi-person-x]="data.active" [class.bi-person-check]="!data.active"></i></span>
+          <div class="plan-delete-modal__heading">
+            <h2 id="user-state-title" class="modal-title">{{ data.active ? 'Desactivar cuenta' : 'Activar cuenta' }}</h2>
+            <p>Confirma el cambio de acceso a MetricASG.</p>
+          </div>
+        </header>
+        <mat-dialog-content class="modal-body">
+          <p id="user-state-description">{{ data.active ? '¿Deseas desactivar esta cuenta?' : '¿Deseas activar esta cuenta?' }}</p>
+          <div class="plan-delete-modal__action"><p>{{ data.name }}</p></div>
+          <p>{{ data.active ? 'Se restringirá su acceso. Las membresías y registros se conservarán.' : 'Se restablecerá su acceso sin modificar sus roles ni membresías.' }}</p>
+        </mat-dialog-content>
+        <footer class="modal-footer"><div class="plan-delete-confirmation__actions">
+          <button type="button" class="asg-btn plan-action-button" (click)="dialog.close(false)">Cancelar</button>
+          <button type="button" class="asg-btn plan-action-button" [class.plan-action-button--danger-solid]="data.active" (click)="dialog.close(true)"><i class="bi" [class.bi-person-x]="data.active" [class.bi-person-check]="!data.active" aria-hidden="true"></i>{{ data.active ? 'Desactivar' : 'Activar' }}</button>
+        </div></footer>
+      </div>
+    </div>

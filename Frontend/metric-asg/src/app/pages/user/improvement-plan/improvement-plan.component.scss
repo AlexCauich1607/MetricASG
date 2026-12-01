@@ -1,3 +1,4 @@
+@use '../../../shared/styles/directory-fields' as shared;
 /* HU-058-T03 — Plan de mejora ASG */
 
 :host {
@@ -309,52 +310,7 @@
         min-width: 0;
     }
 
-    &__field {
-        display: grid;
-        align-content: start;
-        gap: var(--asg-space-1);
-        min-width: 0;
-
-        label {
-            color: var(--asg-color-text-muted);
-            font-size: var(--asg-font-size-xs);
-            font-weight: var(--asg-font-weight-semibold);
-        }
-
-        .form-control,
-        .form-select {
-            width: 100%;
-            min-width: 0;
-            min-height: 44px;
-
-            border-color: #cbd5e1;
-            border-radius: 8px;
-            font-size: var(--asg-font-size-sm);
-
-            &:focus {
-                border-color: var(--asg-color-brand-primary);
-                box-shadow: 0 0 0 3px rgb(0 36 93 / 10%);
-            }
-        }
-    }
-
-    &__search {
-        position: relative;
-        min-width: 0;
-
-        > i {
-            position: absolute;
-            inset-inline-start: .875rem;
-            top: 50%;
-            transform: translateY(-50%);
-            color: #64748b;
-            pointer-events: none;
-        }
-
-        .form-control {
-            padding-inline-start: 2.5rem;
-        }
-    }
+    @include shared.fields;
 
     &__count {
         margin: 0;

@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { AllUsers, Sumary } from '../models/admin';
+import { AllUsers, Sumary, AdminUserDirectoryResponse } from '../models/admin';
 import { Observable } from 'rxjs';
 
 @Injectable({
@@ -19,7 +19,12 @@ export class AdminService {
     return this.http.get<AllUsers>(`${this.apiUrl}/users`);
   }
 
-  changeUserState(id: number): Observable<any> {
-    return this.http.post<any>(`${this.apiUrl}/change-user-state/${id}`,null);
+  getUserDirectory(): Observable<AdminUserDirectoryResponse> {
+    return this.http.get<AdminUserDirectoryResponse>(`${this.apiUrl}/users/directory`);
+  }
+
+  changeUserState(id: number, active?: boolean): Observable<any> {
+    const url = `${this.apiUrl}/change-user-state/${id}`;
+    return this.http.post<any>(active === undefined ? url : `${url}?active=${active}`, null);
   }
 }

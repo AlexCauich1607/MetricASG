@@ -1,3 +1,4 @@
+@use '../../../shared/styles/directory-status' as shared;
 
 :host {
   display: block;
@@ -185,21 +186,6 @@
   align-items: center;
   gap: 10px;
 
-  &__avatar {
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-
-    width: 36px;
-    height: 36px;
-
-    border-radius: 50%;
-    background: #e1ebf6;
-    color: var(--asg-color-brand-primary);
-
-    font-size: 1.1rem;
-  }
-
   &__name {
     min-width: 0;
     font-weight: 600;
@@ -211,38 +197,7 @@
   display: none;
 }
 
-.members-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-
-  padding: 5px 10px;
-
-  border-radius: 999px;
-  background: #f1f5f9;
-  color: #526174;
-
-  font-size: 0.75rem;
-  font-weight: 500;
-
-  &__dot {
-    width: 7px;
-    height: 7px;
-    flex-shrink: 0;
-    border-radius: 50%;
-    background: currentColor;
-  }
-
-  &--active {
-    background: #e7f5ec;
-    color: #18794e;
-  }
-
-  &--inactive {
-    background: #eef1f5;
-    color: #526174;
-  }
-}
+@include shared.status;
 
 .members-remove-button {
   display: inline-flex;

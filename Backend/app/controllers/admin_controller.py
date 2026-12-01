@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from ..database.database import get_db
 from ..services.admin_service import AdminService
+from ..models.admin_user_response import AdminUserDirectoryResponse, LegacyAdminUsersResponse
 from datetime import datetime, timezone
 
 from ..services.audit_service import AuditService
@@ -27,13 +28,18 @@ class AdminController:
         def get_dashboard_summary(db: Session = Depends(get_db)):
             return admin_service.get_summary(db)
         
-        @self.router.get("/users")
+        @self.router.get("/users", response_model=LegacyAdminUsersResponse)
         def get_all_users(db: Session = Depends(get_db)):
             return admin_service.getUsers(db)
           
+        @self.router.get("/users/directory", response_model=AdminUserDirectoryResponse)
+        def get_user_directory(db: Session = Depends(get_db)):
+            return admin_service.get_user_directory(db)
+
         @self.router.post("/change-user-state/{user_id}")
         def change_user_state(
             user_id: int,
+            active: bool | None = Query(default=None),
             db: Session = Depends(get_db),
             current_user: User = Depends(get_current_user),
         ):
@@ -41,6 +47,7 @@ class AdminController:
                 user_id,
                 db,
                 actor_id=current_user.id,
+                desired_active=active,
             )
 
         @self.router.get("/audit-logs")

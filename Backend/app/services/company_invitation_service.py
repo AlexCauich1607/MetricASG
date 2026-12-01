@@ -25,6 +25,7 @@ from app.services.company_invitation_email_service import (
 from app.core.roles import CompanyRole
 from app.core.company_permissions import require_company_role
 from app.services.audit_service import AuditService
+from .account_membership_lock import lock_account_membership_changes
 
 from app.models.notification_event_preference_request import (
     NotificationEventType,
@@ -444,6 +445,7 @@ class CompanyInvitationService:
         token_hash = self._hash_token(token)
 
         try:
+            lock_account_membership_changes(db)
             invitation = (
                 db.query(CompanyInvitation)
                 .filter(
@@ -474,7 +476,7 @@ class CompanyInvitationService:
                     detail="Invitation has expired",
                 )
 
-            user = db.get(User, current_user_id)
+            user = db.get(User, current_user_id, populate_existing=True)
 
             if not user or not user.active:
                 raise HTTPException(

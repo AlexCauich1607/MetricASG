@@ -1,3 +1,4 @@
+import { UserAvatarComponent } from '../../../shared/user-avatar/user-avatar.component';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -34,7 +35,7 @@ import { CompanyInvitationService } from '../../../services/company-invitation.s
 @Component({
   selector: 'app-company-members',
   standalone: true,
-  imports: [],
+  imports: [UserAvatarComponent],
   templateUrl: './company-members.component.html',
   styleUrl: './company-members.component.scss',
   changeDetection: ChangeDetectionStrategy.Eager

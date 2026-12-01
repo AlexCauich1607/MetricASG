@@ -1,0 +1,7 @@
+// Shared institutional modal backdrop, extracted from the improvement plan.
+@mixin backdrop {
+    opacity: 1;
+    background-color: rgb(15 23 42 / 48%);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}

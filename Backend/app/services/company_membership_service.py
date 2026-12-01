@@ -15,6 +15,7 @@ from ..models.user_model import User
 from app.core.company_permissions import require_company_role
 from app.core.roles import CompanyRole
 from app.services.audit_service import AuditService
+from .account_membership_lock import lock_account_membership_changes
 from app.models.company_create_request import CompanyUpdateRequest
 from app.models.company_sector_model import CompanySector
 from app.models.company_sizes_model import CompanySize
@@ -30,7 +31,8 @@ class CompanyMembershipService:
         size_id: int | None = None,
     ) -> Company:
         try:
-            current_user = db.get(User, current_user_id)
+            lock_account_membership_changes(db)
+            current_user = db.get(User, current_user_id, populate_existing=True)
 
             if current_user is None or not current_user.active:
                 raise HTTPException(
@@ -353,6 +355,7 @@ class CompanyMembershipService:
         current_user_id: int,
     ) -> CompanyMembership:
 
+        lock_account_membership_changes(db)
         company = (
             db.query(Company)
             .filter(Company.id == company_id)
@@ -366,7 +369,7 @@ class CompanyMembershipService:
                 detail="Company not found",
             )
 
-        requester = db.get(User, current_user_id)
+        requester = db.get(User, current_user_id, populate_existing=True)
 
         if requester is None:
             raise HTTPException(

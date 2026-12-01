@@ -1,0 +1,44 @@
+@use '../../../../shared/styles/action-modal';
+@use '../../../../shared/styles/directory-status' as status;
+@use '../../../../shared/styles/detail-typography' as detail-type;
+@include status.status;
+.users-detail { overflow-wrap: anywhere; container-type: inline-size; }
+.detail-person { display:flex; align-items:center; gap:var(--asg-space-3); min-width:0; padding-bottom:var(--asg-space-4); margin-bottom:var(--asg-space-4); border-bottom:1px solid #e2e8f0; }
+.detail-person__identity { flex:1; min-width:0; }
+// Semantic typography shared with the action detail.
+.users-detail h3, .users-detail h4 { margin:0 0 var(--asg-space-1); }
+.users-detail .detail-person__identity h3 { @include detail-type.content-title; }
+.users-detail .detail-memberships-heading h3,
+.users-detail .detail-membership__identity h4 { @include detail-type.section-title; }
+.users-detail p { @include detail-type.description; font-weight:400; margin:0 0 var(--asg-space-1); }
+.users-detail .detail-grid dt,
+.users-detail .detail-memberships-heading p,
+.users-detail .detail-membership > div:not(.detail-membership__identity) > p {
+  @include detail-type.metadata-label;
+  margin:0 0 var(--asg-space-1);
+}
+.users-detail .detail-grid dd,
+.users-detail .detail-membership__date { @include detail-type.metadata-value; margin:0; }
+.users-detail .detail-grid dt i,
+.users-detail .detail-memberships-heading h3 i { @include detail-type.informational-icon; }
+@media (max-width: 767.98px) {
+  .users-detail .detail-person__identity h3 { @include detail-type.content-title-compact; }
+}
+.detail-grid { margin:0; }
+.detail-memberships-heading { display:flex; align-items:baseline; justify-content:space-between; gap:var(--asg-space-2); flex-wrap:wrap; }
+.detail-membership { display:grid; grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)); align-items:center; gap:var(--asg-space-3); padding:var(--asg-space-3); border:1px solid #dce5ee; background:#f5f8fc; border-radius:var(--asg-radius-sm); margin-top:var(--asg-space-2); font-size:var(--asg-font-size-sm); color:var(--asg-color-brand-primary); }
+.detail-membership__identity { display:flex; align-items:center; gap:var(--asg-space-2); min-width:0; }
+.detail-membership__identity > div { min-width:0; }
+.detail-membership__identity .plan-modal__icon { width:36px; height:36px; font-size:1.125rem; }
+.plan-modal .modal-content { max-height:calc(100dvh - 24px); }
+.plan-modal .modal-footer { justify-content:flex-end; }
+.plan-modal .modal-footer .plan-modal__actions { display:flex; justify-content:flex-end; margin-left:auto; }
+@container (max-width: 540px) {
+  .detail-membership { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .detail-membership__identity, .detail-membership__date { grid-column:1/-1; }
+  .detail-membership__identity { padding-bottom:var(--asg-space-2); border-bottom:1px solid #e2e8f0; }
+}
+@container (max-width: 300px) {
+  .detail-person { flex-wrap:wrap; }
+  .detail-person__identity { flex-basis:calc(100% - 64px); }
+}

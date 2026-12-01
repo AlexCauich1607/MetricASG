@@ -1,89 +1,27 @@
-<div class="p-4 bg-white">
-  <h5 class="modal-title fw-bold text-center text-my-purple mb-3">
-    Nuevo Administrador
-  </h5>
-
-  <div class="modal-body" [formGroup]="form">
-
-    <div class="mb-3">
-      <label class="form-label sw-fs-7 fw-bold text-my-purple"><i class="bi bi-person-fill"></i> Nombre</label>
-      <input type="text" class="form-control sw-fs-7" formControlName="name"
-        placeholder="Nombre del administrador" />
-        @if (getValue('name')!.invalid && (getValue('name')!.dirty || getValue('name')!.touched)) {
-          <div>
-            <p class="sw-text-error">*El nombre debe tener minimo 3 caracteres</p>
-          </div>
-        }
-      </div>
-      <div class="mb-3">
-        <label class="form-label sw-fs-7 fw-bold text-my-purple"><i class="bi bi-person-fill"></i> Apellido</label>
-        <input type="text" class="form-control sw-fs-7" formControlName="lastname"
-          placeholder="Apellido del administrador" />
-          @if (getValue('lastname')!.invalid && (getValue('lastname')!.dirty || getValue('lastname')!.touched)) {
-            <div
-              >
-              <p class="sw-text-error">*El apellido debe tener minimo 3 caracteres</p>
-            </div>
-          }
+<div class="plan-modal"><div class="modal-content bg-white">
+  <header class="modal-header"><div class="plan-modal__identity"><span class="plan-modal__icon" aria-hidden="true"><i class="bi bi-person-plus"></i></span><div class="plan-modal__heading"><h2 id="admin-create-title" class="modal-title">Nuevo administrador</h2><p>Crea una cuenta con permisos administrativos globales.</p></div></div><button type="button" class="btn-close" aria-label="Cerrar" [disabled]="saving" (click)="close()"></button></header>
+  <form [formGroup]="form" (ngSubmit)="save()">
+    <mat-dialog-content class="modal-body">
+      <section class="plan-form-section" aria-label="Datos del administrador"><div class="plan-form-grid">
+        <div class="plan-form-field"><label class="form-label" for="admin-name"><i class="bi bi-person" aria-hidden="true"></i>Nombre *</label><input id="admin-name" class="form-control" type="text" formControlName="name" autocomplete="given-name" placeholder="Nombre del administrador" [readOnly]="saving" [attr.aria-invalid]="form.controls.name.touched && (form.controls.name.invalid || form.controls.name.value.trim().length < 3)" [attr.aria-describedby]="form.controls.name.touched && (form.controls.name.invalid || form.controls.name.value.trim().length < 3) ? 'admin-name-error' : null" required>
+          @if (form.controls.name.touched && (form.controls.name.invalid || form.controls.name.value.trim().length < 3)) { <p id="admin-name-error" class="text-danger small mt-1 mb-0">Ingresa al menos 3 caracteres.</p> }
         </div>
-        <div class="mb-3">
-          <label class="form-label sw-fs-7 fw-bold text-my-purple"><i
-          class="bi bi-envelope-fill me-1"></i>Correo</label>
-          <input type="email" class="form-control sw-fs-7" formControlName="email" placeholder="Ingrese su correo" />
-          <div class="mb-3">
-
-            @if (getValue('email')!.invalid && (getValue('email')!.dirty || getValue('email')!.touched)) {
-              <div>
-                @if (getValue('email')?.errors?.['required']) {
-                  <div>
-                    <p class="sw-text-error">*Este campo es obligatorio</p>
-                  </div>
-                }
-                @if (!getValue('email')?.errors?.['required']) {
-                  <div>
-                    <p class="sw-text-error">*Correo no valido</p>
-                  </div>
-                }
-              </div>
-            }
-          </div>
-          <div class="mb-3">
-            <label class="form-label sw-fs-7 fw-bold text-my-purple"><i
-            class="bi bi-lock-fill me-1"></i>Contraseña</label>
-            <input type="password" class="form-control sw-fs-7" formControlName="password"
-              placeholder="Ingrese la contraseña" />
-              @if (getValue('password')!.invalid && (getValue('password')!.dirty || getValue('password')!.touched)) {
-                <div
-                  >
-                  <p class="sw-text-error">*El contraseña debe tener minimo 8 caracteres</p>
-                </div>
-              }
-            </div>
-
-            @if (getValue('password')?.valid) {
-              <div class="mb-3">
-                <label class="form-label sw-fs-7 fw-bold text-my-purple"><i
-                class="bi bi-lock-fill me-1"></i>Repita la contraseña</label>
-                <input type="password" class="form-control sw-fs-7" [(ngModel)]="r_password" [ngModelOptions]="{ standalone: true }"
-                  placeholder="Repita la contraseña" />
-                  @if (!validatePassword()) {
-                    <div>
-                      <p class="sw-text-error">*Las contraseñas no coinciden</p>
-                    </div>
-                  }
-                </div>
-              }
-
-            </div>
-
-            <div class="modal-footer d-flex justify-content-between gap-2">
-              <button class="sw-btn-white-purple text-my-purple bg-white sw-cursor-pointer sw-fs-7 mb-3"
-                (click)="close()">
-                <i class="bi bi-x-lg"></i> Descartar
-              </button>
-              <button class="btn-my-purple sw-cursor-pointer sw-h-20 sw-fs-7 mb-3"
-                (click)="save()">
-                <i class="bi bi-check-lg"></i> Guardar
-              </button>
-            </div>
-          </div>
+        <div class="plan-form-field"><label class="form-label" for="admin-lastname"><i class="bi bi-person" aria-hidden="true"></i>Apellido *</label><input id="admin-lastname" class="form-control" type="text" formControlName="lastname" autocomplete="family-name" placeholder="Apellido del administrador" [readOnly]="saving" [attr.aria-invalid]="form.controls.lastname.touched && (form.controls.lastname.invalid || form.controls.lastname.value.trim().length < 3)" [attr.aria-describedby]="form.controls.lastname.touched && (form.controls.lastname.invalid || form.controls.lastname.value.trim().length < 3) ? 'admin-lastname-error' : null" required>
+          @if (form.controls.lastname.touched && (form.controls.lastname.invalid || form.controls.lastname.value.trim().length < 3)) { <p id="admin-lastname-error" class="text-danger small mt-1 mb-0">Ingresa al menos 3 caracteres.</p> }
+        </div>
+        <div class="plan-form-field plan-form-field--full"><label class="form-label" for="admin-email"><i class="bi bi-envelope" aria-hidden="true"></i>Correo electrónico *</label><input id="admin-email" class="form-control" type="email" formControlName="email" autocomplete="email" placeholder="Correo electrónico" [readOnly]="saving" [attr.aria-invalid]="form.controls.email.touched && (form.controls.email.invalid)" [attr.aria-describedby]="form.controls.email.touched && (form.controls.email.invalid) ? 'admin-email-error' : null" required>
+          @if (form.controls.email.touched && (form.controls.email.invalid)) { <p id="admin-email-error" class="text-danger small mt-1 mb-0">Ingresa un correo válido.</p> }
+        </div>
+        <div class="plan-form-field"><label class="form-label" for="admin-password"><i class="bi bi-lock" aria-hidden="true"></i>Contraseña *</label><input id="admin-password" class="form-control" type="password" formControlName="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres" [readOnly]="saving" [attr.aria-invalid]="form.controls.password.touched && (form.controls.password.invalid)" [attr.aria-describedby]="form.controls.password.touched && (form.controls.password.invalid) ? 'admin-password-error' : null" required maxlength="72">
+          @if (form.controls.password.touched && (form.controls.password.invalid)) { <p id="admin-password-error" class="text-danger small mt-1 mb-0">Usa entre 8 y 72 caracteres.</p> }
+        </div>
+        <div class="plan-form-field"><label class="form-label" for="admin-confirmation"><i class="bi bi-lock" aria-hidden="true"></i>Confirmar contraseña *</label><input id="admin-confirmation" class="form-control" type="password" formControlName="confirmation" autocomplete="new-password" placeholder="Repite la contraseña" [readOnly]="saving" [attr.aria-invalid]="form.controls.confirmation.touched && (form.controls.confirmation.invalid || !validatePassword())" [attr.aria-describedby]="form.controls.confirmation.touched && (form.controls.confirmation.invalid || !validatePassword()) ? 'admin-confirmation-error' : null" required maxlength="72">
+          @if (form.controls.confirmation.touched && (form.controls.confirmation.invalid || !validatePassword())) { <p id="admin-confirmation-error" class="text-danger small mt-1 mb-0">Las contraseñas deben coincidir.</p> }
+        </div>
+      </div></section>
+      <div class="alert alert-warning" role="note"><i class="bi bi-shield-exclamation" aria-hidden="true"></i> Esta cuenta tendrá acceso a las funciones de administración global de MetricASG.</div>
+      @if (error) { <div class="alert alert-danger" role="alert">{{ error }}</div> }
+    </mat-dialog-content>
+    <footer class="modal-footer"><span class="plan-modal__required">* Campos obligatorios</span><div class="plan-modal__actions"><button type="button" class="asg-btn plan-action-button" [disabled]="saving" (click)="close()">Cancelar</button><button type="submit" class="asg-btn asg-btn--primary plan-modal-submit" [disabled]="saving">@if (saving) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Creando... } @else { <i class="bi bi-check-lg" aria-hidden="true"></i> Crear administrador }</button></div></footer>
+  </form>
+</div></div>

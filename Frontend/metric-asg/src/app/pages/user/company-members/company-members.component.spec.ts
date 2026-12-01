@@ -87,6 +87,7 @@ describe('CompanyMembersComponent', () => {
 
     expect(content).toContain('Ana');
     expect(content).toContain('ana@example.com');
+    expect(fixture.nativeElement.querySelector('app-user-avatar').textContent.trim()).toBe('AL');
   });
 
   it('should cancel the previous members request when switching companies', () => {

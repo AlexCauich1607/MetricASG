@@ -1,113 +1,98 @@
-<div class="container-fluid admin-page">
-  <div class="d-flex align-items-center color-bg justify-content-between sw-sticky admin-page-header">
-    <h4 class="text-my-purple fs-4 fw-bold admin-page-title">
-      <span class="bg-white py-2 px-4 rounded-5 shadow-sm border">
-        <i class="bi bi-people-fill"></i> Usuarios
-      </span>
-    </h4>
-    <app-profile-photo></app-profile-photo>
-  </div>
-  <div class="admin-page-body">
-    <div class="table-wrapper mt-1 mb-5" style="height: 50vh;">
-      <div class="d-flex align-items-stretch justify-content-between">
-        <p class="text-white fw-bold mb-3">
-          <span class="bg-my-purple py-2 px-4 rounded-5 shadow-sm ">
-            <i class="bi bi-key-fill fs-5 me-2"></i> Usuarios Administrador
-          </span>
-        </p>
-        <button class="btn-my-purple sw-fs-7 px-4 mb-2 mt-1" (click)="openCreateModal()">+ Añadir</button>
-      </div>
-
-      <div class="d-flex flex-row mb-2 ">
-        <div class="d-flex flex-row sw-fs-7 form-control shadow-sm sw-input-border">
-          <i class="bi bi-search me-2 text-my-purple fw-bold"></i> <input class="sw-input-none sw-input-100"
-            [(ngModel)]="admin_name_search" (ngModelChange)="lodadAdminUsers()">
-        </div>
-      </div>
-
-      <div class="table-scroll sw-table-bg rounded border shadow-sm">
-        <table class="table table-my-purple table-striped table-bordered table-hover mb-0">
-          <thead class="text-black sw-fs-6 text-center">
-            <tr>
-              <th>Nombre</th>
-              <th>Email</th>
-              <th>Último login</th>
-              <th>Activo</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (user of admin; track user) {
-            <tr class="sw-fs-7 text-center">
-              <td>{{ user.name }} {{user.lastname}}</td>
-              <td>{{ user.email }}</td>
-              <td>{{ user.last_login | date:'short' }}</td>
-              <td class="text-center">
-                <span class="badge sw-cursor-pointer" (click)="changeStateUser(user.id, user.active)"
-                  [ngClass]="user.active ? 'bg-success' : 'bg-danger'">
-                  {{ user.active ? 'Sí' : 'No' }}
-                </span>
-              </td>
-            </tr>
-            }
-          </tbody>
-        </table>
-      </div>
+<div class="admin-page users-page">
+  <header class="admin-page-header users-intro">
+    <div>
+      <p class="users-eyebrow"><i class="bi bi-people" aria-hidden="true"></i> Administración</p>
+      <h1>Gestión de usuarios</h1>
+      <p>Administra las cuentas y sus relaciones con las empresas de MetricASG.</p>
     </div>
-
-
-    <div class="table-wrapper" style="height: 50vh;">
-      <p class="text-white fw-bold mb-3">
-        <span class="bg-my-purple py-2 px-4 rounded-5 shadow-sm ">
-          <i class="bi bi-person-fill fs-5"></i> Usuarios
-        </span>
-      </p>
-      <div class="d-flex flex-row mb-2 ">
-        <div class="d-flex flex-row sw-fs-7 form-control shadow-sm sw-input-border">
-          <i class="bi bi-search me-2 text-my-purple fw-bold"></i> <input class="sw-input-none sw-input-100"
-            [(ngModel)]="user_name_search" (ngModelChange)="loadNormalUsers()">
+    <button type="button" class="asg-btn asg-btn--primary" (click)="openCreateModal()">
+      <i class="bi bi-person-plus" aria-hidden="true"></i> Nuevo administrador
+    </button>
+  </header>
+  <div class="admin-page-body users-body">
+    @if (loading()) {
+      <app-users-skeleton></app-users-skeleton>
+    } @else {
+    @if (directory(); as data) {
+      <section class="asg-card plan-progress users-summary" aria-labelledby="users-summary-title">
+        <header class="plan-section-header">
+          <span class="plan-section-header__icon" aria-hidden="true"><i class="bi bi-people"></i></span>
+          <div class="plan-section-header__content"><h2 id="users-summary-title">Resumen de usuarios</h2><p>Consulta la distribución y el estado de las cuentas registradas.</p></div>
+        </header>
+        <dl class="plan-metrics">
+          <div class="plan-metric plan-metric--total"><i class="bi bi-people" aria-hidden="true"></i><dt>Total de cuentas</dt><dd>{{ data.summary.total }}</dd></div>
+          <div class="plan-metric plan-metric--in-progress"><i class="bi bi-shield-check" aria-hidden="true"></i><dt>Administradores</dt><dd>{{ data.summary.administrators }}</dd></div>
+          <div class="plan-metric plan-metric--completed"><i class="bi bi-check-circle" aria-hidden="true"></i><dt>Cuentas activas</dt><dd>{{ data.summary.active }}</dd></div>
+          <div class="plan-metric plan-metric--pending"><i class="bi bi-building" aria-hidden="true"></i><dt>Sin empresa</dt><dd>{{ data.summary.without_company }}</dd></div>
+        </dl>
+      </section>
+    }
+    <section class="asg-card users-directory" aria-labelledby="directory-title" [attr.aria-busy]="loading()">
+      <header class="plan-section-header"><span class="plan-section-header__icon" aria-hidden="true"><i class="bi bi-person-lines-fill"></i></span><div class="plan-section-header__content"><h2 id="directory-title">Directorio de usuarios</h2><p>Consulta las cuentas registradas y administra su acceso.</p></div></header>
+      @if (error()) {
+        <div class="users-message" role="alert">No fue posible cargar los usuarios.
+          <button type="button" class="asg-btn asg-btn--primary" (click)="loadUsers()">Reintentar</button>
         </div>
-        <button class="btn-my-purple btn-100 rounded ms-2 sw-fs-7 shadow-sm" (click)="openCreateModal()">
-          <i class="bi bi-sliders"></i> Filtros
-        </button>
-      </div>
-      <div class="table-scroll sw-table-bg rounded shadow-sm border">
-        <table class="table table-striped table-hover table-bordered mb-0">
-          <thead class="text-black text-center sw-fs-6">
-            <tr>
-              <th>Nombre</th>
-              <th>Correo electrónico</th>
-              <th>Puesto</th>
-              <th>Fecha de registro</th>
-              <th>Último acceso</th>
-              <th>Estado</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (user of users; track user.id) {
-            <tr class="sw-fs-7 text-center">
-              <td>{{ user.name }} {{ user.lastname }}</td>
-              <td>{{ user.email }}</td>
-              <td>{{ user.position || 'Sin especificar' }}</td>
-              <td>{{ user.joined | date:'shortDate' }}</td>
-              <td>{{ user.last_login ? (user.last_login | date:'short') : 'Nunca' }}</td>
-              <td class="text-center">
-                <span class="badge sw-cursor-pointer" (click)="changeStateUser(user.id, user.active)"
-                  [ngClass]="user.active ? 'bg-success' : 'bg-danger'">
-                  {{ user.active ? 'Sí' : 'No' }}
-                </span>
-              </td>
-            </tr>
-            } @empty {
-            <tr>
-              <td colspan="6" class="text-center py-3">
-                No se encontraron usuarios.
-              </td>
-            </tr>
+      } @else if (directory()) {
+        <div class="users-filters" role="group" aria-label="Tipo de cuenta">
+          @for (filter of filters; track filter.value) {
+            <button type="button" class="asg-btn asg-btn--secondary" [attr.aria-pressed]="roleFilter() === filter.value" (click)="setRole(filter.value)">{{ filter.label }} ({{ countFor(filter.value) }})</button>
+          }
+        </div>
+        <section class="plan-filters users-search" aria-labelledby="directory-filters-title">
+          <div class="users-filter-header">
+            <h3 id="directory-filters-title"><i class="bi bi-sliders" aria-hidden="true"></i> Filtrar usuarios</h3>
+            <button type="button" class="asg-btn asg-btn--secondary" [disabled]="!hasActiveFilters()" (click)="clearFilters()"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Limpiar filtros</button>
+          </div>
+          <div class="users-filter-controls">
+            <div class="plan-filters__field">
+              <label for="directory-search">Buscar usuario</label>
+              <div class="plan-filters__search"><i class="bi bi-search" aria-hidden="true"></i><input #searchInput id="directory-search" type="search" class="form-control" placeholder="Nombre o correo" autocomplete="off" [value]="search()" (input)="setSearch(searchInput.value)"></div>
+            </div>
+            <div class="plan-filters__field">
+              <label for="directory-status">Estado</label>
+              <select #statusInput id="directory-status" class="form-select" [value]="statusFilter()" (change)="setStatus(statusInput.value)">
+                <option value="all">Todos</option><option value="active">Activos</option><option value="inactive">Inactivos</option>
+              </select>
+            </div>
+            <div class="plan-filters__field">
+              <label for="directory-company">Empresa</label>
+              <select #companyInput id="directory-company" class="form-select" [value]="companyFilter()" (change)="setCompany(companyInput.value)">
+                <option value="all">Todas las empresas</option><option value="none">Sin empresa</option>
+                @for (company of companyOptions(); track company.id) { <option [value]="company.id">{{ company.name }}</option> }
+              </select>
+            </div>
+          </div>
+        </section>
+        @if (actionError()) { <p role="alert" class="users-error">{{ actionError() }}</p> }
+        @if (actionSuccess()) { <p role="status" class="users-result-count">{{ actionSuccess() }}</p> }
+        <p class="users-result-count" role="status">{{ rows().length }} de {{ countFor('all') }} cuentas encontradas</p>
+        @if (rows().length) {
+          <app-users-directory-table
+            [rows]="visibleRows()"
+            [changingId]="changingId()"
+            (detailRequested)="openDetail($event)"
+            (stateRequested)="changeStateUser($event)">
+          </app-users-directory-table>
+          <nav class="users-pagination" aria-label="Paginación del directorio">
+            <p class="users-result-count" role="status">Mostrando {{ firstResult() }}–{{ lastResult() }} de {{ rows().length }} cuentas</p>
+            @if (pageCount() > 1) {
+              <div class="users-page-buttons">
+                <button type="button" class="asg-btn asg-btn--secondary" aria-label="Página anterior" [disabled]="page() === 1" (click)="goToPage(page() - 1)"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                @for (number of pageNumbers(); track number) {
+                  <button type="button" class="asg-btn asg-btn--secondary users-page-number" [attr.aria-current]="page() === number ? 'page' : null" [attr.aria-label]="'Página ' + number" (click)="goToPage(number)">{{ number }}</button>
+                }
+                <button type="button" class="asg-btn asg-btn--secondary" aria-label="Página siguiente" [disabled]="page() === pageCount()" (click)="goToPage(page() + 1)"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+              </div>
             }
-          </tbody>
-        </table>
-      </div>
-    </div>
+          </nav>
+        } @else {
+          <div class="users-message" role="status">No se encontraron usuarios.
+            @if (hasActiveFilters()) { <button type="button" class="asg-btn asg-btn--secondary" (click)="clearFilters()">Limpiar filtros</button> }
+          </div>
+        }
+      }
+    </section>
+    }
   </div>
-
 </div>
