@@ -1,17 +1,260 @@
-<div class="plan-modal"><div class="modal-content bg-white">
-<header class="modal-header"><div class="plan-modal__identity"><span class="plan-modal__icon" aria-hidden="true"><i class="bi bi-bar-chart" aria-hidden="true"></i></span><div class="plan-modal__heading"><h2 class="modal-title" id="maturity-form-title">{{ editing ? 'Editar nivel' : 'Nuevo nivel de madurez' }}</h2><p>Configura la escala de evaluación de la metodología.</p></div></div><button type="button" class="btn-close" aria-label="Cerrar" [disabled]="saving" (click)="close()"></button></header>
-<form [formGroup]="form" (ngSubmit)="save()">
-<mat-dialog-content class="modal-body"><section class="plan-form-section"><div class="plan-form-grid">
-    @if (error) { <div class="plan-form-field--full alert alert-danger" role="alert">{{ error }}</div> }
-    <div class="plan-form-field plan-form-field--full"><label class="form-label" for="level-name"><i class="bi bi-type" aria-hidden="true"></i> Nombre del nivel *</label><input class="form-control" id="level-name" formControlName="name" maxlength="150" required></div>
-    <div class="plan-form-field plan-form-field--full"><label class="form-label" for="level-value"><i class="bi bi-123" aria-hidden="true"></i> Valor de respuesta *</label><input class="form-control" id="level-value" type="number" step="1" formControlName="value" required><small class="text-muted">Valor numérico asociado a las respuestas de este nivel.</small></div>
-    <div class="plan-form-field plan-form-field--full"><div class="plan-form-grid">
-      <div class="plan-form-field"><label class="form-label" for="level-min"><i class="bi bi-arrow-down" aria-hidden="true"></i> Puntuación mínima *</label><input class="form-control" id="level-min" type="number" step="any" formControlName="min_score" required></div>
-      <div class="plan-form-field"><label class="form-label" for="level-max"><i class="bi bi-arrow-up" aria-hidden="true"></i> Puntuación máxima *</label><input class="form-control" id="level-max" type="number" step="any" formControlName="max_score" required></div>
-    </div></div>
-    <div class="plan-form-field plan-form-field--full"><label class="form-label" for="level-color"><i class="bi bi-palette" aria-hidden="true"></i> Color identificativo *</label><div class="d-flex align-items-center gap-2"><input class="asg-field__control form-control-color" id="level-color" type="color" formControlName="color"><span class="text-muted">{{ form.get('color')?.value }}</span></div></div>
-    @if (saving) { <p role="status">Guardando nivel...</p> }
-  </div></section></mat-dialog-content>
-<footer class="modal-footer"><span class="plan-modal__required">* Campos obligatorios</span><div class="plan-modal__actions"><button type="button" class="asg-btn plan-action-button fs-6" [disabled]="saving" (click)="close()">Cancelar</button><button type="submit" class="asg-btn asg-btn--primary plan-modal-submit fs-6" [disabled]="saving || !valid || data?.methodology?.status !== 'DRAFT'"><i class="bi bi-check-lg" aria-hidden="true"></i> Guardar nivel</button></div></footer>
-</form>
-</div></div>
+<div class="plan-modal">
+  <div class="modal-content bg-white">
+
+    <header class="modal-header">
+      <div class="plan-modal__identity">
+        <span class="plan-modal__icon" aria-hidden="true">
+          <i class="bi bi-bar-chart"></i>
+        </span>
+
+        <div class="plan-modal__heading">
+          <h2 class="modal-title" id="maturity-form-title">
+            {{ editing ? 'Editar nivel' : 'Nuevo nivel de madurez' }}
+          </h2>
+
+          <p>
+            Configura la escala de evaluación de la metodología.
+          </p>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        class="btn-close"
+        aria-label="Cerrar"
+        [disabled]="saving"
+        (click)="close()">
+      </button>
+    </header>
+
+    <form
+      [formGroup]="form"
+      [attr.aria-busy]="saving"
+      (ngSubmit)="save()">
+
+      <mat-dialog-content class="modal-body">
+        <section class="plan-form-section">
+          <div class="plan-form-grid">
+
+            @if (error) {
+              <div
+                class="plan-form-field--full alert alert-danger mb-0"
+                role="alert">
+                {{ error }}
+              </div>
+            }
+
+            <div class="plan-form-field plan-form-field--full">
+
+              <label class="form-label" for="level-name">
+                <i class="bi bi-type" aria-hidden="true"></i>
+                Nombre del nivel *
+              </label>
+
+              <input
+                class="form-control"
+                id="level-name"
+                formControlName="name"
+                maxlength="150"
+                autocomplete="off"
+                required
+                [class.is-invalid]="!!fieldError('name')"
+                [attr.aria-invalid]="fieldError('name') ? 'true' : null"
+                [attr.aria-describedby]="fieldError('name') ? 'level-name-error' : null">
+
+              @if (fieldError('name'); as message) {
+                <p
+                  id="level-name-error"
+                  class="invalid-feedback d-block mb-0">
+                  {{ message }}
+                </p>
+              }
+
+            </div>
+
+            <div class="plan-form-field plan-form-field--full">
+
+              <label class="form-label" for="level-value">
+                <i class="bi bi-123" aria-hidden="true"></i>
+                Valor de respuesta *
+              </label>
+
+              <input
+                class="form-control"
+                id="level-value"
+                type="number"
+                step="1"
+                formControlName="value"
+                required
+                [class.is-invalid]="!!fieldError('value')"
+                [attr.aria-invalid]="fieldError('value') ? 'true' : null"
+                [attr.aria-describedby]="fieldError('value')
+                  ? 'level-value-help level-value-error'
+                  : 'level-value-help'">
+
+              <small id="level-value-help" class="text-muted">
+                Valor numérico asociado a las respuestas de este nivel.
+              </small>
+
+              @if (fieldError('value'); as message) {
+                <p
+                  id="level-value-error"
+                  class="invalid-feedback d-block mb-0">
+                  {{ message }}
+                </p>
+              }
+
+            </div>
+
+            <div class="plan-form-field">
+
+              <label class="form-label" for="level-min">
+                <i class="bi bi-arrow-down" aria-hidden="true"></i>
+                Puntuación mínima *
+              </label>
+
+              <input
+                class="form-control"
+                id="level-min"
+                type="number"
+                step="any"
+                formControlName="min_score"
+                required
+                [class.is-invalid]="!!fieldError('min_score') || !!rangeError"
+                [attr.aria-invalid]="fieldError('min_score') || rangeError ? 'true' : null"
+                [attr.aria-describedby]="fieldError('min_score')
+                  ? 'level-min-error'
+                  : rangeError ? 'level-range-error' : null">
+
+              @if (fieldError('min_score'); as message) {
+                <p
+                  id="level-min-error"
+                  class="invalid-feedback d-block mb-0">
+                  {{ message }}
+                </p>
+              }
+
+            </div>
+
+            <div class="plan-form-field">
+
+              <label class="form-label" for="level-max">
+                <i class="bi bi-arrow-up" aria-hidden="true"></i>
+                Puntuación máxima *
+              </label>
+
+              <input
+                class="form-control"
+                id="level-max"
+                type="number"
+                step="any"
+                formControlName="max_score"
+                required
+                [class.is-invalid]="!!fieldError('max_score') || !!rangeError"
+                [attr.aria-invalid]="fieldError('max_score') || rangeError ? 'true' : null"
+                [attr.aria-describedby]="fieldError('max_score')
+                  ? 'level-max-error'
+                  : rangeError ? 'level-range-error' : null">
+
+              @if (fieldError('max_score'); as message) {
+                <p
+                  id="level-max-error"
+                  class="invalid-feedback d-block mb-0">
+                  {{ message }}
+                </p>
+              }
+
+            </div>
+
+            @if (rangeError) {
+              <p
+                id="level-range-error"
+                class="plan-form-field--full invalid-feedback d-block mb-0"
+                role="alert">
+                <i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>
+                {{ rangeError }}
+              </p>
+            }
+
+            <div class="plan-form-field plan-form-field--full">
+
+              <label class="form-label" for="level-color">
+                <i class="bi bi-palette" aria-hidden="true"></i>
+                Color identificativo *
+              </label>
+
+              <div class="d-flex flex-wrap align-items-center gap-2">
+
+                <input
+                  class="form-control form-control-color"
+                  id="level-color"
+                  type="color"
+                  formControlName="color"
+                  required
+                  [class.is-invalid]="!!fieldError('color')"
+                  [attr.aria-invalid]="fieldError('color') ? 'true' : null"
+                  [attr.aria-describedby]="fieldError('color')
+                    ? 'level-color-value level-color-error'
+                    : 'level-color-value'">
+
+                <span id="level-color-value" class="text-muted">
+                  {{ form.get('color')?.value }}
+                </span>
+
+              </div>
+
+              @if (fieldError('color'); as message) {
+                <p
+                  id="level-color-error"
+                  class="invalid-feedback d-block mb-0">
+                  {{ message }}
+                </p>
+              }
+
+            </div>
+
+          </div>
+        </section>
+      </mat-dialog-content>
+
+      <footer class="modal-footer">
+
+        <span class="plan-modal__required">
+          * Campos obligatorios
+        </span>
+
+        <div class="plan-modal__actions">
+
+          <button
+            type="button"
+            class="asg-btn plan-action-button"
+            [disabled]="saving"
+            (click)="close()">
+            Cancelar
+          </button>
+
+          <button
+            type="submit"
+            class="asg-btn asg-btn--primary plan-modal-submit"
+            [disabled]="saving || !valid || data.methodology.status !== 'DRAFT'">
+
+            @if (saving) {
+              <span
+                class="spinner-border spinner-border-sm"
+                aria-hidden="true">
+              </span>
+
+              <span role="status">Guardando...</span>
+            } @else {
+              <i class="bi bi-check-lg" aria-hidden="true"></i>
+              Guardar nivel
+            }
+
+          </button>
+
+        </div>
+      </footer>
+
+    </form>
+  </div>
+</div>
