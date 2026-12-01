@@ -1,0 +1,82 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/api_client.dart';
+import '../../../core/network/cookie_parser.dart';
+import '../../../core/session/auth_state.dart';
+import '../models/auth_models.dart';
+
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  return AuthRepository(ref.watch(apiClientProvider));
+});
+
+final userProfileProvider = FutureProvider.autoDispose<UserProfile>((
+  ref,
+) async {
+  final auth = ref.watch(authStateProvider);
+  if (!auth.isAuthenticated) {
+    throw StateError('Not authenticated');
+  }
+  return ref.watch(authRepositoryProvider).getProfile();
+});
+
+class AuthRepository {
+  AuthRepository(this._client);
+
+  final ApiClient _client;
+
+  Future<LoginResult> login({
+    required String email,
+    required String password,
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/api/auth/login',
+      data: {'email': email.trim(), 'password': password},
+    );
+
+    final data = response.data ?? const <String, dynamic>{};
+    final user = (data['user'] as Map<String, dynamic>?) ?? const {};
+    final accessToken = (data['access_token'] as String?) ?? '';
+    final refreshToken = extractCookieValue(
+      response.headers.map['set-cookie'],
+      'refresh_token',
+    );
+
+    return LoginResult(
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+      userId: (user['id'] as num).toInt(),
+      name: (user['name'] as String?) ?? '',
+      email: (user['email'] as String?) ?? email.trim(),
+      role: (user['role'] as String?) ?? 'user',
+      profilePhoto: user['profile_photo'] as String?,
+    );
+  }
+
+  Future<UserProfile> getProfile({CancelToken? cancelToken}) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      '/api/users/profile/me',
+      cancelToken: cancelToken,
+    );
+    return UserProfile.fromJson(response.data ?? const <String, dynamic>{});
+  }
+
+  Future<UserProfile> updateProfile({
+    required String name,
+    required String lastname,
+    String? position,
+    String? phone,
+  }) async {
+    final payload = <String, dynamic>{
+      'name': name.trim(),
+      'lastname': lastname.trim(),
+      if (position != null) 'position': position.trim(),
+      if (phone != null) 'phone': phone.trim(),
+    };
+    final response = await _client.put<Map<String, dynamic>>(
+      '/api/users/profile/me',
+      data: payload,
+    );
+    return UserProfile.fromJson(response.data ?? const <String, dynamic>{});
+  }
+}
