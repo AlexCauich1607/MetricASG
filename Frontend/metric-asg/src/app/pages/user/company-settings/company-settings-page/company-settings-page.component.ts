@@ -269,11 +269,14 @@ export class CompanySettingsPageComponent implements OnInit {
 
     const dialogRef = this.dialog.open(CompanySettingsComponent, {
       width: '560px',
-      maxWidth: '95vw',
-      maxHeight: '90vh',
-      panelClass: 'company-edit-modal',
-      autoFocus: 'first-tabbable',
-      disableClose: true
+      maxWidth: 'calc(100vw - 24px)',
+      maxHeight: 'calc(100dvh - 24px)',
+      panelClass: 'asg-institutional-dialog',
+      backdropClass: 'asg-institutional-backdrop',
+      ariaLabelledBy: 'edit-company-title',
+      autoFocus: 'dialog',
+      restoreFocus: true,
+      disableClose: false
     });
 
     dialogRef.afterClosed()

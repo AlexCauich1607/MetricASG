@@ -1,20 +1,18 @@
-<div class="company-edit-dialog">
+<div class="plan-modal">
+  <div class="modal-content bg-white">
+    <header class="modal-header">
+      <div class="plan-modal__identity">
+        <span class="plan-modal__icon" aria-hidden="true"><i class="bi bi-building-gear"></i></span>
+        <div class="plan-modal__heading">
+          <h2 class="modal-title" id="edit-company-title">Editar empresa</h2>
+          <p>Actualiza la información general de tu empresa.</p>
+        </div>
+      </div>
+      <button type="button" class="btn-close" aria-label="Cerrar" [disabled]="saving()" (click)="closeDialog()"></button>
+    </header>
 
-  <header class="company-edit-dialog__header">
-    <div>
-      <h2 class="company-edit-dialog__title">
-        Editar empresa
-      </h2>
-      <p class="company-edit-dialog__subtitle">
-        Actualiza la información general de tu empresa.
-      </p>
-    </div>
-
-    <button type="button" class="btn-close" aria-label="Cerrar" [disabled]="saving()" (click)="closeDialog()">
-    </button>
-  </header>
-
-  <div class="company-edit-dialog__body">
+    <form (ngSubmit)="update()" [attr.aria-busy]="saving()">
+      <mat-dialog-content class="modal-body">
     @if (loading()) {
     <div class="text-center py-4" role="status">
       <span class="spinner-border text-my-purple" aria-hidden="true">
@@ -24,7 +22,7 @@
       </p>
     </div>
     } @else if (error()) {
-    <div class="alert alert-danger" role="alert">
+    <div class="plan-form-field--full alert alert-danger mb-0" role="alert">
       No fue posible cargar la información de la empresa.
     </div>
 
@@ -33,25 +31,26 @@
       Reintentar
     </button>
     } @else if (company(); as selectedCompany) {
-    <form (ngSubmit)="update()">
-      <div class="mb-3">
-        <label for="companyName" class="form-label fw-bold text-my-purple">
-          Nombre de la empresa
+    <section class="plan-form-section"><div class="plan-form-grid">
+      <div class="plan-form-field plan-form-field--full">
+        <label for="companyName" class="form-label">
+          <i class="bi bi-building" aria-hidden="true"></i> Nombre de la empresa *
         </label>
 
         <input id="companyName" name="companyName" type="text" class="form-control" maxlength="150" required
+          [class.is-invalid]="!name().trim()" [attr.aria-invalid]="!name().trim()" [attr.aria-describedby]="!name().trim() ? 'edit-company-name-error' : null"
           [ngModel]="name()" (ngModelChange)="name.set($event)" [disabled]="!canEdit() || saving()" />
 
         @if (!name().trim()) {
-        <p class="text-danger small mt-1">
+        <p id="edit-company-name-error" class="invalid-feedback d-block mb-0" role="alert">
           El nombre de la empresa es obligatorio.
         </p>
         }
       </div>
 
-      <div class="mb-3">
-        <label for="companySector" class="form-label fw-bold text-my-purple">
-          Sector económico
+      <div class="plan-form-field plan-form-field--full">
+        <label for="companySector" class="form-label">
+          <i class="bi bi-diagram-3" aria-hidden="true"></i> Sector económico
         </label>
 
         <select id="companySector" name="companySector" class="form-select" [ngModel]="sectorId()"
@@ -69,9 +68,9 @@
         </select>
       </div>
 
-      <div class="mb-3">
-        <label for="companySize" class="form-label fw-bold text-my-purple">
-          Tamaño de la empresa
+      <div class="plan-form-field plan-form-field--full">
+        <label for="companySize" class="form-label">
+          <i class="bi bi-bar-chart" aria-hidden="true"></i> Tamaño de la empresa
         </label>
 
         <select id="companySize" name="companySize" class="form-select" [ngModel]="sizeId()"
@@ -90,50 +89,54 @@
       </div>
 
       @if (saveSuccess()) {
-      <div class="alert alert-success" role="status">
+      <div class="plan-form-field--full alert alert-success mb-0" role="status">
         <i class="bi bi-check-circle me-2"></i>
         La información empresarial se actualizó correctamente.
       </div>
       }
 
       @if (saveError(); as message) {
-      <div class="alert alert-danger" role="alert">
+      <div class="plan-form-field--full alert alert-danger mb-0" role="alert">
         {{ message }}
       </div>
       }
 
-      @if (canEdit()) {
-      <div class="d-flex justify-content-end gap-2 flex-wrap">
-        <button type="button" class="btn btn-outline-secondary" [disabled]="saving()" (click)="closeDialog()">
-          Cancelar
-        </button>
-        <button type="submit" class="btn btn-my-purple"
-          [disabled]="saving() || !name().trim() || name().trim().length > 150">
-
-          @if (saving()) {
-          <span class="spinner-border spinner-border-sm me-2" aria-hidden="true">
-          </span>
-          Guardando...
-          } @else {
-          <i class="bi bi-check-lg me-1"></i>
-          Guardar cambios
-          }
-        </button>
-
-      </div>
-      } @else {
-      <div class="alert alert-info" role="status">
+      @if (!canEdit()) {
+      <div class="plan-form-field--full alert alert-info mb-0" role="status">
         <i class="bi bi-info-circle me-2"></i>
         Puedes consultar la información empresarial.
         Solo los administradores de la empresa pueden modificarla.
       </div>
       }
-    </form>
+    </div></section>
     } @else {
     <div class="alert alert-warning" role="alert">
       No hay información empresarial disponible.
       Selecciona una empresa para continuar.
     </div>
     }
+      </mat-dialog-content>
+      <footer class="modal-footer">
+        @if (company() && !loading() && !error() && canEdit()) {
+          <span class="plan-modal__required">* Campos obligatorios</span>
+        }
+        <div class="plan-modal__actions">
+          <button type="button" class="asg-btn plan-action-button" [disabled]="saving()" (click)="closeDialog()">
+            {{ company() && !loading() && !error() && canEdit() ? 'Cancelar' : 'Cerrar' }}
+          </button>
+          @if (company() && !loading() && !error() && canEdit()) {
+            <button type="submit" class="asg-btn asg-btn--primary plan-modal-submit"
+              [disabled]="saving() || !name().trim() || name().trim().length > 150">
+              @if (saving()) {
+                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                <span role="status">Guardando...</span>
+              } @else {
+                <i class="bi bi-check-lg" aria-hidden="true"></i> Guardar cambios
+              }
+            </button>
+          }
+        </div>
+      </footer>
+    </form>
   </div>
 </div>

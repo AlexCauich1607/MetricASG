@@ -970,8 +970,10 @@ describe('UserNavbarComponent', () => {
       expect(dialog.open).toHaveBeenCalledOnceWith(
         CreateCompanyComponent,
         jasmine.objectContaining({
-          width: '520px',
-          disableClose: true
+          width: '560px',
+        disableClose: false,
+        panelClass: 'asg-institutional-dialog',
+        backdropClass: 'asg-institutional-backdrop'
         })
       );
     });

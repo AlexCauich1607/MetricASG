@@ -1,46 +1,14 @@
-<div class="p-4 sw-height">
-  <h6 class="fw-bold text-my-purple mb-4"><i class="bi bi-envelope-fill"></i> Contacto</h6>
-  <div class="mb-3">
-    <label class="form-label sw-fs-7 fw-bold text-my-purple"><i class="bi bi-building-fill me-1"></i> Correo</label>
-    <input type="text" class="form-control sw-fs-7 sw-bg-transparent text-muted" placeholder="Ingrese su correo"
-      [(ngModel)]="user!.email" disabled />
-    </div>
-    <div class="mb-3">
-      <label class="form-label sw-fs-7 fw-bold text-my-purple"><i class="bi bi-telephone-fill me-1"></i>
-    Telefono</label>
-    <input type="tel" class="form-control sw-fs-7 sw-bg-transparent" placeholder="Ingrese su telefono"
-      [(ngModel)]="user!.phone" />
-      @if (user?.phone!.length > 0 && !isPhoneValidate()) {
-        <div class="m-0 p-0">
-          <p class="sw-text-error mb-0 pb-0">*El telefono no es valido</p>
-        </div>
+<div class="plan-modal">
+  <form (ngSubmit)="update()">
+    <div class="plan-form-grid">
+      @if (mode === 'contact') {
+        <div class="plan-form-field plan-form-field--full"><label for="account-email" class="form-label"><i class="bi bi-envelope" aria-hidden="true"></i> Correo electrónico</label><input id="account-email" class="form-control" [value]="user?.email ?? ''" readonly aria-describedby="account-email-help"><small id="account-email-help" class="form-text">El correo electrónico no se puede modificar.</small></div>
+        <div class="plan-form-field plan-form-field--full"><label for="account-phone" class="form-label"><i class="bi bi-telephone" aria-hidden="true"></i> Teléfono</label><input id="account-phone" name="phone" type="tel" class="form-control" [(ngModel)]="phone" [disabled]="busy" [attr.aria-invalid]="!validPhone" aria-describedby="account-phone-help"><small id="account-phone-help" class="form-text">{{ validPhone ? 'Puedes dejar este campo vacío.' : 'Introduce un teléfono válido.' }}</small></div>
+      } @else {
+        <div class="plan-form-field plan-form-field--full"><label for="account-current-password" class="form-label"><i class="bi bi-lock" aria-hidden="true"></i> Contraseña actual *</label><div class="input-group"><input id="account-current-password" name="currentPassword" [type]="showCurrent ? 'text' : 'password'" class="form-control" autocomplete="current-password" [(ngModel)]="bf_password" required minlength="8" [disabled]="busy"><button type="button" class="asg-btn plan-action-button" [disabled]="busy" [attr.aria-label]="showCurrent ? 'Ocultar contraseña actual' : 'Mostrar contraseña actual'" (click)="showCurrent = !showCurrent"><i class="bi" [class]="showCurrent ? 'bi-eye-slash' : 'bi-eye'" aria-hidden="true"></i></button></div></div>
+        <div class="plan-form-field plan-form-field--full"><label for="account-new-password" class="form-label"><i class="bi bi-lock" aria-hidden="true"></i> Nueva contraseña *</label><div class="input-group"><input id="account-new-password" name="newPassword" [type]="showNew ? 'text' : 'password'" class="form-control" autocomplete="new-password" [(ngModel)]="password" required minlength="8" [disabled]="busy" aria-describedby="account-password-help"><button type="button" class="asg-btn plan-action-button" [disabled]="busy" [attr.aria-label]="showNew ? 'Ocultar nueva contraseña' : 'Mostrar nueva contraseña'" (click)="showNew = !showNew"><i class="bi" [class]="showNew ? 'bi-eye-slash' : 'bi-eye'" aria-hidden="true"></i></button></div><small id="account-password-help" class="form-text">Mínimo 8 caracteres.</small></div>
       }
     </div>
-    <div class="mb-3">
-      <label class="form-label sw-fs-7 fw-bold text-my-purple"><i class="bi bi-lock-fill me-1"></i>
-    Nueva Contraseña</label>
-    <input type="password" class="form-control sw-fs-7 sw-bg-transparent" placeholder="Ingrese su nueva contraseña"
-      [(ngModel)]="password" />
-      @if (password.length > 0 && password.length < 8) {
-        <div class="m-0 p-0">
-          <p class="sw-text-error mb-0 pb-0">*La contraseña debe tener minimo 8 caracteres</p>
-        </div>
-      }
-    </div>
-    @if (isChangePassword()) {
-      <div class="mb-3 ">
-        <label class="form-label sw-fs-7 fw-bold text-my-purple"><i class="bi bi-lock-fill me-1"></i>
-      Contraseña Anterior</label>
-      <input type="password" class="form-control sw-fs-7 sw-bg-transparent"
-        placeholder="Ingrese su anterior contraseña" [(ngModel)]="bf_password" />
-        @if (bf_password.length < 8) {
-          <div class="m-0 p-0">
-            <p class="sw-text-error mb-0 pb-0">*La contraseña debe tener minimo 8 caracteres</p>
-          </div>
-        }
-      </div>
-    }
-    <div class="sw-end">
-      <button class="btn-my-purple sw-fs-7 mb-3" (click)="update()"><i class="bi bi-check-lg"></i> Guardar</button>
-    </div>
-  </div>
+    @if (error) { <div class="alert alert-danger mt-3" role="alert">{{ error }}</div> }
+  </form>
+</div>

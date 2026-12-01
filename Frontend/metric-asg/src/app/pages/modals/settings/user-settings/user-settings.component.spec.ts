@@ -36,6 +36,12 @@ describe('UserSettingsComponent', () => {
     fixture.detectChanges();
   });
 
+  it('keeps profile edits separate from the user', () => {
+    component.name = 'Nuevo nombre';
+    expect(component.dirty).toBeTrue();
+    expect(component.user?.name).toBe('Usuario');
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });

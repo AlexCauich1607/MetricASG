@@ -4,7 +4,7 @@ import {
   ReactiveFormsModule,
   Validators
 } from '@angular/forms';
-import { MatDialogRef } from '@angular/material/dialog';
+import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { finalize, forkJoin } from 'rxjs';
 
 import {
@@ -22,7 +22,7 @@ import { CompanySizeService } from '../../../services/company-size.service';
 @Component({
   selector: 'app-create-company',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, MatDialogModule],
   templateUrl: './create-company.component.html',
   styleUrl: './create-company.component.scss'
 })
@@ -113,11 +113,13 @@ export class CreateCompanyComponent implements OnInit {
     }
 
     this.saving = true;
+    this.dialogRef.disableClose = true;
     this.errorMessage = '';
 
     this.membershipService.createCompany(payload)
       .pipe(finalize(() => {
         this.saving = false;
+        this.dialogRef.disableClose = false;
       }))
       .subscribe({
         next: (company: CompanyCreateResponse) => {

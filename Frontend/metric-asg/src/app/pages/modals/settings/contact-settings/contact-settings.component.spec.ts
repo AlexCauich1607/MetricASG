@@ -35,9 +35,14 @@ describe('ContactSettingsComponent', () => {
       active: true,
     };
 
-    component.tel_bf = component.user.phone;
 
     fixture.detectChanges();
+  });
+
+  it('keeps the phone draft separate from the user', () => {
+    component.phone = '9991234567';
+    expect(component.dirty).toBeTrue();
+    expect(component.user?.phone).toBe('');
   });
 
   it('should create', () => {

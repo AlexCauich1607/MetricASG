@@ -1,53 +1,83 @@
-<div class=" bg-white">
-  <div class="layout">
-    <div class="sidebar px-0 py-4 d-flex flex-column align-items-center justify-content-start">
-      <div class="mb-3">
-        <div class="d-flex flex-column align-items-center justify-content-center ">
-          <img src="assets/logo.png" alt="MetricASG" height="24" width="24" class="me-1">
-          <span class="font-logo text-my-purple sw-fs-7">MetricASG</span>
+<div class="plan-modal">
+  <div class="modal-content bg-white account-modal">
+    <header class="modal-header">
+      <div class="plan-modal__identity">
+        @if (view === 'home') {
+          <span class="plan-modal__icon" aria-hidden="true"><i class="bi" [class]="icon"></i></span>
+        } @else {
+          <button type="button" class="plan-modal__icon account-back border-0 p-0" aria-label="Volver a configuración" title="Volver a configuración" [disabled]="busy" (click)="requestExit('home')">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+          </button>
+        }
+        <div class="plan-modal__heading">
+          <h2 #heading tabindex="-1" id="account-settings-title" class="modal-title">{{ title }}</h2>
+          <p>{{ view === 'home' ? 'Gestiona tu información personal y seguridad.' : 'Actualiza la información de tu cuenta.' }}</p>
         </div>
       </div>
-      <button class="btn sw-fs-7 btn-size mb-1 text-start" [class]="ix==0?'btn-active':''" (click)="selectIx(0)">
-        <i class="bi bi-person"></i> Mi perfil
-      </button>
-      <button class="btn sw-fs-7 btn-size mb-1 text-start" [class]="ix==2?'btn-active':''" (click)="selectIx(2)">
-        <i class="bi bi-envelope me-1"></i> Contacto
-      </button>
-      <div class="sw-end">
-        <button class="sw-btn-white-purple text-my-purple bg-white sw-cursor-pointer sw-fs-7 mb-3" (click)="close()"> <i
-            class="bi bi-x-lg"></i> Cerrar</button>
-      </div>
-    </div>
-    <div class="content">
-
-      @if (ix == 0) {
+      <button type="button" class="btn-close" aria-label="Cerrar" [disabled]="busy" (click)="requestExit('close')"></button>
+    </header>
+    <div #body class="modal-body account-body">
       @if (loadingUser) {
-      <div class="p-4 text-center" role="status">
-        <span class="spinner-border text-my-purple" aria-hidden="true">
-        </span>
-        <p class="mt-3">Cargando perfil...</p>
-      </div>
+        <app-ui-state type="loading" title="Cargando perfil..."></app-ui-state>
       } @else if (userError) {
-      <div class="p-4">
-        <div class="alert alert-danger" role="alert">
-          No fue posible cargar tu perfil.
-        </div>
-
-        <button type="button" class="btn btn-outline-danger" (click)="loadUser()">
-          Reintentar
-        </button>
-      </div>
-      } @else if (user) {
-      <app-user-settings [user]="user"></app-user-settings>
+        <app-ui-state type="error" title="No fue posible cargar tu perfil."></app-ui-state>
+        <button type="button" class="asg-btn plan-action-button mt-3" (click)="loadUser()">Reintentar</button>
+      } @else if (user; as account) {
+        @if (view === 'home') {
+          @if (notice) { <div class="alert alert-success" role="status">{{ notice }}</div> }
+          <section class="account-summary" aria-label="Tu perfil">
+            @if (account.profile_photo) { <img class="account-avatar" [src]="'data:image/jpeg;base64,' + account.profile_photo" alt="Fotografía de perfil"> }
+            @else { <app-user-avatar class="account-avatar" [name]="account.name" [lastname]="account.lastname" [email]="account.email"></app-user-avatar> }
+            <div class="account-identity">
+              <h3>{{ account.name }} {{ account.lastname }}</h3>
+              @if (account.position) { <p>{{ account.position }}</p> }
+            </div>
+            <button type="button" class="asg-btn plan-action-button" (click)="openView('photo')"><i class="bi bi-camera" aria-hidden="true"></i> Editar fotografía</button>
+          </section>
+          <h3 class="account-label">Preferencias de la cuenta</h3>
+          <div class="account-sections">
+            @for (section of sections; track section.view) {
+              <button type="button" class="account-section" (click)="openView(section.view)">
+                <span class="plan-modal__icon" aria-hidden="true"><i class="bi" [class]="section.icon"></i></span>
+                <span class="account-section-copy">
+                  <strong>{{ section.title }}</strong><small>{{ section.description }}</small>
+                  @if (section.view === 'profile') { <span>{{ account.name }} {{ account.lastname }}</span> }
+                  @else if (section.view === 'contact') { <span>{{ account.email }}</span><small>{{ account.phone || 'Sin teléfono registrado' }}</small> }
+                  @else { <span>Cambiar contraseña</span> }
+                </span>
+                <span class="account-section-action">{{ section.view === 'security' ? 'Cambiar' : 'Editar' }} <i class="bi bi-chevron-right" aria-hidden="true"></i></span>
+              </button>
+            }
+          </div>
+        } @else {
+          @if (pendingExit) {
+            <div class="alert alert-warning" role="alert">
+              <p>Hay cambios sin guardar. ¿Deseas descartarlos?</p>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="asg-btn plan-action-button" (click)="pendingExit = null">Continuar editando</button>
+                <button type="button" class="asg-btn plan-action-button" (click)="discard()">Descartar cambios</button>
+              </div>
+            </div>
+          }
+          @if (view === 'profile' || view === 'photo') {
+            <app-user-settings [user]="account" [mode]="view" [blocked]="!!pendingExit" (saved)="saved($event)"></app-user-settings>
+          } @else if (view === 'contact' || view === 'security') {
+            <app-contact-settings [user]="account" [mode]="view" [blocked]="!!pendingExit" (saved)="saved($event)"></app-contact-settings>
+          }
+        }
       }
-      }
-
-      @if (ix==2) {
-      <app-contact-settings [user]="user"></app-contact-settings>
-      }
-
     </div>
+    @if (view !== 'home') {
+      <footer class="modal-footer">
+        <div class="plan-modal__actions ms-auto">
+          <button type="button" class="asg-btn plan-action-button" [disabled]="busy" (click)="requestExit('home')">Cancelar</button>
+          <button type="button" class="asg-btn asg-btn--primary plan-modal-submit" [disabled]="!canSave" (click)="save()">
+            @if (busy) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> }
+            @else { <i class="bi bi-check-lg" aria-hidden="true"></i> }
+            {{ busy ? 'Guardando...' : view === 'security' ? 'Cambiar contraseña' : 'Guardar cambios' }}
+          </button>
+        </div>
+      </footer>
+    }
   </div>
-
-
 </div>
