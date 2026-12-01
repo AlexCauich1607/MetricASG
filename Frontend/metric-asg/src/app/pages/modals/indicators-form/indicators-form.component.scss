@@ -1,89 +1,8 @@
-:host {
-  display: block;
-  min-width: 0;
-}
+@use '../../../shared/styles/catalog-selector';
+@use '../../../shared/styles/action-modal';
 
-.indicator-form {
-  color: var(--asg-color-text-primary, #13243d);
-  background: var(--asg-color-surface-default, #fff);
-}
-
-.indicator-form__header {
-  padding: 1.25rem 1.5rem 0;
-  border-bottom: 1px solid #e8edf1;
-}
-
-.indicator-form__header h2 {
-  margin: 0;
-  padding: 0;
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: var(--asg-color-brand-primary, #00245d);
-}
-
-.indicator-form__header p {
-  margin: .5rem 0 1rem;
-  font-size: .875rem;
-  color: var(--asg-color-text-muted, #64748b);
-}
-
-.indicator-field {
-  display: grid;
-  gap: .375rem;
-  min-width: 0;
-  margin-bottom: 1rem;
-}
-
-.indicator-field .form-label {
-  margin: 0;
-  font-size: .875rem;
-  font-weight: 600;
-  color: var(--asg-color-brand-primary, #00245d);
-}
-
-.indicator-field input,
-.indicator-field select,
-.indicator-field textarea {
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-}
-
-.indicator-field textarea {
-  resize: vertical;
-}
-
-.indicator-answers {
-  border-top: 1px solid #e2e8f0;
-  padding-top: 1rem;
-}
-
-.indicator-answers h3 {
-  font-size: 1rem;
-  font-weight: 700;
-}
-
-.indicator-answers > p {
-  font-size: .875rem;
-}
-
-.indicator-error {
-  margin: 0;
-  font-size: .875rem;
-  color: #b42318;
-}
-
-.indicator-form__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: .75rem;
-  padding: 1rem 1.5rem;
-  border-top: 1px solid #e8edf1;
-}
-
-.indicator-form__actions button {
-  min-height: 44px;
+.plan-modal .modal-content {
+  max-height: calc(100dvh - 24px);
 }
 
 .indicator-loading {
@@ -102,22 +21,6 @@
   50% {
     opacity: .5;
   }
-}
-
-@media (max-width: 575.98px) {
-
-  .indicator-form__header {
-    padding: 1rem 1rem 0;
-  }
-
-  .indicator-form__actions {
-    padding: 1rem;
-  }
-
-  .indicator-form__actions button {
-    flex: 1 1 120px;
-  }
-
 }
 
 @media (prefers-reduced-motion: reduce) {

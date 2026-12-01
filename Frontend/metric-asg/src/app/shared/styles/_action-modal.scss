@@ -154,6 +154,11 @@
 
     .modal-body {
         display: block;
+        color: var(--asg-color-text-primary);
+
+        .h5 {
+            color: var(--asg-color-brand-primary);
+        }
 
         min-width: 0;
         min-height: 0;
@@ -224,6 +229,8 @@
                 0 0 0 3px rgb(0 36 93 / 12%);
         }
     }
+
+    input.form-control-color { width: 44px; height: 44px; padding: var(--asg-space-1); }
 
     .form-select {
         padding-right: 2.25rem;

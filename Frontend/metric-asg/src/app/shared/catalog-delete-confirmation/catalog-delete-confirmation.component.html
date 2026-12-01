@@ -1,0 +1,5 @@
+<div class="plan-delete-modal"><div class="modal-content plan-delete-confirmation">
+<header class="modal-header"><span class="plan-delete-modal__icon" aria-hidden="true"><i class="bi bi-trash"></i></span><div class="plan-delete-modal__heading"><h2 id="catalog-delete-title" class="modal-title">{{ data.title }}</h2><p>Confirma esta operación.</p></div></header>
+<mat-dialog-content class="modal-body"><p id="catalog-delete-description">¿Deseas eliminar este registro?</p><div class="plan-delete-modal__action"><p>{{ data.name }}</p></div><div class="plan-delete-modal__warning"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><p>{{ data.warning }}</p></div></mat-dialog-content>
+<footer class="modal-footer"><div class="plan-delete-confirmation__actions"><button id="catalog-delete-cancel" type="button" class="asg-btn plan-action-button" (click)="dialog.close(false)">Cancelar</button><button type="button" class="asg-btn plan-action-button plan-action-button--danger-solid" (click)="dialog.close(true)"><i class="bi bi-trash" aria-hidden="true"></i> Eliminar</button></div></footer>
+</div></div>

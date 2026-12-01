@@ -281,6 +281,19 @@ describe('HU-060B - Administration catalog', () => {
 
   });
 
+  it('opens protected catalog records for consultation without writing', () => {
+    component.ngOnInit();
+    component.methodology = published;
+    dialog.open.and.returnValue({ afterClosed: () => of(null) });
+    component.openComponentModal(water, true);
+    expect(dialog.open.calls.mostRecent().args[1].data.readOnly).toBeTrue();
+    const indicator = component.indicadores[0];
+    expect(indicator).toBeDefined();
+    component.openIndicatorViewModal(indicator.id);
+    expect(dialog.open.calls.mostRecent().args[1].data.readOnly).toBeTrue();
+    expect(components.update).not.toHaveBeenCalled();
+  });
+
   it('creates a component from the dialog payload', () => {
 
     component.ngOnInit();
@@ -352,7 +365,7 @@ describe('HU-060B - Administration catalog', () => {
 
     component.ngOnInit();
 
-    spyOn(window, 'confirm').and.returnValue(true);
+    dialog.open.and.returnValue({ afterClosed: () => of(true) });
 
     components.delete.and.returnValue(
       of({ success: true })
@@ -471,12 +484,15 @@ describe('HU-060B - Administration catalog', () => {
     component.openFeedbackEditModal(1, 'Initial');
 
     expect(dialog.open.calls.mostRecent().args[1].data)
-      .toEqual({
+      .toEqual(jasmine.objectContaining({
         id: 10,
         nivel: 1,
         name: 'Initial',
+        ambitName: environmental.name,
+        ambitLetter: environmental.letter,
+        ambitColor: environmental.color,
         readOnly: true
-      });
+      }));
 
   });
 
@@ -545,9 +561,24 @@ describe('HU-060B - Administration catalog', () => {
     component.ngOnInit();
     component.indicatorSearch = 'legacy';
     component.componentFilter = 100;
-    component.filtersOpen = true;
     component.clearIndicatorFilters();
     expect(component.filteredIndicators.length).toBe(2);
-    expect(component.filtersOpen).toBeFalse();
+    expect<number | 'all' | 'unassigned'>(component.componentFilter).toBe('all');
+    expect(component.indicatorSearch).toBe('');
+  });
+  it('cancels component deletion without changing the selected ambit', () => {
+    component.ngOnInit();
+    dialog.open.and.returnValue({ afterClosed: () => of(false) });
+    component.deleteComponent(energy);
+    expect(components.delete).not.toHaveBeenCalled();
+    expect(component.ambito?.id).toBe(environmental.id);
+    expect(component.dialogOpen).toBeFalse();
+  });
+  it('cancels ambit deletion without changing selection', () => {
+    component.ngOnInit();
+    dialog.open.and.returnValue({ afterClosed: () => of(false) });
+    component.deleteAmbit(environmental.id);
+    expect(ambits.delete).not.toHaveBeenCalled();
+    expect(component.ambito?.id).toBe(environmental.id);
   });
 });

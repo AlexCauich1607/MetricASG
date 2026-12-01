@@ -1,157 +1,141 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { CatalogDeleteConfirmationComponent } from '../../../shared/catalog-delete-confirmation/catalog-delete-confirmation.component';
+import { Component, ChangeDetectionStrategy, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { FormsModule } from '@angular/forms';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
-import { SharedModule } from '../../../shared/shared.module';
-
+import { CdkMenuModule } from '@angular/cdk/menu';
+import { Subscription } from 'rxjs';
 import { MaturityLevel } from '../../../models/maturity_level';
+import { Methodology } from '../../../models/methodology';
 import { MaturityLevelService } from '../../../services/maturity-level.service';
+import { MethodologyService } from '../../../services/methodology.service';
 import { MaturityLevelFormComponent } from '../../modals/maturity-level-form/maturity-level-form.component';
 
 @Component({
-  selector: 'app-maturity-levels',
-  standalone: true,
-  imports: [
-    CommonModule,
-    ReactiveFormsModule,
-    MatDialogModule,
-    SharedModule
-  ],
+  selector: 'app-maturity-levels', standalone: true,
+  imports: [CommonModule, FormsModule, MatDialogModule, CdkMenuModule],
   templateUrl: './maturity-levels.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
-  styleUrl: './maturity-levels.component.scss'
+  styleUrl: './maturity-levels.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager
 })
-export class MaturityLevelsComponent {
-  form: FormGroup;
-  niveles: MaturityLevel[] = [
-  ];
-  loading = false;
-
-  constructor(private levelService: MaturityLevelService, private dialog: MatDialog, private fb: FormBuilder) {
-    this.form = this.fb.group({
-      name: ['', [Validators.required, Validators.minLength(3)]],
-      value: [0, [Validators.required, Validators.minLength(1)]],
-      color: ['#000000', Validators.required],
-      min_score: [0, [Validators.required, Validators.minLength(1)]],
-      max_score: [0, [Validators.required, Validators.minLength(1)]]
-    })
-  }
-
+export class MaturityLevelsComponent implements OnInit, OnDestroy {
+  methodologies: Methodology[] = [];
+  methodology: Methodology | null = null;
+  niveles: MaturityLevel[] = [];
   nivel: MaturityLevel | null = null;
+  loading = false;
+  busy = false;
+  error = '';
+  success = '';
+  private request?: Subscription;
+  private readonly subscriptions = new Subscription();
 
-  edit_color: string = "";
-  edit_name: string = "";
+  constructor(private levelService: MaturityLevelService, private dialog: MatDialog,
+              private methodologyService: MethodologyService) {}
 
-  ngOnInit(): void {
+  get editable(): boolean { return this.methodology?.status === 'DRAFT'; }
+  get statusLabel(): string {
+    return this.methodology?.status === 'DRAFT' ? 'Borrador' :
+      this.methodology?.status === 'PUBLISHED' ? 'Publicada' :
+      this.methodology?.status === 'ARCHIVED' ? 'Archivada' : 'Sin seleccionar';
+  }
+  ngOnInit(): void { this.loadMethodologies(); }
+  ngOnDestroy(): void { this.request?.unsubscribe(); this.subscriptions.unsubscribe(); }
+
+  loadMethodologies(): void {
+    if (this.busy) return;
+    this.request?.unsubscribe();
+    this.loading = true;
+    this.error = '';
+    this.methodology = null;
+    this.niveles = [];
+    this.nivel = null;
+    this.subscriptions.add(this.methodologyService.getAll().subscribe({
+      next: items => {
+        this.methodologies = items;
+        this.loading = false;
+        this.selectedMethodology(items.find(m => m.is_active)?.id ?? items[0]?.id ?? null);
+      },
+      error: () => { this.loading = false; this.error = 'No fue posible cargar las metodologías.'; }
+    }));
+  }
+  selectedMethodology(id: number | null): void {
+    if (this.busy) return;
+    this.request?.unsubscribe();
+    this.methodology = this.methodologies.find(m => m.id === id) ?? null;
+    this.niveles = [];
+    this.nivel = null;
+    this.error = '';
+    this.success = '';
     this.loadNiveles();
   }
-
-  loadNiveles(): void {
+  loadNiveles(preferredId = this.nivel?.id): void {
+    this.request?.unsubscribe();
+    const id = this.methodology?.id;
+    if (id == null) { this.loading = false; return; }
     this.loading = true;
-
-    this.levelService.getAll({ orderBy: 'value', orderDir: 'asc' }).subscribe({
-      next: (data) => {
-        this.niveles = data;
-        if (!this.nivel) {
-          this.nivel = this.niveles[0];
-         this.reset();
-          this.edit_name = this.nivel.name;
-          this.edit_color = this.nivel.color;
-        } else {
-          this.selectLevel(this.nivel.id ? this.nivel.id : 0);
-        }
+    this.error = '';
+    this.niveles = [];
+    this.nivel = null;
+    this.request = this.levelService.getAll({ filters: { methodology_id: id }, orderBy: 'value', orderDir: 'asc' }).subscribe({
+      next: items => {
+        this.niveles = items.filter(l => l.methodology_id === id);
+        this.nivel = this.niveles.find(l => l.id === preferredId) ?? this.niveles[0] ?? null;
         this.loading = false;
       },
-      error: (err) => {
-        console.error(err);
-        this.loading = false;
-      }
+      error: () => { this.loading = false; this.error = 'No fue posible cargar los niveles de madurez.'; }
     });
   }
-
-  getValue(name: string) {
-    return this.form.get(name);
+  selectLevel(id: number): void {
+    if (this.busy || this.loading) return;
+    this.nivel = this.niveles.find(l => l.id === id) ?? null;
   }
-  setValue(name: string, value: any) {
-    this.getValue(name)?.setValue(value);
-  }
-
-  reset() {
-    this.setValue("name", this.nivel?.name);
-    this.setValue("color", this.nivel?.color);
-    this.setValue("value", this.nivel?.value);
-    this.setValue("min_score", this.nivel?.min_score);
-    this.setValue("max_score", this.nivel?.max_score);
-  }
-  getLevelById(id: number): MaturityLevel {
-    const level = this.niveles.find(l => l.id === id);
-    if (!level) {
-      throw new Error('Nivel no encontrado');
-    }
-    return level;
-  }
-
-  selectLevel(id: number) {
-    this.nivel = this.getLevelById(id);
-    this.reset();
-  }
-
-  updateLevel() {
-    const payload = {
-      ...this.form.value
-    };
-    const id = this.nivel?.id ?? 0;
-    this.levelService.update(id, payload).subscribe({
-      next: (data) => {
-        this.loadNiveles();
-        alert("Nivel: " + this.getValue("name") + " actualizado con exito")
-        this.loading = false;
+  openCreateModal(): void { this.openForm(); }
+  openEditModal(): void { if (this.nivel) this.openForm(this.nivel); }
+  private openForm(level?: MaturityLevel): void {
+    const methodology = this.methodology;
+    if (!methodology || !this.editable || this.loading || this.busy) return;
+    if (level && level.methodology_id !== methodology.id) return;
+    this.busy = true;
+    this.error = '';
+    this.success = '';
+    const ref = this.dialog.open(MaturityLevelFormComponent, {
+      width: '520px',
+      maxWidth: 'calc(100vw - 24px)',
+      maxHeight: 'calc(100dvh - 24px)',
+      panelClass: 'asg-institutional-dialog',
+      backdropClass: 'asg-institutional-backdrop',
+      ariaLabelledBy: 'maturity-form-title',
+      autoFocus: '#level-name',
+      data: { methodology, level }
+    });
+    this.subscriptions.add(ref.afterClosed().subscribe({
+      next: (saved?: MaturityLevel) => {
+        this.busy = false;
+        if (saved) { this.success = 'Nivel guardado correctamente.'; this.loadNiveles(saved.id); }
       },
-      error: (err) => {
-        alert("Error al actualizar: " + this.getValue("name"))
-        console.error(err);
-        this.loading = false;
-      }
-    });
-
-
+      error: () => { this.busy = false; this.error = 'No fue posible completar la operación.'; }
+    }));
   }
-
-
-  deleteLevel() {
-    if (confirm("¿Seguro que desea eliminar este Nivel de Madurez?")) {
-
-
-      if (this.nivel) {
-        const { id, ...document } = this.nivel;
-        this.levelService.delete(id!).subscribe({
-          next: (data) => {
-            this.loadNiveles();
-            this.selectLevel(this.niveles[0].id!);
-            alert("Nivel: " + document.name + " eliminado con exito");
-            this.loading = false;
-          },
-          error: (err) => {
-            alert("Error al eliminar: " + document.name)
-            console.error(err);
-            this.loading = false;
-          }
-        });
-      }
-    }
-
+  deleteLevel(): void {
+    const level = this.nivel;
+    if (!this.editable || this.busy || this.loading || !level?.is_removable || level.id == null || level.methodology_id !== this.methodology?.id) return;
+    this.busy = true;
+    const confirmation = this.dialog.open(CatalogDeleteConfirmationComponent, { panelClass: 'asg-institutional-dialog', backdropClass: 'asg-institutional-backdrop', width: '480px', maxWidth: 'calc(100vw - 24px)', maxHeight: 'calc(100dvh - 24px)', ariaLabelledBy: 'catalog-delete-title', ariaDescribedBy: 'catalog-delete-description', autoFocus: '#catalog-delete-cancel',
+      data: { title: 'Eliminar nivel', name: level.name, warning: 'También se eliminarán sus respuestas y retroalimentaciones relacionadas.' } });
+    this.subscriptions.add(confirmation.afterClosed().subscribe({
+      next: confirmed => {
+        this.busy = false;
+        if (confirmed !== true || !this.editable || level.methodology_id !== this.methodology?.id || !level.is_removable) return;
+        this.busy = true;
+        this.error = '';
+        this.success = '';
+        this.subscriptions.add(this.levelService.delete(level.id!).subscribe({
+          next: () => { this.busy = false; this.success = 'Nivel eliminado correctamente.'; this.loadNiveles(); },
+          error: () => { this.busy = false; this.error = 'No fue posible eliminar el nivel.'; }
+        }));
+      },
+      error: () => { this.busy = false; this.error = 'No fue posible confirmar la eliminación.'; }
+    }));
   }
-
-  openCreateModal(): void {
-    const dialogRef = this.dialog.open(MaturityLevelFormComponent, {
-      width: '400px'
-    });
-
-    dialogRef.afterClosed().subscribe((created?: MaturityLevel) => {
-      if (!created) return;
-      this.niveles.push(created);
-    });
-
-  }
-
 }

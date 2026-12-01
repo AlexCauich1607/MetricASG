@@ -41,7 +41,7 @@
         @if (methodology) {
           <span class="catalog-status" [class.catalog-status--draft]="editable">{{ statusLabel }}</span>
           @if (editable) {
-            <button type="button" class="asg-btn asg-btn--secondary" [disabled]="busy || loading" (click)="openMethodologyModal(true)" aria-label="Editar metodología">
+            <button type="button" class="plan-action-card__details-button w-auto" [disabled]="busy || loading" (click)="openMethodologyModal(true)" aria-label="Editar metodología">
               <i class="bi bi-pencil" aria-hidden="true"></i>
             </button>
           }
@@ -65,7 +65,7 @@
         </div>
         <div class="catalog-ambits" role="group" aria-label="Seleccionar ámbito">
           @for (item of ambitos; track item.id) {
-            <button type="button" class="asg-btn catalog-ambit catalog-ambit__select"
+            <button type="button" class="asg-btn catalog-selector catalog-ambit catalog-ambit__select"
               [style.--ambit-accent]="item.color"
               [class.catalog-ambit--selected]="ambito?.id === item.id"
               [attr.aria-pressed]="ambito?.id === item.id"
@@ -126,15 +126,10 @@
             <span class="asg-analysis-ambit-icon" [style.--ambit-accent]="ambito.color" aria-hidden="true">{{ ambito.letter }}</span>
             <div><h2>{{ ambito.name }}</h2><p>Catálogo del ámbito</p></div>
             @if (editable) {
-              <button type="button" class="asg-btn asg-btn--secondary" [matMenuTriggerFor]="ambitMenu" [disabled]="busy" aria-label="Acciones del ámbito">
-                <i class="bi bi-three-dots" aria-hidden="true"></i>
+              <button type="button" class="plan-action-menu-trigger" [cdkMenuTriggerFor]="ambitMenu" [disabled]="busy" aria-label="Acciones del ámbito">
+                <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
               </button>
-              <mat-menu #ambitMenu="matMenu">
-                <button mat-menu-item (click)="openUpdateAmbitModal(currentAmbit.id)">Editar ámbito</button>
-                @if (ambito.is_removable) {
-                  <button mat-menu-item (click)="deleteAmbit(currentAmbit.id)">Eliminar ámbito</button>
-                }
-              </mat-menu>
+              <ng-template #ambitMenu><div cdkMenu class="plan-action-menu" aria-label="Operaciones del ámbito"><button type="button" cdkMenuItem class="plan-action-menu__item plan-edit-button" (cdkMenuItemTriggered)="openUpdateAmbitModal(currentAmbit.id)"><i class="bi bi-pencil-square" aria-hidden="true"></i> Editar ámbito</button>@if (ambito.is_removable) { <button type="button" cdkMenuItem class="plan-action-menu__item plan-action-button--danger" (cdkMenuItemTriggered)="deleteAmbit(currentAmbit.id)"><i class="bi bi-trash" aria-hidden="true"></i> Eliminar ámbito</button> }</div></ng-template>
             }
           </header>
           <div class="catalog-sections" role="group" aria-label="Sección del catálogo">
@@ -163,11 +158,22 @@
           </div>
 
           @if (!loadingDetails && components.length > 0) {
-            <div class="asg-field">
-              <label for="component-search" class="asg-field__label">Buscar componentes</label>
-              <input id="component-search" class="form-control asg-field__control" type="search"
-                [(ngModel)]="componentSearch" placeholder="Nombre o descripción">
-            </div>
+            <section class="plan-filters catalog-search" aria-labelledby="component-filters-title">
+              <div class="catalog-filter-header">
+                <h3 id="component-filters-title"><i class="bi bi-sliders" aria-hidden="true"></i> Filtrar componentes</h3>
+                <button type="button" class="asg-btn asg-btn--secondary" [disabled]="!componentSearch" (click)="componentSearch = ''">
+                  <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Limpiar filtros
+                </button>
+              </div>
+              <div class="plan-filters__field">
+                <label for="component-search">Buscar componentes</label>
+                <div class="plan-filters__search">
+                  <i class="bi bi-search" aria-hidden="true"></i>
+                  <input id="component-search" class="form-control" type="search" autocomplete="off"
+                    [(ngModel)]="componentSearch" placeholder="Nombre o descripción">
+                </div>
+              </div>
+            </section>
             <p class="catalog-result-count" role="status">{{ filteredComponents.length }} de {{ components.length }} componentes</p>
           }
 
@@ -205,19 +211,18 @@
 
                   </div>
 
-                  @if (editable) {
-
                     <div class="catalog-actions">
 
                       <button
                         type="button"
-                        class="btn btn-sm btn-outline-secondary"
+                        class="plan-action-card__details-button w-auto"
                         [disabled]="busy"
-                        [attr.aria-label]="'Editar ' + item.name"
-                        (click)="openComponentModal(item)">
-                        <i class="bi bi-pencil" aria-hidden="true"></i>
+                        [attr.aria-label]="(editable ? 'Editar ' : 'Consultar ') + item.name"
+                        (click)="openComponentModal(item, !editable)">
+                        <i [class]="editable ? 'bi bi-pencil-square' : 'bi bi-eye'" aria-hidden="true"></i>
                       </button>
 
+                      @if (editable) {
                       <button
                         type="button"
                         class="btn btn-sm btn-outline-danger"
@@ -232,9 +237,8 @@
                         <i class="bi bi-trash" aria-hidden="true"></i>
                       </button>
 
+                      }
                     </div>
-
-                  }
 
                 </article>
 
@@ -254,7 +258,6 @@
                   } @else {
                     <h3>Sin coincidencias</h3>
                     <p>Prueba otra búsqueda.</p>
-                    <button type="button" class="asg-btn asg-btn--secondary" (click)="componentSearch = ''">Limpiar búsqueda</button>
                   }
 
                 </div>
@@ -284,36 +287,37 @@
             }
           </div>
 
-          <div class="catalog-filters">
-            <div class="asg-field catalog-search">
-              <label for="indicator-search" class="asg-field__label">Buscar indicador</label>
-              <div class="catalog-search-row">
-                <input id="indicator-search" type="search" class="form-control asg-field__control"
-                  [(ngModel)]="indicatorSearch" placeholder="Título o pregunta">
-                <button type="button" class="asg-btn asg-btn--secondary catalog-filter-button"
-                  (click)="filtersOpen = !filtersOpen" [attr.aria-expanded]="filtersOpen"
-                  [attr.aria-pressed]="componentFilter !== 'all'"
-                  [attr.aria-label]="componentFilter === 'all' ? 'Filtros' : 'Filtros: 1 activo'"
-                  aria-controls="indicator-filter-panel" title="Filtros">
-                  <i class="bi bi-sliders" aria-hidden="true"></i>
-                  <span class="catalog-filter-label">Filtros{{ componentFilter !== 'all' ? ' (1)' : '' }}</span>
-                </button>
-              </div>
+          <section class="plan-filters catalog-search" aria-labelledby="indicator-filters-title">
+            <div class="catalog-filter-header">
+              <h3 id="indicator-filters-title"><i class="bi bi-sliders" aria-hidden="true"></i> Filtrar indicadores</h3>
+              <button type="button" class="asg-btn asg-btn--secondary"
+                [disabled]="componentFilter === 'all' && !indicatorSearch" (click)="clearIndicatorFilters()">
+                <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Limpiar filtros
+              </button>
             </div>
-            <div id="indicator-filter-panel" [hidden]="!filtersOpen">
-              <div class="asg-field">
-                <label for="component-filter" class="asg-field__label">Componente temático</label>
-                <select id="component-filter" class="form-select asg-field__control" [(ngModel)]="componentFilter">
-                  <option [ngValue]="'all'">Todos los componentes</option>
-                  <option [ngValue]="'unassigned'">Sin componente</option>
-                  @for (item of components; track item.id) {
-                    <option [ngValue]="item.id">{{ item.name }}</option>
-                  }
-                </select>
+            <div class="row g-3">
+              <div class="plan-filters__field" [class.col-md-8]="components.length > 0" [class.col-12]="components.length === 0">
+                <label for="indicator-search">Buscar indicador</label>
+                <div class="plan-filters__search">
+                  <i class="bi bi-search" aria-hidden="true"></i>
+                  <input id="indicator-search" type="search" class="form-control" autocomplete="off"
+                    [(ngModel)]="indicatorSearch" placeholder="Título o pregunta">
+                </div>
               </div>
-              <button type="button" class="asg-btn asg-btn--secondary mt-2" (click)="componentFilter = 'all'" [disabled]="componentFilter === 'all'">Limpiar filtro</button>
+              @if (components.length > 0) {
+                <div class="plan-filters__field col-12 col-md-4">
+                  <label for="component-filter">Componente temático</label>
+                  <select id="component-filter" class="form-select" [(ngModel)]="componentFilter">
+                    <option [ngValue]="'all'">Todos los componentes</option>
+                    <option [ngValue]="'unassigned'">Sin componente</option>
+                    @for (item of components; track item.id) {
+                      <option [ngValue]="item.id">{{ item.name }}</option>
+                    }
+                  </select>
+                </div>
+              }
             </div>
-          </div>
+          </section>
 
           @if (loadingDetails) {
 
@@ -325,15 +329,7 @@
 
           } @else {
 
-            <div class="catalog-results">
-              <p class="catalog-result-count" role="status">{{ filteredIndicators.length }} de {{ indicadores.length }} indicadores</p>
-              @if (componentFilter !== 'all') {
-                <button type="button" class="asg-btn asg-btn--secondary catalog-active-filter" (click)="componentFilter = 'all'" aria-label="Quitar filtro de componente">
-                  {{ componentFilter === 'unassigned' ? 'Sin componente' : componentName(componentFilter) }}
-                  <i class="bi bi-x-lg" aria-hidden="true"></i>
-                </button>
-              }
-            </div>
+            <p class="catalog-result-count" role="status">{{ filteredIndicators.length }} de {{ indicadores.length }} indicadores</p>
             @if (allIndicatorsUnassigned && filteredIndicators.length > 0) {
               <p class="catalog-result-count"><i class="bi bi-info-circle me-1" aria-hidden="true"></i> Los indicadores de este ámbito no tienen componentes asociados.</p>
             }
@@ -341,7 +337,9 @@
 
               @for (item of filteredIndicators; track item.id) {
 
-                <article class="catalog-item">
+                <article class="catalog-item flex-nowrap">
+
+                  <span class="asg-analysis-icon" aria-hidden="true"><i class="bi bi-clipboard-check"></i></span>
 
                   <div class="catalog-item__content">
 
@@ -357,20 +355,16 @@
 
                   </div>
 
-                  @if (editable) {
-
                     <button
                       type="button"
-                      class="btn btn-sm btn-outline-secondary"
+                      class="plan-action-card__details-button w-auto"
                       [disabled]="busy"
                       [attr.aria-label]="
-                        'Editar indicador ' + (item.title || item.question)
+                        (editable ? 'Editar indicador ' : 'Consultar indicador ') + (item.title || item.question)
                       "
-                      (click)="openIndicatorEditModal(item.id)">
-                      <i class="bi bi-pencil" aria-hidden="true"></i>
+                      (click)="editable ? openIndicatorEditModal(item.id) : openIndicatorViewModal(item.id)">
+                      <i [class]="editable ? 'bi bi-pencil-square' : 'bi bi-eye'" aria-hidden="true"></i>
                     </button>
-
-                  }
 
                 </article>
 
@@ -382,7 +376,6 @@
                     <p>Este ámbito todavía no tiene indicadores.</p>
                   } @else {
                     <p>Prueba otra búsqueda o cambia el filtro.</p>
-                    <button type="button" class="asg-btn asg-btn--secondary" (click)="clearIndicatorFilters()">Limpiar búsqueda y filtros</button>
                   }
                 </div>
 
@@ -404,7 +397,9 @@
 
             @for (nivel of niveles; track nivel.id) {
 
-              <article class="catalog-item">
+              <article class="catalog-item flex-nowrap">
+
+                <span class="asg-analysis-ambit-icon" [style.--ambit-accent]="nivel.color" aria-hidden="true"><i class="bi bi-bar-chart"></i></span>
 
                 <div class="catalog-item__content">
                   <h3>{{ nivel.name }}</h3>
@@ -413,7 +408,7 @@
 
                 <button
                   type="button"
-                  class="btn btn-sm btn-outline-secondary"
+                  class="plan-action-card__details-button w-auto"
                   [disabled]="busy"
                   [attr.aria-label]="
                     (editable ? 'Editar ' : 'Consultar ') +
@@ -424,7 +419,7 @@
                     nivel.name
                   )">
                   <i
-                    [class]="editable ? 'bi bi-pencil' : 'bi bi-eye'"
+                    [class]="editable ? 'bi bi-pencil-square' : 'bi bi-eye'"
                     aria-hidden="true">
                   </i>
                 </button>

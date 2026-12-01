@@ -10,7 +10,8 @@ export type MethodologyPayload = Pick<Methodology, 'name' | 'version'>;
   standalone: true,
   imports: [ReactiveFormsModule, MatDialogModule],
   changeDetection: ChangeDetectionStrategy.Eager,
-  templateUrl: './methodology-form.component.html'
+  templateUrl: './methodology-form.component.html',
+  styleUrl: './methodology-form.component.scss'
 })
 export class MethodologyFormComponent {
   readonly form;

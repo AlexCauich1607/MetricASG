@@ -1,7 +1,5 @@
-.sw-h-10{
-    width: 10%;
-}
+@use '../../../shared/styles/action-modal';
 
-.sw-h-25{
-    width: 25%;
+.plan-modal .modal-content {
+  max-height: calc(100dvh - 24px);
 }

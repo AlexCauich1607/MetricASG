@@ -1,28 +1,10 @@
-<section class="feedback-form">
-
-  <header class="feedback-form__header">
-
-    <h2 mat-dialog-title>
-      {{ readOnly ? 'Consultar retroalimentación' : 'Editar retroalimentación' }}
-    </h2>
-
-    <p>{{ data.name }}</p>
-
-  </header>
-
-  <form [formGroup]="form" (ngSubmit)="save()">
-
-    <mat-dialog-content>
-
-      @if (readOnly) {
-        <div class="alert alert-secondary">
-          <i class="bi bi-lock me-1" aria-hidden="true"></i>
-          Metodología protegida. Solo lectura.
-        </div>
-      }
+<div class="plan-modal"><div class="modal-content bg-white">
+<header class="modal-header"><div class="plan-modal__identity"><span class="plan-modal__icon" aria-hidden="true"><i class="bi bi-chat-left-text" aria-hidden="true"></i></span><div class="plan-modal__heading"><h2 class="modal-title" id="feedback-form-title">{{ readOnly ? 'Consultar retroalimentación' : 'Editar retroalimentación' }}</h2><p>{{ readOnly ? 'Consulta las recomendaciones del nivel de madurez.' : 'Configura las recomendaciones por nivel de madurez.' }}</p></div></div><button type="button" class="btn-close" aria-label="Cerrar" [disabled]="saving" (click)="close()"></button></header>
+<form [formGroup]="form" (ngSubmit)="save()">
+<mat-dialog-content class="modal-body"><section class="plan-form-section"><div class="plan-form-grid">
 
       @if (error) {
-        <div class="alert alert-danger" role="alert">
+        <div class="plan-form-field--full alert alert-danger" role="alert">
           {{ error }}
 
           @if (!loaded && !loading) {
@@ -41,10 +23,23 @@
         <p role="status">Cargando retroalimentación...</p>
 
       } @else if (loaded) {
+<div class="plan-form-field--full bg-light rounded p-3">
+  <div class="row g-3 align-items-center">
+    @if (data.ambitName) {
+      <div class="col-12 col-sm-6 d-flex align-items-center gap-2">
+        <span class="asg-analysis-ambit-icon" [style.--ambit-accent]="data.ambitColor" aria-hidden="true">{{ data.ambitLetter }}</span>
+        <div class="text-break"><small class="text-muted">Ámbito de evaluación</small><div class="fw-semibold">{{ data.ambitName }}</div></div>
+      </div>
+    }
+    <div class="col-12 col-sm-6 d-flex align-items-center gap-2">
+      <span class="asg-analysis-ambit-icon" [style.--ambit-accent]="data.levelColor" aria-hidden="true"><i class="bi bi-bar-chart"></i></span>
+      <div class="text-break"><small class="text-muted">Nivel de madurez</small><div class="fw-semibold">{{ data.name }}</div></div>
+    </div>
+  </div>
+</div>
 
-        <label for="feedback-text" class="form-label fw-semibold">
-          Retroalimentación
-        </label>
+        @if (readOnly) { <section class="plan-form-field plan-form-field--full">@for (line of (form.get('text')?.value || 'Sin retroalimentación registrada.').split('\n'); track $index) { <p class="text-break mb-2">{{ line }}</p> }</section> } @else {
+<div class="plan-form-field plan-form-field--full"><label for="feedback-text" class="form-label"><i class="bi bi-chat-left-text" aria-hidden="true"></i> Retroalimentación *</label>
 
         <textarea
           id="feedback-text"
@@ -52,17 +47,18 @@
           rows="7"
           formControlName="text"
           [readonly]="readOnly">
-        </textarea>
+        </textarea></div>
+}
 
       }
 
-    </mat-dialog-content>
-
-    <mat-dialog-actions class="feedback-form__actions">
+    </div></section></mat-dialog-content>
+@if (!readOnly) {
+<footer class="modal-footer"><span class="plan-modal__required">{{ readOnly ? "" : "* Campos obligatorios" }}</span><div class="plan-modal__actions">
 
       <button
         type="button"
-        class="btn btn-outline-secondary"
+        class="asg-btn plan-action-button fs-6"
         [disabled]="saving"
         (click)="close()">
         {{ readOnly ? 'Cerrar' : 'Cancelar' }}
@@ -72,15 +68,14 @@
 
         <button
           type="submit"
-          class="btn-my-purple"
-          [disabled]="saving || loading || !loaded">
+          class="asg-btn asg-btn--primary plan-modal-submit fs-6"
+          [disabled]="saving || loading || !loaded"><i class="bi bi-check-lg" aria-hidden="true"></i>
           {{ saving ? 'Guardando...' : 'Guardar cambios' }}
         </button>
 
       }
 
-    </mat-dialog-actions>
-
-  </form>
-
-</section>
+    </div></footer>
+}
+</form>
+</div></div>

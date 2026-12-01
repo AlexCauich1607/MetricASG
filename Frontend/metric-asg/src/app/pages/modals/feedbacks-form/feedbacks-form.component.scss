@@ -1,51 +1,5 @@
-:host {
-  display: block;
-  min-width: 0;
-}
+@use '../../../shared/styles/action-modal';
 
-.feedback-form {
-  background: var(--asg-color-surface-default, #fff);
-  color: var(--asg-color-text-primary, #13243d);
-}
-
-.feedback-form__header {
-  padding: 1.25rem 1.5rem 0;
-  border-bottom: 1px solid #e8edf1;
-}
-
-.feedback-form__header h2 {
-  padding: 0;
-  margin: 0;
-  color: var(--asg-color-brand-primary, #00245d);
-  font-size: 1.25rem;
-  font-weight: 700;
-}
-
-.feedback-form__header p {
-  margin: .5rem 0 1rem;
-  overflow-wrap: anywhere;
-}
-
-.feedback-form textarea {
-  width: 100%;
-  min-width: 0;
-  resize: vertical;
-}
-
-.feedback-form__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: .75rem;
-  padding: 1rem 1.5rem;
-}
-
-.feedback-form__actions button {
-  min-height: 44px;
-}
-
-@media (max-width: 575.98px) {
-  .feedback-form__actions button {
-    flex: 1 1 120px;
-  }
+.plan-modal .modal-content {
+  max-height: calc(100dvh - 24px);
 }

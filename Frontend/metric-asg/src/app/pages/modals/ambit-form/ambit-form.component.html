@@ -1,48 +1,7 @@
-<div class="p-4 bg-white">
-  <h5 class="modal-title fw-bold text-center text-my-purple mb-3">
-    {{ data ? 'Editar Ámbito' : 'Nuevo Ámbito' }}
-  </h5>
-
-  <div class="modal-body" [formGroup]="form">
-
-    <div class="mb-3">
-      <label class="form-label sw-fs-7 fw-bold text-my-purple"><i class="bi bi-card-text me-1"></i> Nombre</label>
-      <input type="text" class="form-control sw-fs-7" formControlName="name" placeholder="Nombre del ámbito" />
-      @if (getValue('name')!.invalid && (getValue('name')!.dirty || getValue('name')!.touched)) {
-        <div>
-          <p class="sw-text-error">*El nombre debe tener minimo 3 caracteres</p>
-        </div>
-      }
-    </div>
-    <div class="row mb-3">
-      <div class="col-md-6 mb-3">
-        <label class="form-label sw-fs-7 fw-bold text-my-purple"><i class="bi bi-fonts me-1"></i> Letra</label>
-        <input type="text" maxlength="1" placeholder="Ejem: A, B..." class="form-control sw-fs-7"
-          formControlName="letter" />
-          @if (getValue('letter')!.invalid && (getValue('letter')!.dirty || getValue('letter')!.touched)) {
-            <div>
-              <p class="sw-text-error">*Este campo no puede estar vacio</p>
-            </div>
-          }
-        </div>
-        <div class="col-6 mb-3">
-          <label class="form-label sw-fs-7 fw-bold text-my-purple"><i class="bi bi-palette me-1"></i>
-        Color</label>
-        <div class="sw-row">
-          <input type="color" class="form-control sw-fs-7 sw-h-25" formControlName="color" />
-          <p class="sw-fs-7 text-my-gray mt-1 ms-2"> {{ form.get('color')?.value }}</p>
-        </div>
-
-      </div>
-    </div>
-  </div>
-
-  <div class="modal-footer d-flex justify-content-between gap-2">
-    <button class="sw-btn-white-purple text-my-purple bg-white sw-cursor-pointer sw-fs-7 mb-3" (click)="close()">
-      <i class="bi bi-x-lg"></i> Descartar
-    </button>
-    <button class="btn-my-purple sw-cursor-pointer sw-h-20 sw-fs-7 mb-3"  (click)="save()">
-      <i class="bi bi-check-lg"></i> Guardar
-    </button>
-  </div>
-</div>
+<div class="plan-modal"><div class="modal-content bg-white">
+<header class="modal-header"><div class="plan-modal__identity"><span class="plan-modal__icon" aria-hidden="true"><i class="bi bi-diagram-3" aria-hidden="true"></i></span><div class="plan-modal__heading"><h2 class="modal-title" id="ambit-form-title">{{ data ? 'Editar ámbito' : 'Nuevo ámbito' }}</h2><p>Define la identificación del ámbito de evaluación.</p></div></div><button type="button" class="btn-close" aria-label="Cerrar"  (click)="close()"></button></header>
+<form [formGroup]="form" (ngSubmit)="save()">
+<mat-dialog-content class="modal-body"><section class="plan-form-section"><div class="plan-form-grid"><div class="plan-form-field plan-form-field--full"><label class="form-label" for="ambit-name"><i class="bi bi-card-text" aria-hidden="true"></i> Nombre *</label><input id="ambit-name" type="text" class="form-control" formControlName="name" placeholder="Nombre del ámbito" /> @if (getValue('name')!.invalid && (getValue('name')!.dirty || getValue('name')!.touched)) { <p class="text-danger small mt-1 mb-0">El nombre debe tener mínimo 3 caracteres.</p> }</div><div class="plan-form-field"><label class="form-label" for="ambit-letter"><i class="bi bi-fonts" aria-hidden="true"></i> Letra *</label><input id="ambit-letter" type="text" maxlength="1" class="form-control" formControlName="letter" placeholder="Ej. A" /> @if (getValue('letter')!.invalid && (getValue('letter')!.dirty || getValue('letter')!.touched)) { <p class="text-danger small mt-1 mb-0">Este campo no puede estar vacío.</p> }</div><div class="plan-form-field"><label class="form-label" for="ambit-color"><i class="bi bi-palette" aria-hidden="true"></i> Color *</label><div class="d-flex align-items-center gap-2"><input id="ambit-color" type="color" class="asg-field__control form-control-color" formControlName="color" /><span class="text-muted">{{ form.get('color')?.value }}</span></div></div></div></section></mat-dialog-content>
+<footer class="modal-footer"><span class="plan-modal__required">* Campos obligatorios</span><div class="plan-modal__actions"><button type="button" class="asg-btn plan-action-button fs-6"  (click)="close()">Cancelar</button><button type="submit" class="asg-btn asg-btn--primary plan-modal-submit fs-6" ><i class="bi bi-check-lg" aria-hidden="true"></i> Guardar</button></div></footer>
+</form>
+</div></div>

@@ -1,6 +1,6 @@
 import { Component, Inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
-import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
 import { AmbitService } from '../../../services/ambit.service';
 import { Ambit } from '../../../models/ambit';
 
@@ -8,7 +8,7 @@ import { Ambit } from '../../../models/ambit';
   selector: 'app-ambit-form',
   standalone: true,
   imports: [
-    ReactiveFormsModule
+    ReactiveFormsModule, MatDialogModule
   ],
   templateUrl: './ambit-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,

@@ -47,3 +47,15 @@
     }
 
 }
+
+// Shared directory filter panel; declarations extracted from Users (HU-062).
+@mixin filter-panel {
+  min-width: 0; width: 100%; padding: var(--asg-space-3); background: #f5f8fc; border: 1px solid #dce5ee; border-radius: var(--asg-radius-sm);
+  display: grid; gap: var(--asg-space-3);
+}
+
+@mixin filter-header {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--asg-space-2);
+  h3 { margin: 0; color: var(--asg-color-brand-primary); font-size: var(--asg-font-size-sm); font-weight: var(--asg-font-weight-semibold); }
+  .asg-btn { font-size: var(--asg-font-size-xs); min-height: 44px; }
+}

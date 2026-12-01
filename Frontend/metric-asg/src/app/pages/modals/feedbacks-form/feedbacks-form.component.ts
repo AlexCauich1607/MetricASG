@@ -29,6 +29,10 @@ export interface FeedbackFormData {
   id: number;
   nivel: number;
   name: string;
+  ambitName?: string;
+  ambitLetter?: string;
+  ambitColor?: string;
+  levelColor?: string;
   readOnly?: boolean;
 }
 
