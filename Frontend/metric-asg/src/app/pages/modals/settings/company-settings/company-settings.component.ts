@@ -34,12 +34,12 @@ import { CompanySectorService } from '../../../../services/company-sector.servic
 import { CompanySizeService } from '../../../../services/company-size.service';
 import { CompanySector } from '../../../../models/company_sector';
 import { CompanySize } from '../../../../models/company_size';
-import { MatDialogRef } from '@angular/material/dialog';
+import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 
 @Component({
   selector: 'app-company-settings',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, MatDialogModule],
   templateUrl: './company-settings.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './company-settings.component.scss'
@@ -104,6 +104,7 @@ export class CompanySettingsComponent implements OnInit {
           this.saveSuccess.set(false);
           this.saveError.set(null);
           this.saving.set(false);
+          if (this.dialogRef) this.dialogRef.disableClose = false;
           this.error.set(false);
 
           if (!membership) {
@@ -197,6 +198,7 @@ export class CompanySettingsComponent implements OnInit {
     this.saveSuccess.set(false);
     this.saveError.set(null);
     this.saving.set(true);
+    if (this.dialogRef) this.dialogRef.disableClose = true;
 
     this.membershipService.updateCompany(companyId, payload)
       .pipe(
@@ -213,6 +215,7 @@ export class CompanySettingsComponent implements OnInit {
           }
 
           this.saving.set(false);
+          if (this.dialogRef) this.dialogRef.disableClose = false;
           this.company.set(updated);
           this.name.set(updated.name);
           this.sectorId.set(updated.sector_id);
@@ -232,6 +235,7 @@ export class CompanySettingsComponent implements OnInit {
           }
 
           this.saving.set(false);
+          if (this.dialogRef) this.dialogRef.disableClose = false;
           this.saveError.set(
             'No fue posible actualizar la información de la empresa.'
           );

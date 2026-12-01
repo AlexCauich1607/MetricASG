@@ -1,7 +1,7 @@
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialogRef } from '@angular/material/dialog';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { CreateCompanyComponent } from './create-company.component';
 import { CompanyMembershipService } from '../../../services/company-membership.service';
@@ -196,6 +196,25 @@ describe('CreateCompanyComponent', () => {
 
         expect(membershipService.createCompany).not.toHaveBeenCalled();
     });
+    it('should prevent closing or duplicate submission while saving and unlock after failure', () => {
+        const pending = new Subject<any>();
+        membershipService.createCompany.and.returnValue(pending);
+        component.form.patchValue({ name: 'Empresa de Prueba' });
+
+        component.save();
+        expect(dialogRef.disableClose).toBeTrue();
+        component.close();
+        component.save();
+        expect(dialogRef.close).not.toHaveBeenCalled();
+        expect(membershipService.createCompany).toHaveBeenCalledTimes(1);
+
+        pending.error(new Error('Company creation failed'));
+        expect(dialogRef.disableClose).toBeFalse();
+        expect(component.saving).toBeFalse();
+        component.close();
+        expect(dialogRef.close).toHaveBeenCalledWith(null);
+    });
+
     it('should close the dialog when cancelled', () => {
         component.close();
 
@@ -227,8 +246,8 @@ describe('CreateCompanyComponent', () => {
         expect(submitButton).not.toBeNull();
 
         expect(element.textContent).toContain('Crear empresa');
-        expect(element.textContent).toContain('Sector (opcional)');
-        expect(element.textContent).toContain('Tamaño (opcional)');
+        expect(element.textContent).toContain('Sector económico');
+        expect(element.textContent).toContain('Tamaño de la empresa');
     });
 
 });

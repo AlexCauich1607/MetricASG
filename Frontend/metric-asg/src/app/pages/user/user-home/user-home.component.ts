@@ -575,9 +575,15 @@ export class UserHomeComponent {
     }
 
     const dialogRef = this.dialog.open(CreateCompanyComponent, {
-      width: '520px',
-      maxWidth: '95vw',
-      disableClose: true
+      width: '560px',
+      maxWidth: 'calc(100vw - 24px)',
+      maxHeight: 'calc(100dvh - 24px)',
+      panelClass: 'asg-institutional-dialog',
+      backdropClass: 'asg-institutional-backdrop',
+      ariaLabelledBy: 'create-company-title',
+      autoFocus: '#company-name',
+      restoreFocus: true,
+      disableClose: false
     });
 
     dialogRef.afterClosed().subscribe(

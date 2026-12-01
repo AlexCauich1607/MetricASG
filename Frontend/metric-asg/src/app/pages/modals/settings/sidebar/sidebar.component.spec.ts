@@ -59,7 +59,8 @@ describe('SidebarComponent', () => {
         {
           provide: MatDialogRef,
           useValue: {
-            close: () => { }
+            close: () => { },
+            keydownEvents: () => of()
           }
         }
       ]
@@ -69,6 +70,15 @@ describe('SidebarComponent', () => {
     fixture = TestBed.createComponent(SidebarComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('navigates to contact and back without mutating the user', () => {
+    component.openView('contact');
+    fixture.detectChanges();
+    expect(component.view).toBe('contact');
+    component.requestExit('home');
+    expect(component.view).toBe('home');
+    expect(component.user?.phone).toBeNull();
   });
 
   it('should create', () => {

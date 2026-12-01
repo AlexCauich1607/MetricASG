@@ -1,18 +1,22 @@
-<div class="p-4 bg-white">
-  <h5 class="modal-title fw-bold text-center text-my-purple mb-3">
-    <i class="bi bi-building-add me-2" aria-hidden="true"></i>
-    Crear empresa
-  </h5>
+<div class="plan-modal">
+  <div class="modal-content bg-white">
+    <header class="modal-header">
+      <div class="plan-modal__identity">
+        <span class="plan-modal__icon" aria-hidden="true"><i class="bi bi-building-add"></i></span>
+        <div class="plan-modal__heading">
+          <h2 class="modal-title" id="create-company-title">Crear empresa</h2>
+          <p>Registra una empresa para gestionar sus evaluaciones ASG. Serás su administrador empresarial.</p>
+        </div>
+      </div>
+      <button type="button" class="btn-close" aria-label="Cerrar" [disabled]="saving" (click)="close()"></button>
+    </header>
 
-  <p class="text-muted mb-4">
-    Registra una empresa para gestionar sus evaluaciones ASG.
-    Serás su administrador empresarial.
-  </p>
-
-  <form [formGroup]="form" (ngSubmit)="save()">
-    <div class="mb-3">
-      <label for="company-name" class="form-label fw-bold text-my-purple">
-        Nombre de la empresa
+  <form [formGroup]="form" (ngSubmit)="save()" [attr.aria-busy]="saving">
+    <mat-dialog-content class="modal-body">
+      <section class="plan-form-section"><div class="plan-form-grid">
+    <div class="plan-form-field plan-form-field--full">
+      <label for="company-name" class="form-label">
+        <i class="bi bi-building" aria-hidden="true"></i> Nombre de la empresa *
       </label>
 
       <input
@@ -22,7 +26,8 @@
         class="form-control"
         formControlName="name"
         placeholder="Nombre de la empresa"
-        maxlength="150"
+        maxlength="150" required
+        [class.is-invalid]="form.controls.name.invalid && form.controls.name.touched"
         [attr.aria-invalid]="
           form.controls.name.invalid && form.controls.name.touched
         "
@@ -36,16 +41,16 @@
       @if (form.controls.name.invalid && form.controls.name.touched) {
         <p
           id="company-name-error"
-          class="sw-text-error mt-1"
+          class="invalid-feedback d-block mb-0" role="alert"
         >
           El nombre debe contener al menos 3 caracteres válidos.
         </p>
       }
     </div>
 
-    <div class="mb-3">
-      <label for="company-sector" class="form-label fw-bold text-my-purple">
-        Sector (opcional)
+    <div class="plan-form-field plan-form-field--full">
+      <label for="company-sector" class="form-label">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i> Sector económico
       </label>
 
       <select id="company-sector" class="form-select" formControlName="sector_id">
@@ -59,9 +64,9 @@
       </select>
     </div>
 
-    <div class="mb-3">
-      <label for="company-size" class="form-label fw-bold text-my-purple">
-        Tamaño (opcional)
+    <div class="plan-form-field plan-form-field--full">
+      <label for="company-size" class="form-label">
+        <i class="bi bi-bar-chart" aria-hidden="true"></i> Tamaño de la empresa
       </label>
 
       <select id="company-size" class="form-select" formControlName="size_id">
@@ -76,29 +81,36 @@
     </div>
 
     @if (loadingCatalogs) {
-    <p class="text-muted small" role="status">
+    <p class="plan-form-field--full text-muted small mb-0" role="status">
       Cargando sectores y tamaños empresariales...
     </p>
     }
 
     @if (errorMessage) {
-    <div class="alert alert-danger" role="alert">
+    <div class="plan-form-field--full alert alert-danger mb-0" role="alert">
       {{ errorMessage }}
     </div>
     }
 
-    <div class="d-flex justify-content-end gap-2 mt-4">
-      <button type="button" class="btn btn-outline-secondary" [disabled]="saving" (click)="close()">
+    </div></section>
+    </mat-dialog-content>
+    <footer class="modal-footer">
+      <span class="plan-modal__required">* Campos obligatorios</span>
+      <div class="plan-modal__actions">
+      <button type="button" class="asg-btn plan-action-button" [disabled]="saving" (click)="close()">
         Cancelar
       </button>
 
-      <button type="submit" class="btn-my-purple" [disabled]="saving">
+      <button type="submit" class="asg-btn asg-btn--primary plan-modal-submit" [disabled]="saving">
         @if (saving) {
-        Guardando...
+        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+        <span role="status">Guardando...</span>
         } @else {
-        Crear empresa
+        <i class="bi bi-check-lg" aria-hidden="true"></i> Crear empresa
         }
       </button>
-    </div>
+      </div>
+    </footer>
   </form>
+  </div>
 </div>

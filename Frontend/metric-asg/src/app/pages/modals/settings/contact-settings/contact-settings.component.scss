@@ -1,18 +1,2 @@
-.sw-bg-transparent{
-    background-color: rgba(255, 255, 255, 0.114);
-    border: 1px solid rgb(0, 36, 93);
-}
-.sw-end {
-     flex: 1;    
-    
-     justify-content: end;
-     align-items: end;
-     display: flex;
-
-}
-
-.sw-height {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-}
+@use '../../../../shared/styles/action-modal';
+.plan-modal .input-group .form-control { width: 1%; flex: 1 1 auto; }

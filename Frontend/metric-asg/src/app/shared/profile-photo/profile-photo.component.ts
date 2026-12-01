@@ -25,11 +25,18 @@ export class ProfilePhotoComponent {
    openConfiguration() {
       const dialogRef = this.dialog.open(SidebarComponent, {
   
-        width: '900px',
-        height: '500px',
+        width: '760px',
+        maxWidth: 'calc(100vw - 24px)',
+        maxHeight: 'calc(100dvh - 24px)',
+        panelClass: 'asg-institutional-dialog',
+        backdropClass: 'asg-institutional-backdrop',
+        ariaLabelledBy: 'account-settings-title',
+        autoFocus: 'dialog',
+        restoreFocus: true,
+        disableClose: true,
       });
   
-      dialogRef.afterClosed().subscribe();
+      dialogRef.afterClosed().subscribe(() => { this.photo = SessionService.getSessionItem('photo'); });
     }
 
 }
