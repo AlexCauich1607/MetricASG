@@ -1,24 +1,11 @@
-<section class="indicator-form">
-
-  <header class="indicator-form__header">
-
-    <h2 mat-dialog-title>
-      {{ editing ? 'Editar indicador' : 'Nuevo indicador' }}
-    </h2>
-
-    <p>
-      Configura la pregunta y sus respuestas metodológicas.
-    </p>
-
-  </header>
-
-  <form [formGroup]="form" (ngSubmit)="save()">
-
-    <mat-dialog-content>
+<div class="plan-modal"><div class="modal-content bg-white">
+<header class="modal-header"><div class="plan-modal__identity"><span class="plan-modal__icon" aria-hidden="true"><i class="bi bi-clipboard-check" aria-hidden="true"></i></span><div class="plan-modal__heading"><h2 class="modal-title" id="indicator-form-title">{{ readOnly ? 'Consultar indicador' : editing ? 'Editar indicador' : 'Nuevo indicador' }}</h2><p>{{ readOnly ? 'Consulta la pregunta y sus respuestas metodológicas.' : 'Configura la pregunta y sus respuestas metodológicas.' }}</p></div></div><button type="button" class="btn-close" aria-label="Cerrar" [disabled]="saving" (click)="close()"></button></header>
+<form [formGroup]="form" (ngSubmit)="submitStep()">
+<mat-dialog-content class="modal-body"><section class="plan-form-section"><div class="plan-form-grid">
 
       @if (error) {
 
-        <div class="alert alert-danger" role="alert">
+        <div class="plan-form-field--full alert alert-danger" role="alert">
           {{ error }}
 
           @if (!loaded && !loading) {
@@ -38,7 +25,7 @@
 
       @if (loading) {
 
-        <div aria-busy="true" class="indicator-loading">
+        <div aria-busy="true" class="plan-form-field--full indicator-loading">
 
           <p role="status">
             Cargando configuración del indicador...
@@ -51,12 +38,49 @@
         </div>
 
       } @else if (loaded) {
+@if (readOnly) {
+<div class="plan-form-field--full bg-light rounded p-3">
+  <div class="row g-3 align-items-center">
+    @if (data.ambitName) {
+      <div class="col-12 col-sm-6 d-flex align-items-center gap-2">
+        <span class="asg-analysis-ambit-icon" [style.--ambit-accent]="data.ambitColor" aria-hidden="true">{{ data.ambitLetter }}</span>
+        <div class="text-break"><small class="text-muted">Ámbito de evaluación</small><div class="fw-semibold">{{ data.ambitName }}</div></div>
+      </div>
+    }
+    <div class="col-12 col-sm-6 d-flex align-items-center gap-2"><span class="asg-analysis-icon" aria-hidden="true"><i class="bi bi-collection"></i></span><div class="text-break"><small class="text-muted">Componente</small><div class="fw-semibold">{{ componentName }}</div></div></div>
+  </div>
+</div>
+<section class="plan-form-field plan-form-field--full">
+@if (form.get('title')?.value) { <h3 class="h5 mb-2 text-break">{{ form.get('title')?.value }}</h3> }
+<h3 class="form-label"><i class="bi bi-question-circle" aria-hidden="true"></i> Pregunta de evaluación</h3>
+@for (line of (form.get('question')?.value || '').split('\n'); track $index) { <p class="text-break mb-2">{{ line }}</p> }
+</section>
+<section class="plan-form-field plan-form-field--full plan-form-section">
+<h3 class="form-label"><i class="bi bi-list-check" aria-hidden="true"></i> Respuestas por nivel de madurez</h3>
+@for (pregunta of preguntas; track pregunta.id_level) {
+<div class="bg-light rounded p-3 mb-2 text-break">
+  <div class="d-flex align-items-center gap-2 mb-2">
+    <span class="asg-analysis-ambit-icon" [style.--ambit-accent]="levelColor(pregunta.id_level)" aria-hidden="true"><i class="bi bi-bar-chart"></i></span>
+    <div class="fw-semibold flex-grow-1">{{ pregunta.level_name }}</div><div class="text-end"><small class="text-muted">Valor</small><div class="h5 mb-0">{{ levelValue(pregunta.id_level) }}</div></div>
+  </div>
+  @for (line of (pregunta.text || 'Sin respuesta registrada.').split('\n'); track $index) { <p class="text-break mb-2">{{ line }}</p> }
+</div>
+}
+</section>
+} @else {
+@if (editing) {
+<div class="catalog-sections plan-form-field--full" role="group" aria-label="Secciones del indicador">
+<button type="button" class="asg-btn asg-btn--secondary fs-6" [attr.aria-pressed]="step === 1" [disabled]="saving" (click)="goToStep(1)">Información general</button>
+<button type="button" class="asg-btn asg-btn--secondary fs-6" [attr.aria-pressed]="step === 2" [disabled]="saving || form.invalid" (click)="goToStep(2)">Respuestas</button>
+</div>
+} @else {
+<div class="plan-form-field--full d-flex align-items-center justify-content-between flex-wrap gap-2"><h3 class="form-label mb-0">{{ step === 1 ? 'Información general' : 'Respuestas metodológicas' }}</h3><small class="text-muted">Paso {{ step }} de 2</small></div>
+}
+@if (step === 1) {
 
-        <div class="indicator-field">
+        <div class="plan-form-field plan-form-field--full">
 
-          <label for="indicator-title" class="form-label">
-            Título descriptivo
-          </label>
+          <label for="indicator-title" class="form-label"><i class="bi bi-type" aria-hidden="true"></i> Título descriptivo</label>
 
           <input
             id="indicator-title"
@@ -71,18 +95,16 @@
           <small
             id="indicator-title-help"
             class="text-muted">
-            Opcional. Máximo 255 caracteres.
+            Opcional · {{ (form.get('title')?.value || '').length }}/255 caracteres.
           </small>
 
         </div>
 
-        <div class="indicator-field">
+        <div class="plan-form-field plan-form-field--full">
 
           <label
             for="indicator-component"
-            class="form-label">
-            Componente temático
-          </label>
+            class="form-label"><i class="bi bi-collection" aria-hidden="true"></i> Componente temático</label>
 
           <select
             id="indicator-component"
@@ -113,13 +135,11 @@
 
         </div>
 
-        <div class="indicator-field">
+        <div class="plan-form-field plan-form-field--full">
 
           <label
             for="indicator-question"
-            class="form-label">
-            Pregunta de evaluación
-          </label>
+            class="form-label"><i class="bi bi-question-circle" aria-hidden="true"></i> Pregunta de evaluación {{ readOnly ? '' : '*' }}</label>
 
           <textarea
             id="indicator-question"
@@ -138,7 +158,7 @@
             form.get('question')?.touched
           ) {
 
-            <p class="indicator-error" role="alert">
+            <p class="text-danger small mt-1 mb-0" role="alert">
               Introduce una pregunta válida.
             </p>
 
@@ -146,12 +166,17 @@
 
         </div>
 
-        <section class="indicator-answers">
+        } @else {
+<div class="plan-form-field plan-form-field--full bg-light rounded p-3">
+@if (form.get('title')?.value) { <h3 class="form-label">{{ form.get('title')?.value }}</h3> }
+<p class="text-muted text-break mb-0">{{ form.get('question')?.value }}</p>
+</div>
+<section class="plan-form-field plan-form-field--full"><section class="plan-form-section">
 
-          <h3>Respuestas por nivel de madurez</h3>
+          <h3 class="form-label"><i class="bi bi-list-check" aria-hidden="true"></i> Respuestas por nivel de madurez</h3>
 
           <p class="text-muted">
-            Configura las opciones que se mostrarán durante la evaluación.
+            {{ completedAnswers }} de {{ preguntas.length }} respuestas completadas
           </p>
 
           @for (
@@ -160,15 +185,11 @@
             let i = $index
           ) {
 
-            <div class="indicator-field">
+            <div class="plan-form-field mb-3">
 
               <label
                 class="form-label"
-                [for]="'indicator-answer-' + pregunta.id_level">
-
-                {{ pregunta.level_name }}
-
-              </label>
+                [for]="'indicator-answer-' + pregunta.id_level"><i class="bi bi-bar-chart" [style.color]="levelColor(pregunta.id_level)" aria-hidden="true"></i> {{ pregunta.level_name }} * <span class="ms-auto text-muted">Valor: {{ levelValue(pregunta.id_level) }}</span></label>
 
               <textarea
                 class="form-control"
@@ -176,6 +197,7 @@
                 [id]="'indicator-answer-' + pregunta.id_level"
                 [value]="pregunta.text"
                 [disabled]="saving"
+                [readOnly]="readOnly"
                 (input)="setAnswer(i, $event)">
               </textarea>
 
@@ -183,8 +205,9 @@
 
           }
 
-        </section>
-
+        </section></section>
+}
+}
       }
 
       @if (saving) {
@@ -195,48 +218,23 @@
 
       }
 
-    </mat-dialog-content>
-
-    <mat-dialog-actions class="indicator-form__actions">
-
-      @if (editing) {
-
-        <button
-          type="button"
-          class="btn btn-outline-danger"
-          [disabled]="saving || loading"
-          (click)="delete()">
-
-          <i class="bi bi-trash me-1" aria-hidden="true"></i>
-          Eliminar
-
-        </button>
-
-      }
-
-      <button
-        type="button"
-        class="btn btn-outline-secondary"
-        [disabled]="saving"
-        (click)="close()">
-
-        Cancelar
-
-      </button>
-
-      <button
-        type="submit"
-        class="btn-my-purple"
-        [disabled]="!canSave">
-
-        <i class="bi bi-check-lg me-1" aria-hidden="true"></i>
-
-        {{ saving ? 'Guardando...' : 'Guardar cambios' }}
-
-      </button>
-
-    </mat-dialog-actions>
-
-  </form>
-
-</section>
+    </div></section></mat-dialog-content>
+@if (!readOnly) {
+<footer class="modal-footer"><span class="plan-modal__required">* Campos obligatorios</span><div class="plan-modal__actions">
+  @if (editing) {
+    <button type="button" class="asg-btn plan-action-button text-danger fs-6" [disabled]="saving || loading" (click)="delete()"><i class="bi bi-trash" aria-hidden="true"></i> Eliminar</button>
+  }
+  @if (!editing && step === 2) {
+    <button type="button" class="asg-btn plan-action-button fs-6" [disabled]="saving" (click)="goToStep(1)"><i class="bi bi-arrow-left" aria-hidden="true"></i> Anterior</button>
+  } @else {
+    <button type="button" class="asg-btn plan-action-button fs-6" [disabled]="saving" (click)="close()">Cancelar</button>
+  }
+  @if (!editing && step === 1) {
+    <button type="submit" class="asg-btn asg-btn--primary plan-modal-submit fs-6" [disabled]="!canSave || form.invalid">Siguiente <i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+  } @else {
+    <button type="submit" class="asg-btn asg-btn--primary plan-modal-submit fs-6" [disabled]="!canSave || form.invalid || preguntas.length === 0 || completedAnswers !== preguntas.length"><i class="bi bi-check-lg" aria-hidden="true"></i> {{ saving ? 'Guardando...' : editing ? 'Guardar cambios' : 'Crear indicador' }}</button>
+  }
+</div></footer>
+}
+</form>
+</div></div>

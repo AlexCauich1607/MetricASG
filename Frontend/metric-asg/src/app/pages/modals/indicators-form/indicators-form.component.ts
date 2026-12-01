@@ -1,3 +1,4 @@
+import { CatalogDeleteConfirmationComponent } from '../../../shared/catalog-delete-confirmation/catalog-delete-confirmation.component';
 import {
   Component,
   Inject,
@@ -16,6 +17,7 @@ import {
 import {
   MAT_DIALOG_DATA,
   MatDialogRef,
+  MatDialog,
   MatDialogModule
 } from '@angular/material/dialog';
 
@@ -52,6 +54,10 @@ export interface IndicatorFormData {
   methodologyId?: number;
   components?: AmbitComponent[];
   indicator?: Indicator;
+  ambitName?: string;
+  ambitLetter?: string;
+  ambitColor?: string;
+  readOnly?: boolean;
 }
 
 @Component({
@@ -79,6 +85,39 @@ export class IndicatorsFormComponent
   loaded = false;
 
   error = '';
+  step: 1 | 2 = 1;
+
+  get completedAnswers(): number {
+    return this.preguntas.filter(answer => !!answer.text.trim()).length;
+  }
+
+  get componentName(): string {
+    return this.components.find(item => item.id === this.form.get('component_id')?.value)?.name ?? 'Sin componente';
+  }
+
+  levelValue(id: number): number | undefined {
+    return this.niveles.find(level => level.id === id)?.value;
+  }
+
+  levelColor(id: number): string | undefined {
+    return this.niveles.find(level => level.id === id)?.color;
+  }
+
+  goToStep(step: 1 | 2): void {
+    if (this.readOnly || this.saving || !this.loaded || this.loading) return;
+    if (step === 2) {
+      this.form.markAllAsTouched();
+      if (this.form.invalid) return;
+    }
+    this.step = step;
+  }
+
+  submitStep(): void {
+    if (this.readOnly) return;
+    if (this.editing) this.save();
+    else if (this.step === 1) this.goToStep(2);
+    else this.save();
+  }
 
   private persistedIndicatorId: number | null = null;
 
@@ -93,7 +132,8 @@ export class IndicatorsFormComponent
     private componentService: AmbitComponentService,
     private ambitService: AmbitService,
     @Inject(MAT_DIALOG_DATA)
-    public data: IndicatorFormData
+    public data: IndicatorFormData,
+    private confirmationDialog: MatDialog
   ) {
 
     this.persistedIndicatorId = data.indicator?.id ?? null;
@@ -121,12 +161,15 @@ export class IndicatorsFormComponent
 
   }
 
+  get readOnly(): boolean { return this.data.readOnly === true; }
+
   get editing(): boolean {
     return this.persistedIndicatorId !== null;
   }
 
   get canSave(): boolean {
     return (
+      !this.readOnly &&
       this.loaded &&
       !this.loading &&
       !this.saving
@@ -134,6 +177,7 @@ export class IndicatorsFormComponent
   }
 
   ngOnInit(): void {
+    if (this.readOnly) this.form.disable();
     this.loadCatalog();
   }
 
@@ -310,7 +354,7 @@ export class IndicatorsFormComponent
 
   setAnswer(index: number, event: Event): void {
 
-    if (!this.saving && this.preguntas[index]) {
+    if (!this.readOnly && !this.saving && this.preguntas[index]) {
 
       this.preguntas[index].text =
         (event.target as HTMLTextAreaElement).value;
@@ -533,6 +577,7 @@ export class IndicatorsFormComponent
   }
 
   delete(): void {
+    if (this.readOnly) return;
 
     const indicatorId = this.persistedIndicatorId;
 
@@ -544,48 +589,53 @@ export class IndicatorsFormComponent
       return;
     }
 
-    if (!confirm(
-      '\u00bfDeseas eliminar este indicador?'
-    )) {
-      return;
-    }
-
-    this.error = '';
     this.saving = true;
     this.dialogRef.disableClose = true;
+    const confirmation = this.confirmationDialog.open(CatalogDeleteConfirmationComponent, { panelClass: 'asg-institutional-dialog', backdropClass: 'asg-institutional-backdrop', width: '480px', maxWidth: 'calc(100vw - 24px)', maxHeight: 'calc(100dvh - 24px)', ariaLabelledBy: 'catalog-delete-title', ariaDescribedBy: 'catalog-delete-description', autoFocus: '#catalog-delete-cancel',
+      data: { title: 'Eliminar indicador', name: this.form.get('title')?.value || this.form.get('question')?.value || 'Indicador', warning: 'Se eliminará el indicador y sus respuestas asociadas según las restricciones existentes.' } });
+    this.subscriptions.add(confirmation.afterClosed().subscribe({
+      next: confirmed => {
+        this.saving = false;
+        this.dialogRef.disableClose = false;
+        if (confirmed !== true || this.persistedIndicatorId !== indicatorId) return;
+        this.error = '';
+        this.saving = true;
+        this.dialogRef.disableClose = true;
 
-    const subscription =
-      this.indicatorService.delete(indicatorId).pipe(
+        const subscription =
+          this.indicatorService.delete(indicatorId).pipe(
 
-        finalize(() => {
+            finalize(() => {
 
-          this.saving = false;
-          this.dialogRef.disableClose = false;
+              this.saving = false;
+              this.dialogRef.disableClose = false;
 
-        })
+            })
 
-      ).subscribe({
+          ).subscribe({
 
-        next: () => {
+            next: () => {
 
-          this.dialogRef.close({
-            deleted: true,
-            id: indicatorId
+              this.dialogRef.close({
+                deleted: true,
+                id: indicatorId
+              });
+
+            },
+
+            error: () => {
+
+              this.error =
+                'No fue posible eliminar el indicador.';
+
+            }
+
           });
 
-        },
-
-        error: () => {
-
-          this.error =
-            'No fue posible eliminar el indicador.';
-
-        }
-
-      });
-
-    this.subscriptions.add(subscription);
-
+        this.subscriptions.add(subscription);
+      },
+      error: () => { this.saving = false; this.dialogRef.disableClose = false; this.error = 'No fue posible confirmar la eliminación.'; }
+    }));
   }
 
   close(): void {

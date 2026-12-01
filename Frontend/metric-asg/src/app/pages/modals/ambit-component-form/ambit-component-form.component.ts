@@ -25,7 +25,11 @@ import {
 export interface AmbitComponentFormData {
   ambitId: number;
   ambitName: string;
+  ambitLetter?: string;
+  ambitColor?: string;
+  indicatorCount?: number;
   component?: AmbitComponent;
+  readOnly?: boolean;
 }
 
 @Component({
@@ -73,13 +77,17 @@ export class AmbitComponentFormComponent {
         ]
       ]
     });
+    if (this.readOnly) this.form.disable();
   }
 
   get editing(): boolean {
     return !!this.data.component;
   }
 
+  get readOnly(): boolean { return this.data.readOnly === true; }
+
   save(): void {
+    if (this.readOnly) return;
     this.form.markAllAsTouched();
 
     if (this.form.invalid) {

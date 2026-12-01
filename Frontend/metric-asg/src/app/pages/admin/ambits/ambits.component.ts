@@ -1,3 +1,4 @@
+import { CatalogDeleteConfirmationComponent } from '../../../shared/catalog-delete-confirmation/catalog-delete-confirmation.component';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -8,6 +9,8 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
+import { CdkMenuModule } from '@angular/cdk/menu';
+import { MethodologyFormComponent, MethodologyPayload } from '../../modals/methodology-form/methodology-form.component';
 
 import {
   forkJoin,
@@ -49,7 +52,8 @@ import {
   imports: [
     CommonModule,
     FormsModule,
-    SharedModule
+    SharedModule,
+    CdkMenuModule
   ],
   templateUrl: './ambits.component.html',
   styleUrl: './ambits.component.scss',
@@ -74,6 +78,8 @@ export class AmbitsComponent implements OnInit, OnDestroy {
 
   error = '';
   success = '';
+
+  section: 'components' | 'indicators' | 'feedback' = 'indicators';
 
   indicatorSearch = '';
   componentSearch = '';
@@ -160,6 +166,17 @@ export class AmbitsComponent implements OnInit, OnDestroy {
 
       return matchesSearch && matchesComponent;
     });
+  }
+
+  get allIndicatorsUnassigned(): boolean {
+    return this.indicadores.length > 0 &&
+      this.indicadores.every(indicator => indicator.component_id == null);
+  }
+
+  clearIndicatorFilters(): void {
+    this.indicatorSearch = '';
+    this.componentFilter = 'all';
+
   }
 
   private normalize(value: string): string {
@@ -418,6 +435,8 @@ export class AmbitsComponent implements OnInit, OnDestroy {
     const detail = error?.error?.detail;
 
     const messages: Record<string, string> = {
+      'Methodology version already exists': 'Ya existe una metodología con esa versión.',
+      'Only draft methodologies can be edited': 'Solo se pueden editar metodologías en borrador.',
       'Component name already exists in this ambit':
         'Ya existe un componente con ese nombre en el ambito.',
 
@@ -442,7 +461,7 @@ export class AmbitsComponent implements OnInit, OnDestroy {
   private mutate<T>(
     request: Observable<T>,
     message: string,
-    refresh: () => void
+    refresh: (result: T) => void
   ): void {
 
     this.saving = true;
@@ -455,10 +474,10 @@ export class AmbitsComponent implements OnInit, OnDestroy {
       })
     ).subscribe({
 
-      next: () => {
+      next: result => {
         this.saving = false;
+        refresh(result);
         this.success = message;
-        refresh();
       },
 
       error: error => {
@@ -472,9 +491,38 @@ export class AmbitsComponent implements OnInit, OnDestroy {
     this.subscriptions.add(subscription);
   }
 
-  openComponentModal(component?: AmbitComponent): void {
+  openMethodologyModal(editing = false): void {
+    if (this.busy || this.loading || (editing && !this.editable)) {
+      return;
+    }
+    const current = editing ? this.methodology : null;
+    this.dialogOpen = true;
+    const ref = this.dialog.open(MethodologyFormComponent, {
+      width: '520px',
+      maxWidth: 'calc(100vw - 24px)',
+        maxHeight: 'calc(100dvh - 24px)',
+        panelClass: 'asg-institutional-dialog',
+        backdropClass: 'asg-institutional-backdrop',
+        ariaLabelledBy: 'method-form-title',
+      data: current
+    });
+    this.subscriptions.add(ref.afterClosed().subscribe((payload?: MethodologyPayload) => {
+      this.dialogOpen = false;
+      if (!payload || (current && !this.editable)) return;
+      const request = current
+        ? this.methodologyService.update(current.id, payload)
+        : this.methodologyService.create(payload);
+      this.mutate(request, current ? 'Metodología actualizada.' : 'Metodología creada como borrador.', result => {
+        this.methodologies = [...this.methodologies.filter(item => item.id !== result.id), result]
+          .sort((a, b) => a.id - b.id);
+        this.selectedMethodology(result.id);
+      });
+    }));
+  }
+
+  openComponentModal(component?: AmbitComponent, readOnly = false): void {
     if (
-      !this.editable ||
+      (readOnly ? !component : !this.editable) ||
       !this.ambito ||
       this.busy ||
       this.loadingDetails
@@ -490,11 +538,19 @@ export class AmbitsComponent implements OnInit, OnDestroy {
       AmbitComponentFormComponent,
       {
         width: '520px',
-        maxWidth: 'calc(100vw - 32px)',
+        maxWidth: 'calc(100vw - 24px)',
+        maxHeight: 'calc(100dvh - 24px)',
+        panelClass: 'asg-institutional-dialog',
+        backdropClass: 'asg-institutional-backdrop',
+        ariaLabelledBy: 'component-form-title',
         data: {
           ambitId: ambit.id,
           ambitName: ambit.name,
-          component
+          ambitLetter: ambit.letter,
+          ambitColor: ambit.color,
+          indicatorCount: component ? this.indicadores.filter(item => item.component_id === component.id).length : undefined,
+          component,
+          ...(readOnly ? { readOnly: true } : {})
         }
       }
     );
@@ -505,7 +561,7 @@ export class AmbitsComponent implements OnInit, OnDestroy {
 
           this.dialogOpen = false;
 
-          if (!payload || !this.editable) {
+          if (readOnly || !payload || !this.editable) {
             return;
           }
 
@@ -552,17 +608,22 @@ export class AmbitsComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (!confirm(
-      `Deseas eliminar el componente "${component.name}"?`
-    )) {
-      return;
-    }
-
-    this.mutate(
-      this.componentService.delete(component.id),
-      'Componente eliminado correctamente.',
-      () => this.loadDetails()
-    );
+    const ambitId = this.ambito?.id;
+    this.dialogOpen = true;
+    const confirmation = this.dialog.open(CatalogDeleteConfirmationComponent, { panelClass: 'asg-institutional-dialog', backdropClass: 'asg-institutional-backdrop', width: '480px', maxWidth: 'calc(100vw - 24px)', maxHeight: 'calc(100dvh - 24px)', ariaLabelledBy: 'catalog-delete-title', ariaDescribedBy: 'catalog-delete-description', autoFocus: '#catalog-delete-cancel',
+      data: { title: 'Eliminar componente', name: component.name, warning: 'Esta operación elimina el componente. No se permite eliminar componentes con indicadores asociados.' } });
+    this.subscriptions.add(confirmation.afterClosed().subscribe({
+      next: confirmed => {
+        this.dialogOpen = false;
+        if (confirmed !== true || !this.editable || this.componentCount(component.id) > 0 || this.ambito?.id !== ambitId) return;
+        this.mutate(
+          this.componentService.delete(component.id),
+          'Componente eliminado correctamente.',
+          () => this.loadDetails()
+        );
+      },
+      error: () => { this.dialogOpen = false; this.error = 'No fue posible confirmar la eliminación.'; }
+    }));
   }
 
   openCreateModal(): void {
@@ -581,8 +642,12 @@ export class AmbitsComponent implements OnInit, OnDestroy {
     const ref = this.dialog.open(
       AmbitFormComponent,
       {
-        width: '400px',
-        maxWidth: 'calc(100vw - 32px)'
+        width: '520px',
+        maxWidth: 'calc(100vw - 24px)',
+        maxHeight: 'calc(100dvh - 24px)',
+        panelClass: 'asg-institutional-dialog',
+        backdropClass: 'asg-institutional-backdrop',
+        ariaLabelledBy: 'ambit-form-title'
       }
     );
 
@@ -621,8 +686,12 @@ export class AmbitsComponent implements OnInit, OnDestroy {
       AmbitFormComponent,
       {
         data: ambit,
-        width: '400px',
-        maxWidth: 'calc(100vw - 32px)'
+        width: '520px',
+        maxWidth: 'calc(100vw - 24px)',
+        maxHeight: 'calc(100dvh - 24px)',
+        panelClass: 'asg-institutional-dialog',
+        backdropClass: 'asg-institutional-backdrop',
+        ariaLabelledBy: 'ambit-form-title'
       }
     );
 
@@ -662,17 +731,22 @@ export class AmbitsComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (!confirm(
-      `Deseas eliminar el ambito "${ambit.name}" y su catalogo?`
-    )) {
-      return;
-    }
-
-    this.mutate(
-      this.ambitService.delete(id),
-      'Ambito eliminado correctamente.',
-      () => this.loadAmbits()
-    );
+    const methodologyId = this.methodology?.id;
+    this.dialogOpen = true;
+    const confirmation = this.dialog.open(CatalogDeleteConfirmationComponent, { panelClass: 'asg-institutional-dialog', backdropClass: 'asg-institutional-backdrop', width: '480px', maxWidth: 'calc(100vw - 24px)', maxHeight: 'calc(100dvh - 24px)', ariaLabelledBy: 'catalog-delete-title', ariaDescribedBy: 'catalog-delete-description', autoFocus: '#catalog-delete-cancel',
+      data: { title: 'Eliminar ámbito', name: ambit.name, warning: 'Esta operación elimina el ámbito y su catálogo, según las restricciones existentes.' } });
+    this.subscriptions.add(confirmation.afterClosed().subscribe({
+      next: confirmed => {
+        this.dialogOpen = false;
+        if (confirmed !== true || !this.editable || this.methodology?.id !== methodologyId || !this.ambitos.find(item => item.id === id)?.is_removable) return;
+        this.mutate(
+          this.ambitService.delete(id),
+          'Ambito eliminado correctamente.',
+          () => this.loadAmbits()
+        );
+      },
+      error: () => { this.dialogOpen = false; this.error = 'No fue posible confirmar la eliminación.'; }
+    }));
   }
 
   openIndicatorCreateModal(): void {
@@ -689,9 +763,14 @@ export class AmbitsComponent implements OnInit, OnDestroy {
     }
   }
 
-  private openIndicatorModal(indicator?: Indicator): void {
+  openIndicatorViewModal(id: number): void {
+    const indicator = this.indicadores.find(item => item.id === id);
+    if (indicator) this.openIndicatorModal(indicator, true);
+  }
+
+  private openIndicatorModal(indicator?: Indicator, readOnly = false): void {
     if (
-      !this.editable ||
+      (readOnly ? !indicator : !this.editable) ||
       !this.ambito ||
       this.busy ||
       this.loadingDetails
@@ -704,13 +783,21 @@ export class AmbitsComponent implements OnInit, OnDestroy {
     const ref = this.dialog.open(
       IndicatorsFormComponent,
       {
-        width: '600px',
-        maxWidth: 'calc(100vw - 32px)',
+        width: '760px',
+        maxWidth: 'calc(100vw - 24px)',
+        maxHeight: 'calc(100dvh - 24px)',
+        panelClass: 'asg-institutional-dialog',
+        backdropClass: 'asg-institutional-backdrop',
+        ariaLabelledBy: 'indicator-form-title',
         data: {
           id: this.ambito.id,
           methodologyId: this.methodology?.id,
+          ambitName: this.ambito.name,
+          ambitLetter: this.ambito.letter,
+          ambitColor: this.ambito.color,
           components: [...this.components],
-          indicator
+          indicator,
+          ...(readOnly ? { readOnly: true } : {})
         }
       }
     );
@@ -718,7 +805,7 @@ export class AmbitsComponent implements OnInit, OnDestroy {
     this.subscriptions.add(
       ref.afterClosed().subscribe(() => {
         this.dialogOpen = false;
-        this.loadDetails();
+        if (!readOnly) this.loadDetails();
       })
     );
   }
@@ -740,12 +827,20 @@ export class AmbitsComponent implements OnInit, OnDestroy {
     const ref = this.dialog.open(
       FeedbacksFormComponent,
       {
-        width: '500px',
-        maxWidth: 'calc(100vw - 32px)',
+        width: '760px',
+        maxWidth: 'calc(100vw - 24px)',
+        maxHeight: 'calc(100dvh - 24px)',
+        panelClass: 'asg-institutional-dialog',
+        backdropClass: 'asg-institutional-backdrop',
+        ariaLabelledBy: 'feedback-form-title',
         data: {
           id: this.ambito.id,
           nivel: id,
           name,
+          ambitName: this.ambito.name,
+          ambitLetter: this.ambito.letter,
+          ambitColor: this.ambito.color,
+          levelColor: this.niveles.find(level => level.id === id)?.color,
           readOnly: !this.editable
         }
       }

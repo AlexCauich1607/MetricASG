@@ -1,25 +1,31 @@
-<section class="component-form">
+<div class="plan-modal"><div class="modal-content bg-white">
+<header class="modal-header"><div class="plan-modal__identity"><span class="plan-modal__icon" aria-hidden="true"><i class="bi bi-collection" aria-hidden="true"></i></span><div class="plan-modal__heading"><h2 class="modal-title" id="component-form-title">{{ readOnly ? 'Consultar componente' : editing ? 'Editar componente' : 'Nuevo componente' }}</h2><p>{{ readOnly ? 'Consulta la información del componente temático.' : 'Organiza los indicadores en grupos temáticos.' }}</p></div></div><button type="button" class="btn-close" aria-label="Cerrar"  (click)="close()"></button></header>
+<form [formGroup]="form" (ngSubmit)="save()">
+<mat-dialog-content class="modal-body"><section class="plan-form-section"><div class="plan-form-grid">
+@if (readOnly) {
+<div class="plan-form-field--full bg-light rounded p-3">
+  <div class="row g-3 align-items-center">
+    @if (data.ambitName) {
+      <div class="col-12 col-sm-6 d-flex align-items-center gap-2">
+        <span class="asg-analysis-ambit-icon" [style.--ambit-accent]="data.ambitColor" aria-hidden="true">{{ data.ambitLetter }}</span>
+        <div class="text-break"><small class="text-muted">Ámbito de evaluación</small><div class="fw-semibold">{{ data.ambitName }}</div></div>
+      </div>
+    }
 
-  <header class="component-form__header">
-    <h2 mat-dialog-title>
-      {{ editing ? 'Editar componente' : 'Nuevo componente' }}
-    </h2>
+  </div>
+</div><section class="plan-form-field plan-form-field--full">
+<h3 class="h5 mb-2 text-break">{{ form.get('name')?.value }}</h3>
+<h4 class="form-label"><i class="bi bi-text-paragraph" aria-hidden="true"></i> Descripción</h4>
+<p class="text-break mb-2">{{ form.get('description')?.value || 'Sin descripción' }}</p>
+<div class="row g-3"><div class="col-6"><div class="bg-light rounded p-3"><small class="text-muted">Orden de visualización</small><div class="h5 mb-0">{{ form.get('display_order')?.value }}</div></div></div>
+@if (data.indicatorCount !== undefined) { <div class="col-6"><div class="bg-light rounded p-3"><small class="text-muted">Indicadores asociados</small><div class="h5 mb-0">{{ data.indicatorCount }}</div></div></div> }</div>
+</section>
+} @else {
 
-    <p class="component-form__context">
-      {{ data.ambitName }}
-    </p>
-  </header>
-
-  <form [formGroup]="form" (ngSubmit)="save()">
-
-    <mat-dialog-content>
-
-      <div class="mb-3">
+      <div class="plan-form-field plan-form-field--full">
         <label
           for="component-name"
-          class="form-label fw-semibold">
-          Nombre del componente
-        </label>
+          class="form-label"><i class="bi bi-type" aria-hidden="true"></i> Nombre del componente {{ readOnly ? '' : '*' }}</label>
 
         <input
           id="component-name"
@@ -46,18 +52,16 @@
           form.get('name')?.invalid &&
           form.get('name')?.touched
         ) {
-          <p class="component-form__error" role="alert">
+          <p class="text-danger small mt-1 mb-0" role="alert">
             Introduce un nombre válido.
           </p>
         }
       </div>
 
-      <div class="mb-3">
+      <div class="plan-form-field plan-form-field--full">
         <label
           for="component-description"
-          class="form-label fw-semibold">
-          Descripción (opcional)
-        </label>
+          class="form-label"><i class="bi bi-text-paragraph" aria-hidden="true"></i> Descripción (opcional)</label>
 
         <textarea
           id="component-description"
@@ -68,12 +72,10 @@
         </textarea>
       </div>
 
-      <div class="mb-3">
+      <div class="plan-form-field plan-form-field--full">
         <label
           for="component-order"
-          class="form-label fw-semibold">
-          Orden de visualización
-        </label>
+          class="form-label"><i class="bi bi-sort-numeric-down" aria-hidden="true"></i> Orden de visualización {{ readOnly ? '' : '*' }}</label>
 
         <input
           id="component-order"
@@ -100,32 +102,34 @@
           form.get('display_order')?.invalid &&
           form.get('display_order')?.touched
         ) {
-          <p class="component-form__error" role="alert">
+          <p class="text-danger small mt-1 mb-0" role="alert">
             Introduce un número entero no negativo.
           </p>
         }
       </div>
 
-    </mat-dialog-content>
-
-    <mat-dialog-actions class="component-form__actions">
+    }
+</div></section></mat-dialog-content>
+@if (!readOnly) {
+<footer class="modal-footer">@if (!readOnly) { <span class="plan-modal__required">* Campos obligatorios</span> }<div class="plan-modal__actions">
 
       <button
         type="button"
-        class="btn btn-outline-secondary"
+        class="asg-btn plan-action-button fs-6"
         (click)="close()">
-        Cancelar
+        {{ readOnly ? 'Cerrar' : 'Cancelar' }}
       </button>
 
+      @if (!readOnly) {
       <button
         type="submit"
-        class="btn-my-purple">
+        class="asg-btn asg-btn--primary plan-modal-submit fs-6">
         <i class="bi bi-check-lg me-1" aria-hidden="true"></i>
         Guardar
       </button>
+      }
 
-    </mat-dialog-actions>
-
-  </form>
-
-</section>
+    </div></footer>
+}
+</form>
+</div></div>

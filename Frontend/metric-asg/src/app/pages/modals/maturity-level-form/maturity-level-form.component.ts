@@ -1,66 +1,56 @@
-import { Component, Inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, Inject, ChangeDetectionStrategy, OnDestroy } from '@angular/core';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
-import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
+import { Subscription } from 'rxjs';
 import { MaturityLevel } from '../../../models/maturity_level';
+import { Methodology } from '../../../models/methodology';
 import { MaturityLevelService } from '../../../services/maturity-level.service';
 
-@Component({
-  selector: 'app-maturity-level-form',
-  standalone: true,
-  imports: [
-    ReactiveFormsModule
-  ],
-  templateUrl: './maturity-level-form.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
-  styleUrl: './maturity-level-form.component.scss'
-})
-export class MaturityLevelFormComponent {
-
-  form: FormGroup;
+export interface MaturityLevelFormData { methodology: Methodology; level?: MaturityLevel; }
+@Component({ selector: 'app-maturity-level-form', standalone: true,
+  imports: [ReactiveFormsModule, MatDialogModule], templateUrl: './maturity-level-form.component.html',
+  styleUrl: './maturity-level-form.component.scss', changeDetection: ChangeDetectionStrategy.Eager })
+export class MaturityLevelFormComponent implements OnDestroy {
+  readonly form: FormGroup;
   saving = false;
-
-  constructor(
-    private fb: FormBuilder,
-    private dialogRef: MatDialogRef<MaturityLevelFormComponent>,
-    private levelService: MaturityLevelService,
-    @Inject(MAT_DIALOG_DATA) public data?: MaturityLevel
-  ) {
-    this.form = this.fb.group({
-      name: [data?.name || '',[ Validators.required, Validators.minLength(3)]],
-      value: [data?.value || 0,[ Validators.required, Validators.minLength(1)]],
-      color: [data?.color || '#ffffff', Validators.required],
-      is_removable: true,
-      min_score: [data?.min_score || 0, [Validators.required, Validators.minLength(1)]],
-      max_score: [data?.max_score || 0, [Validators.required, Validators.minLength(1)]]
+  error = '';
+  private request?: Subscription;
+  constructor(fb: FormBuilder, private dialogRef: MatDialogRef<MaturityLevelFormComponent>,
+              private levelService: MaturityLevelService, @Inject(MAT_DIALOG_DATA) public data: MaturityLevelFormData) {
+    const level = data?.level;
+    this.form = fb.group({
+      name: [level?.name ?? '', [Validators.required, Validators.minLength(3), Validators.maxLength(150)]],
+      value: [level?.value ?? null, Validators.required],
+      min_score: [level?.min_score ?? null, Validators.required],
+      max_score: [level?.max_score ?? null, Validators.required],
+      color: [level?.color || '#00245d', [Validators.required, Validators.pattern(/^#[0-9a-fA-F]{6}$/)]]
     });
   }
-
+  get editing(): boolean { return this.data?.level?.id != null; }
+  get valid(): boolean {
+    const v = this.form.getRawValue();
+    return this.form.valid && String(v.name).trim().length >= 3 && Number.isInteger(v.value) &&
+      Number.isFinite(v.min_score) && Number.isFinite(v.max_score) && v.min_score < v.max_score;
+  }
   save(): void {
-
-    if (this.getValue("name")?.value.length > 3) {
-      this.saving = true;
-
-      const payload: MaturityLevel = {
-        ...this.form.value
-      };
-
-      this.levelService.create(payload).subscribe({
-        next: (created) => {
-          this.dialogRef.close(created);
-        },
-        error: (err) => {
-          console.error(err);
-          this.saving = false;
-        }
-      });
-    }
+    if (this.saving || this.data?.methodology?.status !== 'DRAFT' || !this.data.methodology.id) return;
+    this.form.markAllAsTouched();
+    if (!this.valid) { this.error = 'Completa los campos con valores válidos. El mínimo debe ser menor que el máximo.'; return; }
+    if (this.editing && this.data.level?.methodology_id !== this.data.methodology.id) return;
+    const v = this.form.getRawValue();
+    const payload = { ...v, name: v.name.trim() };
+    this.saving = true;
+    this.error = '';
+    this.form.disable();
+    this.dialogRef.disableClose = true;
+    const request = this.editing ? this.levelService.update(this.data.level!.id!, payload) :
+      this.levelService.create({ ...payload, methodology_id: this.data.methodology.id, is_removable: true });
+    this.request = request.subscribe({
+      next: saved => { this.saving = false; this.dialogRef.disableClose = false; this.dialogRef.close(saved); },
+      error: err => { this.saving = false; this.form.enable(); this.dialogRef.disableClose = false;
+        this.error = err?.status === 409 ? 'La metodología ya no permite modificaciones o existe un conflicto.' : 'No fue posible guardar el nivel.'; }
+    });
   }
-
-  close(): void {
-    this.dialogRef.close(null);
-  }
-
-  getValue(name: string){
-    return this.form.get(name);
-  }
+  close(): void { if (!this.saving) this.dialogRef.close(null); }
+  ngOnDestroy(): void { this.request?.unsubscribe(); }
 }

@@ -89,7 +89,7 @@ describe('HU-060B - Administration catalog', () => {
 
     methodologies = jasmine.createSpyObj(
       'MethodologyService',
-      ['getAll']
+      ['getAll', 'create', 'update']
     );
 
     components = jasmine.createSpyObj(
@@ -281,6 +281,19 @@ describe('HU-060B - Administration catalog', () => {
 
   });
 
+  it('opens protected catalog records for consultation without writing', () => {
+    component.ngOnInit();
+    component.methodology = published;
+    dialog.open.and.returnValue({ afterClosed: () => of(null) });
+    component.openComponentModal(water, true);
+    expect(dialog.open.calls.mostRecent().args[1].data.readOnly).toBeTrue();
+    const indicator = component.indicadores[0];
+    expect(indicator).toBeDefined();
+    component.openIndicatorViewModal(indicator.id);
+    expect(dialog.open.calls.mostRecent().args[1].data.readOnly).toBeTrue();
+    expect(components.update).not.toHaveBeenCalled();
+  });
+
   it('creates a component from the dialog payload', () => {
 
     component.ngOnInit();
@@ -352,7 +365,7 @@ describe('HU-060B - Administration catalog', () => {
 
     component.ngOnInit();
 
-    spyOn(window, 'confirm').and.returnValue(true);
+    dialog.open.and.returnValue({ afterClosed: () => of(true) });
 
     components.delete.and.returnValue(
       of({ success: true })
@@ -471,13 +484,101 @@ describe('HU-060B - Administration catalog', () => {
     component.openFeedbackEditModal(1, 'Initial');
 
     expect(dialog.open.calls.mostRecent().args[1].data)
-      .toEqual({
+      .toEqual(jasmine.objectContaining({
         id: 10,
         nivel: 1,
         name: 'Initial',
+        ambitName: environmental.name,
+        ambitLetter: environmental.letter,
+        ambitColor: environmental.color,
         readOnly: true
-      });
+      }));
 
   });
 
+
+  it('creates a draft from a protected methodology and selects the returned record', () => {
+    methodologies.getAll.and.returnValue(of([published]));
+    component.ngOnInit();
+    const payload = { name: 'ASG', version: '3.0' };
+    const created = { ...draft, ...payload, id: 3 };
+    dialog.open.and.returnValue({ afterClosed: () => of(payload) });
+    methodologies.create.and.returnValue(of(created));
+    ambits.getAll.and.returnValue(of([]));
+    component.openMethodologyModal();
+    expect(methodologies.create).toHaveBeenCalledWith(payload);
+    expect(component.methodology?.id).toBe(3);
+    expect(component.success).toBeTruthy();
+  });
+
+  it('does not edit a protected methodology', () => {
+    methodologies.getAll.and.returnValue(of([published]));
+    component.ngOnInit();
+    component.openMethodologyModal(true);
+    expect(dialog.open).not.toHaveBeenCalled();
+  });
+
+  it('reports duplicate methodology versions', () => {
+    component.ngOnInit();
+    dialog.open.and.returnValue({ afterClosed: () => of({ name: 'ASG', version: '2.0' }) });
+    methodologies.create.and.returnValue(throwError(() => ({
+      status: 409, error: { detail: 'Methodology version already exists' }
+    })));
+    component.openMethodologyModal();
+    expect(component.error).toContain('versión');
+    expect(component.success).toBe('');
+    expect(component.saving).toBeFalse();
+  });
+
+  it('updates draft metadata through the inherited service', () => {
+    component.ngOnInit();
+    const payload = { name: 'ASG revisada', version: '2.1' };
+    dialog.open.and.returnValue({ afterClosed: () => of(payload) });
+    methodologies.update.and.returnValue(of({ ...draft, ...payload }));
+    component.openMethodologyModal(true);
+    expect(methodologies.update).toHaveBeenCalledWith(draft.id, payload);
+    expect(component.methodology?.version).toBe('2.1');
+  });
+
+  it('does not create a methodology after cancellation', () => {
+    component.ngOnInit();
+    dialog.open.and.returnValue({ afterClosed: () => of(null) });
+    component.openMethodologyModal();
+    expect(methodologies.create).not.toHaveBeenCalled();
+    expect(component.dialogOpen).toBeFalse();
+  });
+
+  it('shows a shared unassigned notice only for a nonempty entirely unassigned catalog', () => {
+    component.ngOnInit();
+    expect(component.allIndicatorsUnassigned).toBeFalse();
+    component.indicadores = component.indicadores.filter(i => i.component_id == null);
+    expect(component.allIndicatorsUnassigned).toBeTrue();
+    component.indicadores = [];
+    expect(component.allIndicatorsUnassigned).toBeFalse();
+  });
+
+  it('clears indicator search and component filter together', () => {
+    component.ngOnInit();
+    component.indicatorSearch = 'legacy';
+    component.componentFilter = 100;
+    component.clearIndicatorFilters();
+    expect(component.filteredIndicators.length).toBe(2);
+    expect<number | 'all' | 'unassigned'>(component.componentFilter).toBe('all');
+    expect(component.indicatorSearch).toBe('');
+  });
+  it('cancels component deletion without changing the selected ambit', () => {
+    component.ngOnInit();
+    dialog.open.and.returnValue({ afterClosed: () => of(false) });
+    component.deleteComponent(energy);
+    expect(components.delete).not.toHaveBeenCalled();
+    expect(component.ambito?.id).toBe(environmental.id);
+    expect(component.dialogOpen).toBeFalse();
+  });
+  it('cancels ambit deletion without changing selection', () => {
+    component.ngOnInit();
+    dialog.open.and.returnValue({ afterClosed: () => of(false) });
+    component.deleteAmbit(environmental.id);
+    expect(ambits.delete).not.toHaveBeenCalled();
+    expect(component.ambito?.id).toBe(environmental.id);
+  });
 });

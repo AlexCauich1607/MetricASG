@@ -19,7 +19,7 @@
 .users-filters { display: flex; flex-wrap: wrap; gap: 8px; }
 .users-filters button { min-height: 44px; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: var(--asg-radius-sm, 8px); background: #fff; color: var(--asg-color-brand-primary); font-size: .875rem; cursor: pointer; }
 .users-filters button[aria-pressed='true'] { background: var(--asg-color-surface-blue); border-color: #b5c6da; font-weight: 600; }
-.users-search { min-width: 0; width: 100%; padding: var(--asg-space-3); background: #f5f8fc; border: 1px solid #dce5ee; border-radius: var(--asg-radius-sm); }
+.users-search { @include fields.filter-panel; }
 .users-result-count { margin: 0; color: var(--asg-color-text-muted); font-size: .75rem; }
 .users-message { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; padding: 24px 12px; margin: 0; color: var(--asg-color-text-muted); }
 .users-error { color: #b42318; margin: 0; }
@@ -39,10 +39,7 @@
   .users-summary .plan-metric dd { text-align: end; }
 }
 /* HU-062 T02: layout of shared form fields and pagination */
-.users-search { display: grid; gap: var(--asg-space-3); }
-.users-filter-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--asg-space-2); }
-.users-filter-header h3 { margin: 0; color: var(--asg-color-brand-primary); font-size: var(--asg-font-size-sm); font-weight: var(--asg-font-weight-semibold); }
-.users-filter-header .asg-btn { font-size: var(--asg-font-size-xs); min-height: 44px; }
+.users-filter-header { @include fields.filter-header; }
 .users-filter-controls { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--asg-space-3); }
 .users-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--asg-space-3); }
 .users-page-buttons { display: flex; flex-wrap: wrap; gap: var(--asg-space-1); }

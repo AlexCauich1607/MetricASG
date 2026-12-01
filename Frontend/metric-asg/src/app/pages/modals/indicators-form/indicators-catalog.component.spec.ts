@@ -13,6 +13,7 @@ describe('HU-060B - Indicator catalog form', () => {
   let component: IndicatorsFormComponent;
 
   let dialog: any;
+  let confirmation: any;
   let indicators: any;
   let levels: any;
   let answers: any;
@@ -59,7 +60,8 @@ describe('HU-060B - Indicator catalog form', () => {
           }
         ],
         ...data
-      }
+      },
+      confirmation
     );
 
     component.ngOnInit();
@@ -79,6 +81,8 @@ describe('HU-060B - Indicator catalog form', () => {
   }
 
   beforeEach(() => {
+    confirmation = jasmine.createSpyObj('MatDialog', ['open']);
+    confirmation.open.and.returnValue({ afterClosed: () => of(false) });
 
     dialog = jasmine.createSpyObj(
       'MatDialogRef',
@@ -401,4 +405,58 @@ describe('HU-060B - Indicator catalog form', () => {
 
   });
 
+  it('does not delete when confirmation is cancelled', () => {
+    setup({ indicator: saved });
+    component.delete();
+    expect(indicators.delete).not.toHaveBeenCalled();
+    expect(component.saving).toBeFalse();
+  });
+  it('deletes the indicator after confirmation', () => {
+    setup({ indicator: saved });
+    confirmation.open.and.returnValue({ afterClosed: () => of(true) });
+    indicators.delete.and.returnValue(of({}));
+    component.delete();
+    expect(indicators.delete).toHaveBeenCalledOnceWith(saved.id);
+  });
+  it('blocks all writes when consulting a protected indicator', () => {
+    setup({ indicator: saved, readOnly: true });
+    expect(component.loaded).toBeTrue();
+    expect(component.form.disabled).toBeTrue();
+    expect(component.canSave).toBeFalse();
+    component.save();
+    component.delete();
+    expect(indicators.create).not.toHaveBeenCalled();
+    expect(indicators.update).not.toHaveBeenCalled();
+    expect(indicators.delete).not.toHaveBeenCalled();
+    expect(answers.update).not.toHaveBeenCalled();
+  });
+
+  it('saves an existing indicator directly from the general section', () => {
+    setup({ indicator: saved });
+    const save = spyOn(component, 'save');
+    component.submitStep();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(component.step).toBe(1);
+  });
+
+  it('does not advance or persist an invalid general step', () => {
+    setup();
+    component.form.patchValue({ question: '   ' });
+    component.submitStep();
+    expect(component.step).toBe(1);
+    expect(indicators.create).not.toHaveBeenCalled();
+  });
+
+  it('preserves the general fields and answers across steps without persisting on next', () => {
+    setup();
+    fillForm();
+    component.submitStep();
+    expect(component.step).toBe(2);
+    expect(indicators.create).not.toHaveBeenCalled();
+    expect(component.completedAnswers).toBe(1);
+    component.goToStep(1);
+    expect(component.form.get('question')?.value).toBe('Water question');
+    component.goToStep(2);
+    expect(component.preguntas[0].text).toBe('Initial response');
+  });
 });

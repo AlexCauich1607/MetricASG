@@ -1,3 +1,5 @@
+@use '../../../shared/styles/catalog-selector';
+@use '../../../shared/styles/directory-fields' as fields;
 @use '../styles/admin-page' as admin;
 
 @include admin.admin-page-layout;
@@ -13,16 +15,7 @@
   gap: var(--asg-space-4, 1rem);
 }
 
-.catalog-panel {
-  display: grid;
-  gap: 1rem;
-  min-width: 0;
-  padding: clamp(1rem, 2vw, 1.5rem);
-  background: var(--asg-color-surface-default, #fff);
-  border: 1px solid #dfe6ed;
-  border-radius: var(--asg-radius-card, 16px);
-  box-shadow: var(--asg-shadow-sm);
-}
+.catalog-panel { display: grid; gap: var(--asg-space-4); min-width: 0; }
 
 .catalog-header,
 .catalog-actions,
@@ -37,8 +30,7 @@
   flex-wrap: wrap;
 }
 
-.catalog-header h2,
-.catalog-selected-title {
+.catalog-header h2 {
   margin: 0;
   font-size: 1.15rem;
   font-weight: 700;
@@ -54,7 +46,6 @@
 }
 
 .catalog-status,
-.catalog-tag,
 .catalog-order {
   display: inline-block;
   border-radius: .5rem;
@@ -78,60 +69,25 @@
   font-size: .875rem;
 }
 
-.catalog-ambits,
-.catalog-filters {
+.catalog-ambits {
   display: grid;
   gap: .75rem;
   grid-template-columns:
     repeat(auto-fit, minmax(min(100%, 210px), 1fr));
 }
 
-.catalog-ambit {
-  display: grid;
-  gap: .5rem;
-  padding: .75rem;
-  min-width: 0;
-  border: 1px solid #dfe6ed;
-  border-top: 4px solid var(--ambit-color, #00245d);
-  border-radius: .75rem;
-}
-
-.catalog-ambit--selected {
-  background: #f1f5fa;
-  outline: 2px solid var(--ambit-color, #00245d);
-}
-
-.catalog-ambit__select {
-  display: flex;
-  align-items: center;
-  gap: .75rem;
-  width: 100%;
-  border: 0;
-  text-align: left;
-  font-weight: 600;
-  color: #13243d;
-  background: transparent;
-  overflow-wrap: anywhere;
-}
-
-.catalog-ambit__letter {
-  padding: .375rem .75rem;
-  border-radius: .5rem;
-  color: #fff;
-  background: var(--ambit-color, #00245d);
-}
-
 .catalog-list {
   display: grid;
-  gap: .75rem;
+  gap: 0;
   min-width: 0;
 }
 
 .catalog-item {
   min-width: 0;
-  padding: .875rem;
-  border: 1px solid #e2e8f0;
-  border-radius: .75rem;
+  border: 0;
+  border-bottom: 1px solid #e2e8f0;
+  border-radius: 0;
+  padding: var(--asg-space-3) 0;
 }
 
 .catalog-item__content {
@@ -148,12 +104,6 @@
   overflow-wrap: anywhere;
 }
 
-.catalog-tag {
-  margin-top: .5rem;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
 .catalog-actions {
   flex-shrink: 0;
   justify-content: flex-end;
@@ -167,7 +117,7 @@
   display: grid;
   gap: .5rem;
   justify-items: center;
-  padding: 1.75rem 1rem;
+  padding: var(--asg-space-4);
   text-align: center;
   color: #64748b;
 }
@@ -237,3 +187,48 @@
     animation: none;
   }
 }
+
+.catalog-page .catalog-intro { position: static; background: transparent; }
+.catalog-eyebrow {
+  display: inline-flex; align-items: center; gap: var(--asg-space-2);
+  margin: 0 0 var(--asg-space-3); padding: .375rem .75rem;
+  background: var(--asg-color-surface-blue); border: 1px solid #c9d9e9;
+  border-radius: var(--asg-radius-sm); color: var(--asg-color-brand-primary);
+  font-size: var(--asg-font-size-xs); font-weight: var(--asg-font-weight-semibold);
+  text-transform: uppercase;
+}
+.catalog-methodology { display: flex; flex-wrap: wrap; align-items: center; gap: var(--asg-space-2); min-width: 0; }
+.catalog-methodology select {
+  flex: 1 1 240px;
+  width: auto;
+  max-width: 100%;
+  padding-inline-end: var(--asg-space-8);
+  text-overflow: ellipsis;
+}
+.catalog-item:last-child { border-bottom: 0; }
+.catalog-item > button, .catalog-actions > button { min-width: 44px; }
+@media (max-width: 575.98px) {
+  .catalog-methodology select {
+    flex-basis: 100%;
+    width: 100%;
+    font-size: var(--asg-font-size-sm);
+  }
+
+  .catalog-panel {
+    gap: var(--asg-space-3);
+  }
+
+  .catalog-notice {
+    padding: var(--asg-space-3);
+  }
+}
+
+/* HU-063: reuse the Users directory filter panel and fields. */
+.plan-filters { @include fields.fields; }
+.catalog-search { @include fields.filter-panel; }
+.catalog-filter-header { @include fields.filter-header; }
+
+#component-filter { padding-inline-end: var(--asg-space-8); text-overflow: ellipsis; }
+.catalog-result-count, .catalog-indicator-component { margin: 0; color: var(--asg-color-text-muted); font-size: var(--asg-font-size-xs); overflow-wrap: anywhere; }
+.catalog-indicator-component { display: block; margin-top: var(--asg-space-1); }
+.catalog-empty .asg-btn { max-width: 100%; white-space: normal; }

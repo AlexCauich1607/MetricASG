@@ -144,4 +144,12 @@ describe('HU-060B - Component form', () => {
 
   });
 
+  it('blocks submission in consultation mode', () => {
+    component = new AmbitComponentFormComponent(new FormBuilder(), dialog, {
+      ambitId: 10, ambitName: 'Environmental', readOnly: true
+    });
+    expect(component.form.disabled).toBeTrue();
+    component.save();
+    expect(dialog.close).not.toHaveBeenCalled();
+  });
 });

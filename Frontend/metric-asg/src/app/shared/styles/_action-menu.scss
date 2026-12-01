@@ -1,0 +1,110 @@
+/* Contextual menu: rendered through Angular CDK overlay */
+
+.plan-action-menu-trigger {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--asg-radius-sm);
+    color: #526174;
+    font-size: 1.25rem;
+    cursor: pointer;
+
+    &:hover:not(:disabled),
+    &[aria-expanded="true"] {
+        background: #edf3fa;
+        color: var(--asg-color-brand-primary);
+    }
+
+    &:disabled {
+        opacity: .5;
+        cursor: not-allowed;
+    }
+}
+
+.plan-action-menu {
+    display: grid;
+    min-width: 180px;
+    max-width: calc(100vw - 24px);
+    padding: .375rem;
+    background: #fff;
+    border: 1px solid #dce4ed;
+    border-radius: .625rem;
+    box-shadow: 0 8px 24px rgb(15 23 42 / 14%);
+
+    &__item {
+        display: flex;
+        align-items: center;
+        gap: var(--asg-space-2);
+        min-height: 44px;
+        padding: .625rem .75rem;
+        background: transparent;
+        border: 0;
+        border-radius: .375rem;
+        color: #00245d;
+        text-align: left;
+        font-size: .875rem;
+        cursor: pointer;
+
+        &:hover,
+        &:focus-visible {
+            background: #edf3fa;
+        }
+
+        &.plan-action-button--danger {
+            color: #b42318;
+
+            &:hover,
+            &:focus-visible {
+                background: #fff1f0;
+            }
+        }
+
+        &[aria-disabled="true"] {
+            opacity: .5;
+            cursor: not-allowed;
+        }
+    }
+}
+
+.plan-action-menu-trigger:focus-visible,
+.plan-action-menu__item:focus-visible {
+    outline: 2px solid #00245d;
+    outline-offset: 2px;
+}
+
+.plan-action-card__details-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--asg-space-2);
+    width: 100%;
+    min-height: 44px;
+    padding: .625rem .875rem;
+    background: #edf3fa;
+    border: 1px solid #d5e2f0;
+    border-radius: 8px;
+    color: #00245d;
+    font-size: var(--asg-font-size-sm);
+    font-weight: var(--asg-font-weight-semibold);
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        background: #dce8f5;
+        border-color: #afc5df;
+    }
+
+    &:disabled {
+        opacity: .5;
+        cursor: not-allowed;
+    }
+}
+
+.plan-action-card__details-button:focus-visible {
+    outline: 2px solid #00245d;
+    outline-offset: 2px;
+}

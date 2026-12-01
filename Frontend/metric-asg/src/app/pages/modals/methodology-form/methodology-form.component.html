@@ -1,0 +1,30 @@
+<div class="plan-modal"><div class="modal-content bg-white">
+<header class="modal-header"><div class="plan-modal__identity"><span class="plan-modal__icon" aria-hidden="true"><i class="bi bi-layers" aria-hidden="true"></i></span><div class="plan-modal__heading"><h2 class="modal-title" id="method-form-title">{{ data ? 'Editar metodología' : 'Nueva metodología' }}</h2><p>Configura una versión del catálogo metodológico.</p></div></div><button type="button" class="btn-close" aria-label="Cerrar"  (click)="dialogRef.close()"></button></header>
+<form [formGroup]="form" (ngSubmit)="save()">
+<mat-dialog-content class="modal-body"><section class="plan-form-section"><div class="plan-form-grid">
+    <div class="plan-form-field plan-form-field--full">
+      <label class="form-label" for="method-name"><i class="bi bi-type" aria-hidden="true"></i> Nombre *</label>
+      <input class="form-control" id="method-name" formControlName="name" maxlength="150"
+        [attr.aria-invalid]="form.controls.name.invalid && form.controls.name.touched" required>
+      @if (form.controls.name.invalid && form.controls.name.touched) {
+        <span class="text-danger small mt-1 mb-0" role="alert">Introduce un nombre válido.</span>
+      }
+    </div>
+    <div class="plan-form-field plan-form-field--full">
+      <label class="form-label" for="method-version"><i class="bi bi-tag" aria-hidden="true"></i> Versión *</label>
+      <input class="form-control" id="method-version" formControlName="version" maxlength="50"
+        [attr.aria-invalid]="form.controls.version.invalid && form.controls.version.touched" required>
+      @if (form.controls.version.invalid && form.controls.version.touched) {
+        <span class="text-danger small mt-1 mb-0" role="alert">Introduce una versión válida.</span>
+      }
+    </div>
+    @if (!data) {
+      <p class="plan-form-field--full alert alert-secondary mb-0">La metodología se creará vacía, como borrador. No modificará la versión activa.</p>
+    }
+  </div></section></mat-dialog-content>
+<footer class="modal-footer"><span class="plan-modal__required">* Campos obligatorios</span><div class="plan-modal__actions">
+    <button type="button" class="asg-btn plan-action-button fs-6" (click)="dialogRef.close()">Cancelar</button>
+    <button type="submit" class="asg-btn asg-btn--primary plan-modal-submit fs-6"><i class="bi bi-check-lg" aria-hidden="true"></i> {{ data ? 'Guardar' : 'Crear metodología' }}</button>
+  </div></footer>
+</form>
+</div></div>
