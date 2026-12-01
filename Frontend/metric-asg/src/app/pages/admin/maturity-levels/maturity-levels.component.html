@@ -1,47 +1,282 @@
 <div class="admin-page maturity-page">
   <header class="admin-page-header maturity-intro">
-    <div><p class="asg-analysis-eyebrow"><i class="bi bi-diagram-3" aria-hidden="true"></i> Administración</p>
+    <div>
+      <p class="asg-analysis-eyebrow">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i>
+        Administración
+      </p>
+
       <h1 class="asg-analysis-title">Niveles de madurez</h1>
-      <p class="asg-analysis-description">Configura la escala de evaluación de cada metodología.</p></div>
+
+      <p class="asg-analysis-description">
+        Configura la escala de evaluación de cada metodología.
+      </p>
+    </div>
   </header>
+
   <main class="admin-page-body maturity-body">
-    @if (error) { <div class="alert alert-danger" role="alert">{{ error }} <button type="button" class="asg-btn asg-btn--secondary" [disabled]="busy || loading" (click)="methodology ? loadNiveles() : loadMethodologies()">Reintentar</button></div> }
-    @if (success) { <div class="alert alert-success" role="status">{{ success }}</div> }
-    <section class="asg-card maturity-panel" aria-labelledby="maturity-methodology-title">
-      <header class="asg-analysis-panel-header"><div class="maturity-heading"><span class="asg-analysis-icon" aria-hidden="true"><i class="bi bi-layers"></i></span><h2 id="maturity-methodology-title">Metodología</h2></div></header>
-      <div class="maturity-methodology">
-        <select class="form-select asg-field__control" aria-label="Metodología" [ngModel]="methodology?.id ?? null" (ngModelChange)="selectedMethodology($event)" [disabled]="busy || loading">
-          <option [ngValue]="null">Selecciona una metodología</option>
-          @for (item of methodologies; track item.id) { <option [ngValue]="item.id">{{ item.name }} - {{ item.version }}{{ item.is_active ? ' (Activa)' : '' }}</option> }
-        </select>
-        @if (methodology) { <span class="maturity-status">{{ statusLabel }}</span> }
+    @if (error) {
+      <div class="alert alert-danger mb-0" role="alert">
+        {{ error }}
+
+        <button
+          type="button"
+          class="asg-btn asg-btn--secondary"
+          [disabled]="busy || loading"
+          (click)="methodology ? loadNiveles() : loadMethodologies()">
+          Reintentar
+        </button>
       </div>
-      @if (methodology && !editable) { <p class="maturity-notice"><i class="bi bi-lock" aria-hidden="true"></i> Esta metodología está protegida y solo permite consultas.</p> }
-      <hr>
-      <header class="asg-analysis-panel-header"><h2>Niveles</h2>
-        @if (editable) { <button type="button" class="asg-btn asg-btn--secondary" [disabled]="busy || loading" (click)="openCreateModal()"><i class="bi bi-plus-lg" aria-hidden="true"></i> Nuevo nivel</button> }
+    }
+
+    @if (success) {
+      <div class="alert alert-success mb-0" role="status">
+        {{ success }}
+      </div>
+    }
+
+    <section
+      class="asg-card maturity-panel"
+      aria-labelledby="maturity-methodology-title"
+      [attr.aria-busy]="loading">
+
+      <header class="asg-analysis-panel-header">
+        <div class="maturity-heading">
+          <span class="asg-analysis-icon" aria-hidden="true">
+            <i class="bi bi-layers"></i>
+          </span>
+
+          <div>
+            <h2 id="maturity-methodology-title">Metodología</h2>
+            <p>Selecciona el contexto de evaluación.</p>
+          </div>
+        </div>
       </header>
-      @if (loading) { <p role="status" aria-busy="true">Cargando niveles de madurez...</p> }
-      @else if (methodology && !error && niveles.length === 0) { <div class="maturity-empty"><i class="bi bi-bar-chart" aria-hidden="true"></i><strong>Sin niveles de madurez</strong><p>Configura los niveles antes de crear indicadores.</p></div> }
-      @else if (!methodology && !error) { <p>Selecciona una metodología para consultar sus niveles.</p> }
-      @else { <div class="maturity-level-grid">
-        @for (item of niveles; track item.id) {
-          <button type="button" class="asg-btn catalog-selector maturity-level-card" [class.is-selected]="nivel?.id === item.id" [style.--ambit-accent]="item.color || '#00245d'" [attr.aria-pressed]="nivel?.id === item.id" [disabled]="busy || loading" (click)="selectLevel(item.id!)">
-            <span class="asg-analysis-ambit-icon" aria-hidden="true"><i class="bi bi-bar-chart"></i></span><span class="maturity-level-name">{{ item.name }}</span>
-            @if (nivel?.id === item.id) { <i class="bi bi-check-circle" aria-hidden="true"></i> }
+
+      <div class="plan-filters">
+        <div class="plan-filters__field">
+          <label for="maturity-methodology-select">
+            Metodología seleccionada
+          </label>
+
+          <div class="maturity-methodology">
+            <select
+              id="maturity-methodology-select"
+              class="form-select asg-field__control"
+              [ngModel]="methodology?.id ?? null"
+              (ngModelChange)="selectedMethodology($event)"
+              [disabled]="busy || loading">
+
+              <option [ngValue]="null">
+                Selecciona una metodología
+              </option>
+
+              @for (item of methodologies; track item.id) {
+                <option [ngValue]="item.id">
+                  {{ item.name }} - {{ item.version }}
+                  {{ item.is_active ? ' (Activa)' : '' }}
+                </option>
+              }
+            </select>
+
+            @if (methodology) {
+              <span
+                class="members-status"
+                [class.members-status--active]="editable">
+
+                <span
+                  class="members-status__dot"
+                  aria-hidden="true">
+                </span>
+
+                {{ statusLabel }}
+              </span>
+            }
+          </div>
+        </div>
+      </div>
+
+      @if (methodology && !editable) {
+        <p class="maturity-notice">
+          <i class="bi bi-lock me-2" aria-hidden="true"></i>
+          Esta metodología está protegida y solo permite consultas.
+        </p>
+      }
+
+      <hr>
+
+      <header class="asg-analysis-panel-header maturity-levels-header">
+        <div>
+          <h2>Niveles de madurez</h2>
+          <p>Selecciona un nivel para consultar su configuración.</p>
+        </div>
+
+        @if (editable) {
+          <button
+            type="button"
+            class="asg-btn asg-btn--primary"
+            [disabled]="busy || loading"
+            (click)="openCreateModal()">
+
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            Nuevo nivel
           </button>
         }
-      </div> }
+      </header>
+
+      @if (loading) {
+        <p role="status" class="text-muted mb-0">
+          Cargando niveles de madurez...
+        </p>
+      } @else if (methodology && !error && niveles.length === 0) {
+        <div class="maturity-empty">
+          <i class="bi bi-bar-chart" aria-hidden="true"></i>
+          <strong>Sin niveles de madurez</strong>
+          <p>Configura los niveles antes de crear indicadores.</p>
+        </div>
+      } @else if (!methodology && !error) {
+        <p class="text-muted mb-0">
+          Selecciona una metodología para consultar sus niveles.
+        </p>
+      } @else if (niveles.length > 0) {
+        <div
+          class="maturity-level-grid"
+          role="group"
+          aria-label="Seleccionar nivel de madurez">
+
+          @for (item of niveles; track item.id) {
+            <button
+              type="button"
+              class="asg-btn catalog-selector maturity-level-card"
+              [class.is-selected]="nivel?.id === item.id"
+              [style.--ambit-accent]="item.color || '#00245d'"
+              [attr.aria-pressed]="nivel?.id === item.id"
+              [disabled]="busy || loading"
+              (click)="selectLevel(item.id!)">
+
+              <span
+                class="asg-analysis-ambit-icon"
+                aria-hidden="true">
+                <i class="bi bi-bar-chart"></i>
+              </span>
+
+              <span class="maturity-level-name">
+                {{ item.name }}
+              </span>
+
+              @if (nivel?.id === item.id) {
+                <i class="bi bi-check-circle" aria-hidden="true"></i>
+              }
+            </button>
+          }
+        </div>
+      }
     </section>
+
     @if (nivel; as level) {
-      <section class="asg-card maturity-panel" aria-labelledby="maturity-detail-title" [style.--ambit-accent]="level.color || '#00245d'">
-        <header class="asg-analysis-panel-header"><div class="maturity-heading"><span class="asg-analysis-ambit-icon" aria-hidden="true"><i class="bi bi-bar-chart"></i></span><div><h2 id="maturity-detail-title">{{ level.name }}</h2><p>Configuración del nivel</p></div></div>
-          @if (editable) { <button type="button" class="plan-action-menu-trigger" aria-label="Acciones del nivel" [cdkMenuTriggerFor]="levelMenu" [disabled]="busy || loading"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i></button>
-            <ng-template #levelMenu><div cdkMenu class="plan-action-menu" aria-label="Operaciones del nivel"><button type="button" cdkMenuItem class="plan-action-menu__item plan-edit-button" (cdkMenuItemTriggered)="openEditModal()"><i class="bi bi-pencil-square" aria-hidden="true"></i> Editar nivel</button>@if (level.is_removable) { <button type="button" cdkMenuItem class="plan-action-menu__item plan-action-button--danger" (cdkMenuItemTriggered)="deleteLevel()"><i class="bi bi-trash" aria-hidden="true"></i> Eliminar nivel</button> }</div></ng-template> }
+      <section
+        class="asg-card maturity-panel"
+        aria-labelledby="maturity-detail-title"
+        [style.--ambit-accent]="level.color || '#00245d'">
+
+        <header class="asg-analysis-panel-header">
+          <div class="maturity-heading">
+            <span
+              class="asg-analysis-ambit-icon"
+              aria-hidden="true">
+              <i class="bi bi-bar-chart"></i>
+            </span>
+
+            <div>
+              <h2 id="maturity-detail-title">{{ level.name }}</h2>
+              <p>Configuración del nivel</p>
+            </div>
+          </div>
+
+          @if (editable) {
+            <button
+              type="button"
+              class="plan-action-menu-trigger"
+              aria-label="Acciones del nivel"
+              [cdkMenuTriggerFor]="levelMenu"
+              [disabled]="busy || loading">
+
+              <i
+                class="bi bi-three-dots-vertical"
+                aria-hidden="true">
+              </i>
+            </button>
+
+            <ng-template #levelMenu>
+              <div
+                cdkMenu
+                class="plan-action-menu"
+                aria-label="Operaciones del nivel">
+
+                <button
+                  type="button"
+                  cdkMenuItem
+                  class="plan-action-menu__item plan-edit-button"
+                  (cdkMenuItemTriggered)="openEditModal()">
+
+                  <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                  Editar nivel
+                </button>
+
+                @if (level.is_removable) {
+                  <button
+                    type="button"
+                    cdkMenuItem
+                    class="plan-action-menu__item plan-action-button--danger"
+                    (cdkMenuItemTriggered)="deleteLevel()">
+
+                    <i class="bi bi-trash" aria-hidden="true"></i>
+                    Eliminar nivel
+                  </button>
+                }
+              </div>
+            </ng-template>
+          } @else {
+            <i
+              class="bi bi-lock text-muted"
+              aria-label="Solo lectura">
+            </i>
+          }
         </header>
+
         <hr>
-        <dl class="maturity-metrics"><div><dt>Valor de respuesta</dt><dd>{{ level.value }}</dd></div><div><dt>Puntuación mínima</dt><dd>{{ level.min_score }}</dd></div><div><dt>Puntuación máxima</dt><dd>{{ level.max_score }}</dd></div></dl>
-        <div class="maturity-color"><div><strong>Color identificativo</strong><p>{{ level.color }}</p></div><span [style.backgroundColor]="level.color" aria-hidden="true"></span></div>
+
+        <dl class="plan-metrics maturity-metrics">
+          <div class="plan-metric">
+            <i class="bi bi-123" aria-hidden="true"></i>
+            <dt>Valor de respuesta</dt>
+            <dd>{{ level.value }}</dd>
+          </div>
+
+          <div class="plan-metric">
+            <i class="bi bi-arrow-down" aria-hidden="true"></i>
+            <dt>Puntuación mínima</dt>
+            <dd>{{ level.min_score }}</dd>
+          </div>
+
+          <div class="plan-metric">
+            <i class="bi bi-arrow-up" aria-hidden="true"></i>
+            <dt>Puntuación máxima</dt>
+            <dd>{{ level.max_score }}</dd>
+          </div>
+        </dl>
+
+        <div class="maturity-color">
+          <div>
+            <strong>Color identificativo</strong>
+            <p class="text-muted">{{ level.color }}</p>
+          </div>
+
+          <span
+            [style.backgroundColor]="level.color"
+            aria-hidden="true">
+          </span>
+        </div>
       </section>
     }
   </main>

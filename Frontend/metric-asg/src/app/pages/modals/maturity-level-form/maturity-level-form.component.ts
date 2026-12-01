@@ -32,6 +32,80 @@ export class MaturityLevelFormComponent implements OnDestroy {
     return this.form.valid && String(v.name).trim().length >= 3 && Number.isInteger(v.value) &&
       Number.isFinite(v.min_score) && Number.isFinite(v.max_score) && v.min_score < v.max_score;
   }
+  fieldError(field: string): string {
+    const control = this.form.get(field);
+
+    if (!control || !control.touched || this.saving) {
+      return '';
+    }
+
+    const value = control.value;
+
+    if (control.hasError('required')) {
+      return 'Este campo es obligatorio.';
+    }
+
+    switch (field) {
+      case 'name':
+        if (String(value ?? '').trim().length < 3) {
+          return 'Introduce al menos 3 caracteres.';
+        }
+
+        if (control.hasError('maxlength')) {
+          return 'El nombre no puede superar los 150 caracteres.';
+        }
+
+        break;
+
+      case 'value':
+        if (!Number.isInteger(value)) {
+          return 'El valor debe ser un número entero.';
+        }
+
+        break;
+
+      case 'min_score':
+      case 'max_score':
+        if (!Number.isFinite(value)) {
+          return 'Introduce una puntuación válida.';
+        }
+
+        break;
+
+      case 'color':
+        if (control.hasError('pattern')) {
+          return 'Selecciona un color hexadecimal válido.';
+        }
+
+        break;
+    }
+
+    return '';
+  }
+
+  get rangeError(): string {
+    if (this.saving) {
+      return '';
+    }
+
+    const min = this.form.get('min_score');
+    const max = this.form.get('max_score');
+
+    if (!min?.touched || !max?.touched) {
+      return '';
+    }
+
+    if (
+      Number.isFinite(min.value) &&
+      Number.isFinite(max.value) &&
+      min.value >= max.value
+    ) {
+      return 'La puntuación mínima debe ser menor que la máxima.';
+    }
+
+    return '';
+  }
+
   save(): void {
     if (this.saving || this.data?.methodology?.status !== 'DRAFT' || !this.data.methodology.id) return;
     this.form.markAllAsTouched();
