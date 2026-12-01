@@ -8,6 +8,8 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
+import { MatMenuModule } from '@angular/material/menu';
+import { MethodologyFormComponent, MethodologyPayload } from '../../modals/methodology-form/methodology-form.component';
 
 import {
   forkJoin,
@@ -49,7 +51,8 @@ import {
   imports: [
     CommonModule,
     FormsModule,
-    SharedModule
+    SharedModule,
+    MatMenuModule
   ],
   templateUrl: './ambits.component.html',
   styleUrl: './ambits.component.scss',
@@ -75,6 +78,8 @@ export class AmbitsComponent implements OnInit, OnDestroy {
   error = '';
   success = '';
 
+  section: 'components' | 'indicators' | 'feedback' = 'indicators';
+  filtersOpen = false;
   indicatorSearch = '';
   componentSearch = '';
 
@@ -325,6 +330,7 @@ export class AmbitsComponent implements OnInit, OnDestroy {
       item => item.id === id
     ) ?? null;
 
+    this.filtersOpen = false;
     this.componentFilter = 'all';
     this.indicatorSearch = '';
     this.componentSearch = '';
@@ -418,6 +424,8 @@ export class AmbitsComponent implements OnInit, OnDestroy {
     const detail = error?.error?.detail;
 
     const messages: Record<string, string> = {
+      'Methodology version already exists': 'Ya existe una metodología con esa versión.',
+      'Only draft methodologies can be edited': 'Solo se pueden editar metodologías en borrador.',
       'Component name already exists in this ambit':
         'Ya existe un componente con ese nombre en el ambito.',
 
@@ -442,7 +450,7 @@ export class AmbitsComponent implements OnInit, OnDestroy {
   private mutate<T>(
     request: Observable<T>,
     message: string,
-    refresh: () => void
+    refresh: (result: T) => void
   ): void {
 
     this.saving = true;
@@ -455,10 +463,10 @@ export class AmbitsComponent implements OnInit, OnDestroy {
       })
     ).subscribe({
 
-      next: () => {
+      next: result => {
         this.saving = false;
+        refresh(result);
         this.success = message;
-        refresh();
       },
 
       error: error => {
@@ -470,6 +478,31 @@ export class AmbitsComponent implements OnInit, OnDestroy {
     });
 
     this.subscriptions.add(subscription);
+  }
+
+  openMethodologyModal(editing = false): void {
+    if (this.busy || this.loading || (editing && !this.editable)) {
+      return;
+    }
+    const current = editing ? this.methodology : null;
+    this.dialogOpen = true;
+    const ref = this.dialog.open(MethodologyFormComponent, {
+      width: '520px',
+      maxWidth: 'calc(100vw - 32px)',
+      data: current
+    });
+    this.subscriptions.add(ref.afterClosed().subscribe((payload?: MethodologyPayload) => {
+      this.dialogOpen = false;
+      if (!payload || (current && !this.editable)) return;
+      const request = current
+        ? this.methodologyService.update(current.id, payload)
+        : this.methodologyService.create(payload);
+      this.mutate(request, current ? 'Metodología actualizada.' : 'Metodología creada como borrador.', result => {
+        this.methodologies = [...this.methodologies.filter(item => item.id !== result.id), result]
+          .sort((a, b) => a.id - b.id);
+        this.selectedMethodology(result.id);
+      });
+    }));
   }
 
   openComponentModal(component?: AmbitComponent): void {

@@ -1,40 +1,27 @@
-<div class="container-fluid admin-page">
-
-  <header class="admin-page-header">
-    <h4 class="admin-page-title text-my-purple fw-bold">
-      <i class="bi bi-diagram-3-fill me-2" aria-hidden="true"></i>
-      Ámbitos y metodología
-    </h4>
-
-    <app-profile-photo></app-profile-photo>
+<div class="admin-page catalog-page">
+  <header class="admin-page-header catalog-intro">
+    <div>
+      <p class="catalog-eyebrow"><i class="bi bi-diagram-3" aria-hidden="true"></i> Administración</p>
+      <h1 class="asg-analysis-title">Ámbitos y metodología</h1>
+      <p class="asg-analysis-description">Gestiona los criterios de evaluación ASG.</p>
+    </div>
   </header>
-
   <main class="admin-page-body catalog">
-
-    <section class="catalog-panel">
-
+    <section class="asg-card catalog-panel">
       <div class="catalog-header">
-        <div>
-          <h2>Versión metodológica</h2>
-          <p>Selecciona el catálogo que deseas consultar.</p>
-        </div>
-
-        @if (methodology) {
-          <span
-            class="catalog-status"
-            [class.catalog-status--draft]="editable">
-            {{ statusLabel }}
-          </span>
-        }
+        <h2 class="d-flex align-items-center gap-2"><span class="asg-analysis-icon"><i class="bi bi-layers" aria-hidden="true"></i></span> Metodología</h2>
+        <button type="button" class="asg-btn asg-btn--secondary" [disabled]="busy || loading" (click)="openMethodologyModal()">
+          <i class="bi bi-plus-lg" aria-hidden="true"></i> Nueva metodología
+        </button>
       </div>
-
-      <label for="methodology-select" class="form-label">
+      <div class="catalog-methodology">
+      <label for="methodology-select" class="visually-hidden">
         Metodología
       </label>
 
       <select
         id="methodology-select"
-        class="form-select"
+        class="form-select asg-field__control"
         [ngModel]="methodology?.id ?? null"
         (ngModelChange)="selectedMethodology($event)"
         [disabled]="busy || loading">
@@ -51,16 +38,50 @@
         }
 
       </select>
-
+        @if (methodology) {
+          <span class="catalog-status" [class.catalog-status--draft]="editable">{{ statusLabel }}</span>
+          @if (editable) {
+            <button type="button" class="asg-btn asg-btn--secondary" [disabled]="busy || loading" (click)="openMethodologyModal(true)" aria-label="Editar metodología">
+              <i class="bi bi-pencil" aria-hidden="true"></i>
+            </button>
+          }
+        }
+      </div>
       @if (methodology && !editable) {
-        <div class="catalog-notice mt-3">
+        <div class="catalog-notice">
           <i class="bi bi-lock me-2" aria-hidden="true"></i>
           Esta metodología está protegida y solo permite consultas.
         </div>
       }
-
+      @if (!loading && methodology) {
+        <hr class="my-0">
+        <div class="catalog-header">
+          <h2>Ámbitos</h2>
+          @if (editable) {
+            <button type="button" class="asg-btn asg-btn--secondary" [disabled]="busy" (click)="openCreateModal()">
+              <i class="bi bi-plus-lg" aria-hidden="true"></i> Nuevo ámbito
+            </button>
+          }
+        </div>
+        <div class="catalog-ambits" role="group" aria-label="Seleccionar ámbito">
+          @for (item of ambitos; track item.id) {
+            <button type="button" class="asg-btn catalog-ambit catalog-ambit__select"
+              [style.--ambit-accent]="item.color"
+              [class.catalog-ambit--selected]="ambito?.id === item.id"
+              [attr.aria-pressed]="ambito?.id === item.id"
+              [disabled]="busy" (click)="selectedAmbit(item.id)">
+              <span class="asg-analysis-ambit-icon" aria-hidden="true">{{ item.letter }}</span>
+              <span class="catalog-ambit__name">{{ item.name }}</span>
+              @if (ambito?.id === item.id) {
+                <i class="bi bi-check-circle" aria-hidden="true"></i>
+              }
+            </button>
+          } @empty {
+            <p class="text-muted mb-0">Esta metodología todavía no tiene ámbitos.</p>
+          }
+        </div>
+      }
     </section>
-
     @if (error) {
       <div class="alert alert-danger mb-0" role="alert">
         {{ error }}
@@ -82,7 +103,7 @@
     }
 
     @if (loading) {
-      <div class="catalog-panel" aria-busy="true">
+      <div class="asg-card catalog-panel" aria-busy="true">
         <p role="status">Cargando catálogo...</p>
 
         <div class="catalog-skeleton"></div>
@@ -92,104 +113,37 @@
 
     } @else if (!methodology) {
 
-      <section class="catalog-panel catalog-empty">
+      <section class="asg-card catalog-panel catalog-empty">
         <i class="bi bi-folder2-open" aria-hidden="true"></i>
         <h3>No hay metodologías disponibles</h3>
         <p>El catálogo metodológico está vacío.</p>
       </section>
 
     } @else {
-
-      <section class="catalog-panel">
-        <div class="catalog-header">
-          <div>
-            <h2>Ámbitos</h2>
-            <p>Selecciona un ámbito para consultar su estructura.</p>
-          </div>
-
-          @if (editable) {
-            <button
-              type="button"
-              class="btn-my-purple"
-              [disabled]="busy"
-              (click)="openCreateModal()">
-              <i class="bi bi-plus-lg" aria-hidden="true"></i>
-              Nuevo ámbito
-            </button>
-          }
-        </div>
-
-        <div class="catalog-ambits">
-
-          @for (item of ambitos; track item.id) {
-
-            <article
-              class="catalog-ambit"
-              [style.--ambit-color]="item.color"
-              [class.catalog-ambit--selected]="ambito?.id === item.id">
-
-              <button
-                type="button"
-                class="catalog-ambit__select"
-                [attr.aria-pressed]="ambito?.id === item.id"
-                [disabled]="busy"
-                (click)="selectedAmbit(item.id)">
-
-                <span class="catalog-ambit__letter">
-                  {{ item.letter }}
-                </span>
-
-                <span>{{ item.name }}</span>
-
+      @if (ambito; as currentAmbit) {
+        <section class="asg-card catalog-panel">
+          <header class="asg-analysis-panel-header align-items-center">
+            <span class="asg-analysis-ambit-icon" [style.--ambit-accent]="ambito.color" aria-hidden="true">{{ ambito.letter }}</span>
+            <div><h2>{{ ambito.name }}</h2><p>Catálogo del ámbito</p></div>
+            @if (editable) {
+              <button type="button" class="asg-btn asg-btn--secondary" [matMenuTriggerFor]="ambitMenu" [disabled]="busy" aria-label="Acciones del ámbito">
+                <i class="bi bi-three-dots" aria-hidden="true"></i>
               </button>
-
-              @if (editable) {
-                <div class="catalog-actions">
-
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-outline-secondary"
-                    [disabled]="busy"
-                    [attr.aria-label]="'Editar ' + item.name"
-                    (click)="openUpdateAmbitModal(item.id)">
-                    <i class="bi bi-pencil" aria-hidden="true"></i>
-                  </button>
-
-                  @if (item.is_removable) {
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-outline-danger"
-                      [disabled]="busy"
-                      [attr.aria-label]="'Eliminar ' + item.name"
-                      (click)="deleteAmbit(item.id)">
-                      <i class="bi bi-trash" aria-hidden="true"></i>
-                    </button>
-                  }
-
-                </div>
-              }
-
-            </article>
-
-          } @empty {
-
-            <p class="text-muted mb-0">
-              Esta metodología todavía no tiene ámbitos.
-            </p>
-
-          }
-
-        </div>
-      </section>
-
-      @if (ambito) {
-
-        <h2 class="catalog-selected-title">
-          {{ ambito.name }}
-        </h2>
-
-        <section class="catalog-panel">
-
+              <mat-menu #ambitMenu="matMenu">
+                <button mat-menu-item (click)="openUpdateAmbitModal(currentAmbit.id)">Editar ámbito</button>
+                @if (ambito.is_removable) {
+                  <button mat-menu-item (click)="deleteAmbit(currentAmbit.id)">Eliminar ámbito</button>
+                }
+              </mat-menu>
+            }
+          </header>
+          <div class="catalog-sections" role="group" aria-label="Sección del catálogo">
+            <button type="button" class="asg-btn asg-btn--secondary" [attr.aria-pressed]="section === 'components'" (click)="section = 'components'">Componentes</button>
+            <button type="button" class="asg-btn asg-btn--secondary" [attr.aria-pressed]="section === 'indicators'" (click)="section = 'indicators'">Indicadores</button>
+            <button type="button" class="asg-btn asg-btn--secondary" [attr.aria-pressed]="section === 'feedback'" (click)="section = 'feedback'">Retroalimentación</button>
+          </div>
+          <hr class="my-0">
+          @if (section === 'components') {
           <div class="catalog-header">
             <div>
               <h2>Componentes temáticos</h2>
@@ -201,7 +155,7 @@
             @if (editable) {
               <button
                 type="button"
-                class="btn-my-purple"
+                class="asg-btn asg-btn--primary"
                 [disabled]="busy || loadingDetails"
                 (click)="openComponentModal()">
                 <i class="bi bi-plus-lg" aria-hidden="true"></i>
@@ -312,10 +266,7 @@
 
           }
 
-        </section>
-
-        <section class="catalog-panel">
-
+          } @else if (section === 'indicators') {
           <div class="catalog-header">
             <div>
               <h2>Indicadores</h2>
@@ -325,7 +276,7 @@
             @if (editable) {
               <button
                 type="button"
-                class="btn-my-purple"
+                class="asg-btn asg-btn--primary"
                 [disabled]="busy || loadingDetails"
                 (click)="openIndicatorCreateModal()">
                 <i class="bi bi-plus-lg" aria-hidden="true"></i>
@@ -350,7 +301,17 @@
               />
             </div>
 
-            <div>
+            <div class="d-flex flex-wrap gap-2 align-items-end">
+              <button type="button" class="asg-btn asg-btn--secondary" (click)="filtersOpen = !filtersOpen"
+                [attr.aria-expanded]="filtersOpen" aria-controls="indicator-filter-panel">
+                <i class="bi bi-sliders" aria-hidden="true"></i> Filtros{{ componentFilter !== 'all' ? ' (1)' : '' }}
+              </button>
+              @if (componentFilter !== 'all') {
+                <button type="button" class="asg-btn asg-btn--secondary" (click)="componentFilter = 'all'">Limpiar filtro</button>
+              }
+            </div>
+            @if (filtersOpen) {
+            <div id="indicator-filter-panel">
               <label for="component-filter" class="form-label">
                 Componente
               </label>
@@ -376,6 +337,7 @@
 
               </select>
             </div>
+            }
 
           </div>
 
@@ -439,10 +401,7 @@
 
           }
 
-        </section>
-
-        <section class="catalog-panel">
-
+          } @else {
           <div class="catalog-header">
             <div>
               <h2>Retroalimentación</h2>
@@ -492,12 +451,9 @@
 
           </div>
 
+          }
         </section>
-
       }
-
     }
-
   </main>
-
 </div>

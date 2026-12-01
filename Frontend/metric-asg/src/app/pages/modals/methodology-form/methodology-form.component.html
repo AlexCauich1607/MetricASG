@@ -1,0 +1,28 @@
+<h2 mat-dialog-title class="asg-analysis-title">{{ data ? 'Editar metodología' : 'Nueva metodología' }}</h2>
+<form [formGroup]="form" (ngSubmit)="save()">
+  <mat-dialog-content class="d-grid gap-3">
+    <div class="asg-field">
+      <label class="asg-field__label" for="method-name">Nombre</label>
+      <input class="asg-field__control" id="method-name" formControlName="name" maxlength="150"
+        [attr.aria-invalid]="form.controls.name.invalid && form.controls.name.touched" required>
+      @if (form.controls.name.invalid && form.controls.name.touched) {
+        <span class="asg-field__error" role="alert">Introduce un nombre válido.</span>
+      }
+    </div>
+    <div class="asg-field">
+      <label class="asg-field__label" for="method-version">Versión</label>
+      <input class="asg-field__control" id="method-version" formControlName="version" maxlength="50"
+        [attr.aria-invalid]="form.controls.version.invalid && form.controls.version.touched" required>
+      @if (form.controls.version.invalid && form.controls.version.touched) {
+        <span class="asg-field__error" role="alert">Introduce una versión válida.</span>
+      }
+    </div>
+    @if (!data) {
+      <p class="asg-state mb-0">La metodología se creará vacía, como borrador. No modificará la versión activa.</p>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions align="end" class="gap-2">
+    <button type="button" class="asg-btn asg-btn--secondary" (click)="dialogRef.close()">Cancelar</button>
+    <button type="submit" class="asg-btn asg-btn--primary">{{ data ? 'Guardar' : 'Crear metodología' }}</button>
+  </mat-dialog-actions>
+</form>

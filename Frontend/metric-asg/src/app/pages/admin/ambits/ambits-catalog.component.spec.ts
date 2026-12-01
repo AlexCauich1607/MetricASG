@@ -89,7 +89,7 @@ describe('HU-060B - Administration catalog', () => {
 
     methodologies = jasmine.createSpyObj(
       'MethodologyService',
-      ['getAll']
+      ['getAll', 'create', 'update']
     );
 
     components = jasmine.createSpyObj(
@@ -480,4 +480,55 @@ describe('HU-060B - Administration catalog', () => {
 
   });
 
+
+  it('creates a draft from a protected methodology and selects the returned record', () => {
+    methodologies.getAll.and.returnValue(of([published]));
+    component.ngOnInit();
+    const payload = { name: 'ASG', version: '3.0' };
+    const created = { ...draft, ...payload, id: 3 };
+    dialog.open.and.returnValue({ afterClosed: () => of(payload) });
+    methodologies.create.and.returnValue(of(created));
+    ambits.getAll.and.returnValue(of([]));
+    component.openMethodologyModal();
+    expect(methodologies.create).toHaveBeenCalledWith(payload);
+    expect(component.methodology?.id).toBe(3);
+    expect(component.success).toBeTruthy();
+  });
+
+  it('does not edit a protected methodology', () => {
+    methodologies.getAll.and.returnValue(of([published]));
+    component.ngOnInit();
+    component.openMethodologyModal(true);
+    expect(dialog.open).not.toHaveBeenCalled();
+  });
+
+  it('reports duplicate methodology versions', () => {
+    component.ngOnInit();
+    dialog.open.and.returnValue({ afterClosed: () => of({ name: 'ASG', version: '2.0' }) });
+    methodologies.create.and.returnValue(throwError(() => ({
+      status: 409, error: { detail: 'Methodology version already exists' }
+    })));
+    component.openMethodologyModal();
+    expect(component.error).toContain('versión');
+    expect(component.success).toBe('');
+    expect(component.saving).toBeFalse();
+  });
+
+  it('updates draft metadata through the inherited service', () => {
+    component.ngOnInit();
+    const payload = { name: 'ASG revisada', version: '2.1' };
+    dialog.open.and.returnValue({ afterClosed: () => of(payload) });
+    methodologies.update.and.returnValue(of({ ...draft, ...payload }));
+    component.openMethodologyModal(true);
+    expect(methodologies.update).toHaveBeenCalledWith(draft.id, payload);
+    expect(component.methodology?.version).toBe('2.1');
+  });
+
+  it('does not create a methodology after cancellation', () => {
+    component.ngOnInit();
+    dialog.open.and.returnValue({ afterClosed: () => of(null) });
+    component.openMethodologyModal();
+    expect(methodologies.create).not.toHaveBeenCalled();
+    expect(component.dialogOpen).toBeFalse();
+  });
 });
