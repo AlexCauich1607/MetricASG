@@ -1,101 +1,210 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { UsersDirectoryTableComponent } from './users-directory-table/users-directory-table.component';
+import { Component, ChangeDetectionStrategy, DestroyRef, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
-import { SharedModule } from '../../../shared/shared.module';
-
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { finalize } from 'rxjs';
+import { UserStateConfirmationComponent } from './user-state-confirmation/user-state-confirmation.component';
 import { AdminService } from '../../../services/admin.service';
-import { AllUsers } from '../../../models/admin';
-import { User } from '../../../models/user';
+import { AdminDirectoryUser, AdminUserDirectoryResponse } from '../../../models/admin';
+import { UserDetailComponent } from './user-detail/user-detail.component';
+import { UsersSkeletonComponent } from './users-skeleton/users-skeleton.component';
 import { UserFormComponent } from '../../modals/user-form/user-form.component';
-import { AdminRegister } from '../../../models/auth';
-import { AuthService } from '../../../services/auth.service';
-import { UserService } from '../../../services/user.service';
-import { filter } from 'rxjs';
+import { CompanyRole } from '../../../models/company_membership';
+
+type AccountFilter = 'all' | 'admin' | 'user';
 
 @Component({
   selector: 'app-users',
   standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule,
-    MatDialogModule,
-    SharedModule
-  ],
+  imports: [CommonModule, MatDialogModule, UsersDirectoryTableComponent, UsersSkeletonComponent],
   templateUrl: './users.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
-  styleUrl: './users.component.scss'
+  styleUrl: './users.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager
 })
 export class UsersComponent {
-  allUsers: AllUsers | null = null;
-  admin: User[] = [];
-  users: User[] = [];
-  user_name_search = "";
-  admin_name_search = "";
+  private readonly destroyRef = inject(DestroyRef);
+  readonly directory = signal<AdminUserDirectoryResponse | null>(null);
+  readonly loading = signal(false);
+  readonly error = signal(false);
+  readonly actionError = signal('');
+  readonly actionSuccess = signal('');
+  private confirmationOpen = false;
+  readonly changingId = signal<number | null>(null);
+  readonly roleFilter = signal<AccountFilter>('all');
+  readonly search = signal('');
+  readonly statusFilter = signal<'all' | 'active' | 'inactive'>('all');
+  readonly companyFilter = signal('all');
+  readonly pageSize = 10;
+  private readonly requestedPage = signal(1);
 
-  constructor(private userService: AdminService, private authService: UserService,
-    private dialog: MatDialog) {
+  private normalize(value: string): string {
+    return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es').trim();
   }
-  ngOnInit(): void {
-    this.loadUsers();
+
+  readonly companyOptions = computed(() => {
+    const companies = new Map<number, string>();
+    for (const user of this.directory()?.users ?? []) {
+      for (const membership of user.memberships) {
+        if (membership.status === 'ACTIVE' && membership.company_active) {
+          companies.set(membership.company_id, membership.company_name);
+        }
+      }
+    }
+    return Array.from(companies, ([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es') || a.id - b.id);
+  });
+
+  readonly hasActiveFilters = computed(() => this.roleFilter() !== 'all' ||
+    !!this.search().trim() || this.statusFilter() !== 'all' || this.companyFilter() !== 'all');
+
+  readonly rows = computed(() => {
+    const terms = this.normalize(this.search()).split(/\s+/).filter(Boolean);
+    const role = this.roleFilter();
+    const status = this.statusFilter();
+    const company = this.companyFilter();
+    return (this.directory()?.users ?? []).filter(user => {
+      const text = this.normalize(`${user.name ?? ''} ${user.lastname ?? ''} ${user.email}`);
+      return (role === 'all' || user.role === role) &&
+        (status === 'all' || user.active === (status === 'active')) &&
+        (company === 'all' || (company === 'none'
+          ? user.role === 'user' && user.company_count === 0
+          : user.memberships.some(m => String(m.company_id) === company && m.status === 'ACTIVE' && m.company_active))) &&
+        terms.every(term => text.includes(term));
+    });
+  });
+  readonly pageCount = computed(() => Math.max(1, Math.ceil(this.rows().length / this.pageSize)));
+  readonly page = computed(() => Math.min(this.requestedPage(), this.pageCount()));
+  readonly visibleRows = computed(() => this.rows().slice((this.page() - 1) * this.pageSize, this.page() * this.pageSize));
+  readonly firstResult = computed(() => this.rows().length ? (this.page() - 1) * this.pageSize + 1 : 0);
+  readonly lastResult = computed(() => Math.min(this.page() * this.pageSize, this.rows().length));
+  readonly pageNumbers = computed(() => {
+    const start = Math.max(1, Math.min(this.page() - 2, this.pageCount() - 4));
+    return Array.from({ length: Math.min(5, this.pageCount()) }, (_, i) => start + i);
+  });
+
+  setRole(value: AccountFilter): void { this.roleFilter.set(value); this.requestedPage.set(1); }
+  setSearch(value: string): void { this.search.set(value); this.requestedPage.set(1); }
+  setStatus(value: string): void {
+    if (value === 'all' || value === 'active' || value === 'inactive') {
+      this.statusFilter.set(value); this.requestedPage.set(1);
+    }
   }
+  setCompany(value: string): void {
+    if (value === 'all' || value === 'none' || this.companyOptions().some(c => String(c.id) === value)) {
+      this.companyFilter.set(value); this.requestedPage.set(1);
+    }
+  }
+  goToPage(value: number): void { this.requestedPage.set(Math.max(1, Math.min(value, this.pageCount()))); }
+  clearFilters(): void {
+    this.setRole('all'); this.setSearch(''); this.setStatus('all'); this.setCompany('all');
+  }
+  readonly filters: { value: AccountFilter; label: string }[] = [
+    { value: 'all', label: 'Todos' },
+    { value: 'admin', label: 'Administradores' },
+    { value: 'user', label: 'Usuarios' }
+  ];
+  readonly roleLabels: Record<CompanyRole, string> = {
+    COMPANY_ADMIN: 'Administrador empresarial',
+    ASG_MANAGER: 'Responsable ASG',
+    COLLABORATOR: 'Colaborador',
+    AUDITOR: 'Auditor'
+  };
+
+  constructor(private readonly adminService: AdminService, private readonly dialog: MatDialog) {}
+
+  ngOnInit(): void { this.loadUsers(); }
 
   loadUsers(): void {
-    this.lodadAdminUsers();
-    this.loadNormalUsers();
-  }
-  lodadAdminUsers() {
-    this.authService.getAll({
-      filters: {
-        role: "admin",
-        name: this.admin_name_search,
-      }
-    }).subscribe({
-      next: (data) => {
-        this.admin = data;
+    if (this.loading()) return;
+    this.loading.set(true);
+    this.error.set(false);
+    this.adminService.getUserDirectory().pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.loading.set(false))
+    ).subscribe({
+      next: data => {
+        this.directory.set(data);
+        const company = this.companyFilter();
+        if (company !== 'all' && company !== 'none' && !this.companyOptions().some(c => String(c.id) === company)) {
+          this.setCompany('all');
+        }
+        this.goToPage(this.page());
       },
-      error: (err) => {
-        console.log(err)
-      }
+      error: () => { this.directory.set(null); this.error.set(true); }
     });
   }
 
-  loadNormalUsers(): void {
-    this.authService.getAll({
-      filters: {
-        role: 'user',
-        name: this.user_name_search
-      }
-    }).subscribe({
-      next: (data) => {
-        this.users = data;
-      },
-      error: (err) => {
-        console.error('Error al cargar usuarios:', err);
-      }
-    });
+  countFor(role: AccountFilter): number {
+    const summary = this.directory()?.summary;
+    if (!summary) return 0;
+    return role === 'all' ? summary.total : role === 'admin' ? summary.administrators : summary.total - summary.administrators;
   }
+
+  fullName(user: AdminDirectoryUser): string {
+    return [user.name, user.lastname].filter(Boolean).join(' ').trim() || user.email;
+  }
+
+  roleLabel(role: CompanyRole): string { return this.roleLabels[role] || role; }
 
   openCreateModal(): void {
-    const dialogRef = this.dialog.open(UserFormComponent, {
-      width: '400px'
-    });
-
-
-    dialogRef.afterClosed().subscribe((result?: AdminRegister ) => {
-      this.loadUsers();
-    });
-
-  }
-  changeStateUser(id: number, state: boolean) {
-    if (confirm(`¿Esta seguro de ${state ? "desactivar" : "activar"} este usuario?`)) {
-      this.userService.changeUserState(id).subscribe({
-        next: (value) => {
-          this.loadUsers();
-        }, error: (err) => {
-          console.log(err);
-        }
+    this.dialog.open(UserFormComponent, { panelClass: 'asg-institutional-dialog', backdropClass: 'asg-institutional-backdrop', width: '760px', maxWidth: 'calc(100vw - 24px)', maxHeight: 'calc(100dvh - 24px)', ariaLabelledBy: 'admin-create-title', autoFocus: '#admin-name' })
+      .afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(result => {
+        if (result) { this.actionError.set(''); this.actionSuccess.set('Administrador creado correctamente.'); this.loadUsers(); }
       });
-    }
+  }
+
+  openDetail(user: AdminDirectoryUser): void {
+    this.dialog.open(UserDetailComponent, {
+      data: { user, name: this.fullName(user), roleLabels: this.roleLabels },
+      panelClass: 'asg-institutional-dialog', backdropClass: 'asg-institutional-backdrop', width: '760px', maxWidth: 'calc(100vw - 24px)', maxHeight: 'calc(100dvh - 24px)',
+      ariaLabelledBy: 'admin-detail-title', autoFocus: 'dialog'
+    });
+  }
+
+  changeStateUser(user: AdminDirectoryUser): void {
+    if (this.loading() || this.changingId() !== null || this.confirmationOpen) return;
+    this.confirmationOpen = true;
+    this.dialog.open(UserStateConfirmationComponent, {
+      data: { name: this.fullName(user), active: user.active }, panelClass: 'asg-institutional-dialog', backdropClass: 'asg-institutional-backdrop', width: '480px',
+      maxWidth: 'calc(100vw - 24px)', role: 'alertdialog',
+      ariaLabelledBy: 'user-state-title', ariaDescribedBy: 'user-state-description', autoFocus: 'first-tabbable'
+    }).afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(confirmed => {
+      this.confirmationOpen = false;
+      if (confirmed !== true) return;
+      this.applyState(user);
+    });
+  }
+
+  private applyState(user: AdminDirectoryUser): void {
+    if (this.loading() || this.changingId() !== null) return;
+    this.actionError.set('');
+    this.actionSuccess.set('');
+    this.changingId.set(user.id);
+    this.adminService.changeUserState(user.id, !user.active).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.changingId.set(null))
+    ).subscribe({
+      next: () => {
+        this.actionSuccess.set(user.active ? 'Cuenta desactivada correctamente.' : 'Cuenta activada correctamente.');
+        this.loadUsers();
+      },
+      error: error => {
+        const detail = error?.error?.detail;
+        const companyPrefix = 'Cannot deactivate the last active company administrator: ';
+        if (typeof detail === 'string' && detail.startsWith(companyPrefix)) {
+          this.actionError.set('No puedes desactivar al último administrador activo de la empresa: ' + detail.slice(companyPrefix.length));
+        } else {
+          const messages: Record<string, string> = {
+            'Cannot deactivate your own account': 'No puedes desactivar tu propia cuenta.',
+            'Cannot deactivate the last active global administrator': 'No puedes desactivar al último administrador global activo.',
+            'Administrator is no longer active or authorized': 'Tu cuenta ya no tiene permisos administrativos activos.',
+            'User not found': 'La cuenta ya no existe.'
+          };
+          this.actionError.set(typeof detail === 'string' && Object.prototype.hasOwnProperty.call(messages, detail) ? messages[detail] : 'No fue posible cambiar el estado de la cuenta.');
+        }
+        if (error?.status === 409 || error?.status === 404) this.loadUsers();
+      }
+    });
   }
 }

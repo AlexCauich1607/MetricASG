@@ -1,84 +1,48 @@
-import { Component, Inject, ChangeDetectionStrategy } from '@angular/core';
-import {
-  FormBuilder,
-  FormGroup,
-  Validators,
-  ReactiveFormsModule,
-  FormsModule
-} from '@angular/forms';
-import { AdminRegister } from '../../../models/auth';
-import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { Component, ChangeDetectionStrategy, DestroyRef, inject } from '@angular/core';
+import { FormBuilder, Validators, ReactiveFormsModule } from '@angular/forms';
+import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { finalize } from 'rxjs';
 import { AuthService } from '../../../services/auth.service';
 
 @Component({
-  selector: 'app-user-form',
-  standalone: true,
-  imports: [
-    ReactiveFormsModule,
-    FormsModule
-  ],
+  selector: 'app-user-form', standalone: true,
+  imports: [ReactiveFormsModule, MatDialogModule],
   templateUrl: './user-form.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
-  styleUrl: './user-form.component.scss'
+  styleUrl: './user-form.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager
 })
 export class UserFormComponent {
-  form: FormGroup;
+  private readonly fb = inject(FormBuilder);
+  private readonly dialogRef = inject(MatDialogRef<UserFormComponent, boolean>);
+  private readonly authService = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly form = this.fb.nonNullable.group({
+    name: ['', [Validators.required, Validators.minLength(3), Validators.pattern(/.*\S.*/)]],
+    lastname: ['', [Validators.required, Validators.minLength(3), Validators.pattern(/.*\S.*/)]],
+    email: ['', [Validators.required, Validators.email]],
+    password: ['', [Validators.required, Validators.minLength(8), Validators.maxLength(72)]],
+    confirmation: ['', Validators.required]
+  });
   saving = false;
-  r_password = "";
-
-  constructor(
-    private fb: FormBuilder,
-    private dialogRef: MatDialogRef<AdminRegister>,
-    private authService: AuthService,
-    @Inject(MAT_DIALOG_DATA) public data?: AdminRegister
-  ) {
-    this.form = this.fb.group({
-      name: [data?.name || '', [Validators.required, Validators.minLength(3)]],
-      lastname: [data?.lastname || '', [Validators.required, Validators.minLength(3)]],
-      email: [data?.email || "", [Validators.required, Validators.email]],
-      password: [data?.password || '', [Validators.required, Validators.minLength(8)]],
+  error = '';
+  getValue(name: string) { return this.form.get(name); }
+  validatePassword(): boolean { return this.form.controls.password.value === this.form.controls.confirmation.value; }
+  save(): void {
+    if (this.saving) return;
+    const { name, lastname, email, password } = this.form.getRawValue();
+    if (this.form.invalid || !this.validatePassword() || name.trim().length < 3 || lastname.trim().length < 3) {
+      this.form.markAllAsTouched(); return;
+    }
+    this.saving = true;
+    this.error = '';
+    this.dialogRef.disableClose = true;
+    this.authService.createAdmin({ name: name.trim(), lastname: lastname.trim(), email: email.trim(), password }).pipe(
+      takeUntilDestroyed(this.destroyRef), finalize(() => { this.saving = false; this.dialogRef.disableClose = false; })
+    ).subscribe({
+      next: () => this.dialogRef.close(true),
+      error: err => { this.error = err?.error?.detail === 'Email already registered' ? 'El correo electrónico ya está registrado.' : 'No fue posible crear el administrador. Intenta nuevamente.'; }
     });
   }
-
-  validatePassword() {
-    if (this.getValue("password")?.invalid) {
-      this.r_password = "";
-    }
-    return this.r_password == (this.getValue("password")?.value);
-  }
-
-  save(): void {
-    if (this.form.invalid) {
-      this.form.markAllAsTouched();
-      return;
-    }
-    if (!this.validatePassword()) {
-      return
-    }
-
-    this.saving = true;
-
-    const result: AdminRegister = {
-      ...this.form.value
-    };
-    this.authService.createAdmin(result).subscribe({
-      next: (value) => {
-        alert("Usuario creado con exito");
-        this.dialogRef.close(result);
-      },
-      error: (err) => {
-        console.log(err)
-      }
-    })
-
-
-  }
-
-  close(): void {
-    this.dialogRef.close(null);
-  }
-
-  getValue(name: string) {
-    return this.form.get(name);
-  }
+  close(): void { if (!this.saving) this.dialogRef.close(false); }
 }

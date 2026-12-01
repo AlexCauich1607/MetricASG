@@ -1,126 +1,59 @@
+@use '../../../shared/styles/summary-metrics' as metrics;
+@use '../../../shared/styles/directory-fields' as fields;
 @use '../styles/admin-page' as admin;
-
 @include admin.admin-page-layout;
 
-.tables-container {
-    gap: 2rem;
+:host { display: block; min-width: 0; }
+.users-page { min-width: 0; }
+.users-page .users-intro {
+  position: static; align-items: flex-end; flex-wrap: wrap; background: transparent;
+  > div { min-width: 0; flex: 1 1 320px; }
+  h1 { margin: 0 0 .25rem; color: var(--asg-color-brand-primary); font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 700; }
+  p { margin: 0; color: var(--asg-color-text-muted); font-size: .875rem; overflow-wrap: anywhere; }
+  .users-eyebrow { display: inline-flex; align-items: center; gap: .5rem; margin: 0 0 .75rem; padding: .375rem .75rem; background: var(--asg-color-surface-blue); border: 1px solid #c9d9e9; border-radius: var(--asg-radius-sm); color: var(--asg-color-brand-primary); font-weight: 600; font-size: .75rem; text-transform: uppercase; }
 }
-
-.table-section {
-    flex: 1;
-    min-height: 0;
+.users-body { display: grid; gap: 24px; min-width: 0; container-type: inline-size; }
+@include metrics.summary-metrics;
+.plan-filters { @include fields.fields; }
+.users-directory { display: grid; gap: var(--asg-space-4); min-width: 0; padding: var(--asg-space-6); }
+.users-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.users-filters button { min-height: 44px; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: var(--asg-radius-sm, 8px); background: #fff; color: var(--asg-color-brand-primary); font-size: .875rem; cursor: pointer; }
+.users-filters button[aria-pressed='true'] { background: var(--asg-color-surface-blue); border-color: #b5c6da; font-weight: 600; }
+.users-search { min-width: 0; width: 100%; padding: var(--asg-space-3); background: #f5f8fc; border: 1px solid #dce5ee; border-radius: var(--asg-radius-sm); }
+.users-result-count { margin: 0; color: var(--asg-color-text-muted); font-size: .75rem; }
+.users-message { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; padding: 24px 12px; margin: 0; color: var(--asg-color-text-muted); }
+.users-error { color: #b42318; margin: 0; }
+.users-page button:focus-visible, .users-page input:focus-visible { outline: 2px solid var(--asg-color-brand-primary); outline-offset: 2px; }
+.users-intro button { min-height: 44px; white-space: normal; }
+ .users-summary .plan-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@container (max-width: 800px) { .users-summary .plan-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 767.98px) {
+  .users-summary, .users-directory { padding: var(--asg-space-4); gap: var(--asg-space-4); }
+  .users-summary .plan-metric { padding: var(--asg-space-3); }
+  .plan-section-header__icon { width: 40px; height: 40px; font-size: 1.25rem; }
 }
-
-.table-wrapper {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
+@media (max-width: 575.98px) { .users-intro > button { width: 100%; } }
+@container (max-width: 340px) {
+  .users-summary .plan-metrics { grid-template-columns: minmax(0, 1fr); }
+  .users-summary .plan-metric { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+  .users-summary .plan-metric dd { text-align: end; }
 }
-
-.table-scroll {
-    flex: 1;
-    overflow-y: auto;
+/* HU-062 T02: layout of shared form fields and pagination */
+.users-search { display: grid; gap: var(--asg-space-3); }
+.users-filter-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--asg-space-2); }
+.users-filter-header h3 { margin: 0; color: var(--asg-color-brand-primary); font-size: var(--asg-font-size-sm); font-weight: var(--asg-font-weight-semibold); }
+.users-filter-header .asg-btn { font-size: var(--asg-font-size-xs); min-height: 44px; }
+.users-filter-controls { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--asg-space-3); }
+.users-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--asg-space-3); }
+.users-page-buttons { display: flex; flex-wrap: wrap; gap: var(--asg-space-1); }
+.users-page-buttons .asg-btn { min-width: 44px; min-height: 44px; padding: var(--asg-space-2); font-size: var(--asg-font-size-sm); }
+.users-page-buttons [aria-current='page'] { background: var(--asg-color-surface-blue); font-weight: var(--asg-font-weight-semibold); }
+@container (max-width: 800px) {
+  .users-filter-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .users-filter-controls > :first-child { grid-column: 1 / -1; }
 }
-
-.table thead th {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    background-color: white;
-    color: #00245D;
-}
-
-.table td {
-
-    background-color: #DCEAF7;
-    color: #00245D;
-}
-
-
-.table-my-purple thead {
-    background-color: #5a32a3;
-}
-
-
-.sw-table-bg {
-    background-color: #aeb9d134;
-
-}
-
-.sw-sticky {
-    top: 0px;
-    position: sticky;
-    z-index: 10;
-}
-
-.btn-100 {
-    min-width: 13%;
-}
-
-.sw-input-none {
-    background-color: transparent;
-
-    padding: 0px;
-    margin: 0px;
-}
-
-.sw-input-100 {
-    flex: 1;
-    border: none;
-    outline: none;
-    box-shadow: none;
-}
-.sw-input-border{
-    border: 1px solid #00245D;
-}
-
-.sw-input-none:active,
-.sw-input-none:focus {
-    border: none;
-    outline: none;
-    box-shadow: none;
-}
-
-// Ajustes responsive específicos de Usuarios
-
-.admin-page {
-  min-width: 0;
-}
-
-.table-wrapper {
-  min-width: 0;
-}
-
-.table-scroll {
-  min-width: 0;
-  overflow-x: auto;
-  overflow-y: auto;
-}
-
-.table-scroll .table {
-  min-width: 650px;
-}
-
-@media (max-width: 767px) {
-  .admin-page-header {
-    flex-wrap: wrap;
-  }
-
-  .table-wrapper > .d-flex:first-child {
-    flex-wrap: wrap;
-    gap: 0.75rem;
-  }
-
-  .table-wrapper .form-control {
-    min-width: 0;
-  }
-
-  .table-wrapper .btn-100 {
-    min-width: 44px;
-    flex-shrink: 0;
-  }
-
-  .admin-page-title {
-    font-size: 1.25rem !important;
-  }
+@container (max-width: 480px) {
+  .users-filter-controls { grid-template-columns: minmax(0, 1fr); }
+  .users-pagination { justify-content: center; }
+  .users-page-buttons { justify-content: center; }
 }

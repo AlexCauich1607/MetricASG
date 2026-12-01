@@ -1,4 +1,5 @@
 import { User } from "./user"
+import { CompanyRole, CompanyMembershipStatus } from "./company_membership";
 
 export interface UserSumary {
   total: number;
@@ -42,4 +43,40 @@ export interface Sumary {
 export interface AllUsers{
     users: User [],
     admin: User []
+}
+
+export interface AdminDirectoryMembership {
+  membership_id: number;
+  company_id: number;
+  company_name: string;
+  company_active: boolean;
+  role: CompanyRole;
+  status: CompanyMembershipStatus;
+  joined_at: string;
+}
+
+export interface AdminDirectoryUser {
+  id: number;
+  name: string | null;
+  lastname: string | null;
+  email: string;
+  position: string | null;
+  role: 'admin' | 'user';
+  active: boolean;
+  joined: string | null;
+  last_login: string | null;
+  company_count: number;
+  memberships: AdminDirectoryMembership[];
+}
+
+export interface AdminDirectorySummary {
+  total: number;
+  administrators: number;
+  active: number;
+  without_company: number;
+}
+
+export interface AdminUserDirectoryResponse {
+  summary: AdminDirectorySummary;
+  users: AdminDirectoryUser[];
 }

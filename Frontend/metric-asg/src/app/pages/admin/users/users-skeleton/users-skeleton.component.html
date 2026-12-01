@@ -1,0 +1,18 @@
+    <section class="dashboard-loading" aria-label="Cargando directorio" aria-busy="true">
+      <app-ui-state type="loading" title="Cargando usuarios" message="Estamos consultando las cuentas y sus empresas."></app-ui-state>
+      <div class="asg-card dashboard-skeleton-panel" aria-hidden="true">
+        <span class="dashboard-skeleton dashboard-skeleton--title w-50"></span>
+        <div class="users-loading-metrics">
+          @for (item of [1,2,3,4]; track item) {
+            <div class="asg-card dashboard-skeleton-card"><span class="dashboard-skeleton w-75"></span><span class="dashboard-skeleton dashboard-skeleton--score w-50"></span></div>
+          }
+        </div>
+      </div>
+      <div class="asg-card dashboard-skeleton-panel" aria-hidden="true">
+        <span class="dashboard-skeleton dashboard-skeleton--title w-50"></span>
+        <span class="dashboard-skeleton dashboard-skeleton--button w-100"></span>
+        @for (item of [1,2,3,4,5]; track item) {
+          <div class="users-loading-row"><span class="dashboard-skeleton dashboard-skeleton--title w-75"></span><span class="dashboard-skeleton w-100"></span><span class="dashboard-skeleton dashboard-skeleton--pill w-75"></span><span class="dashboard-skeleton dashboard-skeleton--button w-100"></span></div>
+        }
+      </div>
+    </section>

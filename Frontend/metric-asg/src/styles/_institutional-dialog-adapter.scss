@@ -1,0 +1,26 @@
+@use '../app/shared/styles/institutional-modal' as institutional;
+
+// CDK adapter: the original modal-content owns the surface and its radius.
+.cdk-overlay-pane.asg-institutional-dialog .mat-mdc-dialog-surface {
+  // Use the same base typography as body in styles.scss.
+  font-family: var(--asg-font-family-base);
+  font-size: var(--asg-font-size-md);
+  font-weight: var(--asg-font-weight-regular);
+  line-height: 1.5;
+  letter-spacing: normal;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+.cdk-overlay-pane.asg-institutional-dialog .mat-mdc-dialog-content {
+  // Material content has its own typography; inherit the institutional base.
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  max-height: none;
+}
+.cdk-overlay-backdrop.asg-institutional-backdrop.cdk-overlay-backdrop-showing {
+  @include institutional.backdrop;
+}

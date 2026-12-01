@@ -1,0 +1,21 @@
+<p id="directory-scroll-hint" class="users-scroll-hint"><i class="bi bi-arrows" aria-hidden="true"></i> Desliza horizontalmente si necesitas consultar más columnas.</p>
+<div class="users-table-scroll" tabindex="0" role="region" aria-label="Tabla de usuarios" aria-describedby="directory-scroll-hint">
+  <table class="users-table" role="table">
+    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Usuario</th><th scope="col" role="columnheader">Tipo de cuenta</th><th scope="col" role="columnheader">Empresas</th><th scope="col" role="columnheader">Estado</th><th scope="col" role="columnheader">Último acceso</th><th scope="col" role="columnheader">Acciones</th></tr></thead>
+    <tbody role="rowgroup">
+      @for (user of rows(); track user.id) {
+        <tr role="row">
+          <th scope="row" role="rowheader" class="users-name-cell"><div class="users-person"><app-user-avatar [name]="user.name" [lastname]="user.lastname" [email]="user.email"></app-user-avatar><div><span class="users-name">{{ fullName(user) }}</span><span class="users-email">{{ user.email }}</span></div></div></th>
+          <td role="cell" class="users-role-cell"><span class="users-mobile-label" aria-hidden="true">Tipo de cuenta</span>{{ user.role === 'admin' ? 'Administrador global' : 'Usuario' }}</td>
+          <td role="cell" class="users-company-cell"><span class="users-mobile-label" aria-hidden="true">Empresas</span>{{ user.company_count ? (user.company_count + (user.company_count === 1 ? ' empresa' : ' empresas')) : (user.role === 'admin' ? 'Sin vínculo' : 'Sin empresa') }}</td>
+          <td role="cell" class="users-state-cell"><span class="members-status" [class.members-status--active]="user.active" [class.members-status--inactive]="!user.active"><span class="members-status__dot" aria-hidden="true"></span>{{ user.active ? 'Activo' : 'Inactivo' }}</span></td>
+          <td role="cell" class="users-last-cell"><span class="users-mobile-label" aria-hidden="true">Último acceso</span>{{ user.last_login ? (user.last_login | date:'dd/MM/yyyy, HH:mm') : 'Nunca' }}</td>
+          <td role="cell" class="users-actions-cell"><div class="users-actions">
+            <button type="button" class="asg-btn asg-btn--secondary users-icon-action" title="Ver detalle" [attr.aria-label]="'Ver detalle de ' + user.email" (click)="detailRequested.emit(user)"><i class="bi bi-eye" aria-hidden="true"></i><span class="users-mobile-action">Ver detalle</span></button>
+            <button type="button" class="asg-btn asg-btn--secondary users-icon-action" [title]="user.active ? 'Desactivar' : 'Activar'" [class.users-danger]="user.active" [disabled]="changingId() !== null" [attr.aria-label]="(user.active ? 'Desactivar ' : 'Activar ') + user.email" (click)="stateRequested.emit(user)"><i class="bi" [class.bi-person-x]="user.active" [class.bi-person-check]="!user.active" aria-hidden="true"></i><span class="users-mobile-action">{{ changingId() === user.id ? 'Procesando...' : (user.active ? 'Desactivar' : 'Activar') }}</span>@if (changingId() === user.id) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> }</button>
+          </div></td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>

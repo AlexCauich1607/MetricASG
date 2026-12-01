@@ -11,6 +11,13 @@ from ..models.user_model import User
 from ..models.evaluation_model import Evaluation
 from ..services.audit_service import AuditService
 from ..models.company_model import Company
+from ..core.roles import UserRole, CompanyRole
+from .account_membership_lock import lock_account_membership_changes
+from ..models.company_membership_model import CompanyMembership, CompanyMembershipStatus
+from ..models.admin_user_response import (
+    AdminDirectoryMembership, AdminDirectorySummary,
+    AdminDirectoryUser, AdminUserDirectoryResponse,
+)
 from ..models.evaluation_model import EvaluationStatus
 
 class AdminService:
@@ -21,40 +28,59 @@ class AdminService:
         id: int,
         db: Session,
         actor_id: int,
+        desired_active: bool | None = None,
     ):
-        user = db.query(User).filter(User.id == id).first()
-
-        if not user:
-            raise HTTPException(
-                status_code=401,
-                detail="The user is not exist",
-            )
-
-        previous_state = user.active
-        user.active = not user.active
-
         try:
+            lock_account_membership_changes(db)
+            actor = db.query(User).filter(User.id == actor_id).populate_existing().first()
+            if actor is None or not actor.active or actor.role != UserRole.ADMIN:
+                raise HTTPException(403, "Administrator is no longer active or authorized")
+            user = db.query(User).filter(User.id == id).populate_existing().first()
+            if user is None:
+                raise HTTPException(404, "User not found")
+            previous_state = user.active
+            next_state = not previous_state if desired_active is None else desired_active
+            if next_state == previous_state:
+                db.commit()
+                return {"message": "User update success"}
+            if not next_state:
+                if id == actor_id:
+                    raise HTTPException(409, "Cannot deactivate your own account")
+                if user.role == UserRole.ADMIN and not db.query(User.id).filter(
+                    User.id != id, User.role == UserRole.ADMIN, User.active.is_(True)
+                ).first():
+                    raise HTTPException(409, "Cannot deactivate the last active global administrator")
+                companies = db.query(Company.id, Company.name).join(
+                    CompanyMembership, CompanyMembership.company_id == Company.id
+                ).filter(
+                    Company.active.is_(True), CompanyMembership.user_id == id,
+                    CompanyMembership.role == CompanyRole.COMPANY_ADMIN,
+                    CompanyMembership.status == CompanyMembershipStatus.ACTIVE,
+                ).order_by(Company.id).all()
+                for company in companies:
+                    remaining = db.query(CompanyMembership.id).join(
+                        User, User.id == CompanyMembership.user_id
+                    ).filter(
+                        CompanyMembership.company_id == company.id,
+                        CompanyMembership.user_id != id,
+                        CompanyMembership.role == CompanyRole.COMPANY_ADMIN,
+                        CompanyMembership.status == CompanyMembershipStatus.ACTIVE,
+                        User.active.is_(True),
+                    ).first()
+                    if remaining is None:
+                        raise HTTPException(409, f"Cannot deactivate the last active company administrator: {company.name}")
+            user.active = next_state
             AuditService.record(
-                db=db,
-                action="user.state_changed",
-                resource_type="user",
-                resource_id=user.id,
-                actor_id=actor_id,
-                context={
-                    "previous_active": previous_state,
-                    "current_active": user.active,
-                },
+                db=db, action="user.state_changed", resource_type="user",
+                resource_id=user.id, actor_id=actor_id,
+                context={"previous_active": previous_state, "current_active": next_state},
             )
-
             db.commit()
-
             return {"message": "User update success"}
-
         except Exception:
             db.rollback()
             raise
 
-        
     def get_summary(self, db: Session):
 
         total_users = db.query(User)\
@@ -222,6 +248,61 @@ class AdminService:
             "ambits": list(result.values())
         }
         
+    def get_user_directory(self, db: Session) -> AdminUserDirectoryResponse:
+        # Explicit projections: never load credentials or large profile photos.
+        accounts = db.query(
+            User.id, User.name, User.lastname, User.email, User.position,
+            User.role, User.active, User.joined, User.last_login,
+        ).order_by(User.id.asc()).all()
+
+        memberships_by_user = {}
+        memberships = (
+            db.query(
+                CompanyMembership.user_id,
+                CompanyMembership.id.label("membership_id"),
+                CompanyMembership.company_id,
+                Company.name.label("company_name"),
+                Company.active.label("company_active"),
+                CompanyMembership.role, CompanyMembership.status,
+                CompanyMembership.joined_at,
+            )
+            .join(Company, Company.id == CompanyMembership.company_id)
+            .order_by(CompanyMembership.id.asc())
+            .all()
+        )
+        for membership in memberships:
+            values = dict(membership._mapping)
+            user_id = values.pop("user_id")
+            memberships_by_user.setdefault(user_id, []).append(
+                AdminDirectoryMembership(**values)
+            )
+
+        users = []
+        for account in accounts:
+            links = memberships_by_user.get(account.id, [])
+            company_count = sum(
+                link.status == CompanyMembershipStatus.ACTIVE
+                and link.company_active for link in links
+            )
+            users.append(AdminDirectoryUser(
+                **dict(account._mapping),
+                company_count=company_count,
+                memberships=links,
+            ))
+
+        return AdminUserDirectoryResponse(
+            summary=AdminDirectorySummary(
+                total=len(users),
+                administrators=sum(user.role == UserRole.ADMIN for user in users),
+                active=sum(user.active for user in users),
+                without_company=sum(
+                    user.role == UserRole.USER and user.company_count == 0
+                    for user in users
+                ),
+            ),
+            users=users,
+        )
+
     def getUsers(self, db:Session):
         users = db.query(User)\
             .filter(User.role == "user")\
@@ -234,6 +315,3 @@ class AdminService:
             "users": users,
             "admin": admin
         }
-        
-        
-        

@@ -1,0 +1,39 @@
+// Typography extracted from plan-action-details; shared by read-only details.
+@mixin content-title {
+  color: #00245d;
+  font-size: 1.25rem;
+  line-height: 1.45;
+  font-weight: 700;
+}
+
+@mixin section-title {
+  color: #00245d;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+@mixin description {
+  color: #475569;
+  font-size: .875rem;
+  line-height: 1.65;
+}
+
+@mixin metadata-label {
+  color: #64748b;
+  font-size: .75rem;
+  font-weight: 400;
+}
+
+@mixin metadata-value {
+  color: #00245d;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+@mixin informational-icon {
+  color: #526e8e;
+}
+
+@mixin content-title-compact {
+  font-size: 1.125rem;
+}
