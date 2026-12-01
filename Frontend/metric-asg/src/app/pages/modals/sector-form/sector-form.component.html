@@ -1,35 +1,29 @@
-<div class="p-4 bg-white sw-modal">
-  <h5 class="modal-title fw-bold text-center text-my-purple mb-3">
-    {{ data.sector ? 'Editar Sector' : 'Nuevo Sector' }}
-  </h5>
-
-  <div class="modal-body">
-
-    <div class="mb-3" [formGroup]="form">
-      <label class="form-label sw-fs-7 fw-bold text-my-purple"><i class="bi bi-card-text me-1"></i> Nombre</label>
-      <input type="text" class="form-control sw-fs-7" formControlName="name"
-        placeholder="Ingrese el nombre del Sector" />
-        @if (getValue('name')!.invalid && (getValue('name')!.dirty || getValue('name')!.touched)) {
-          <div>
-            <p class="sw-text-error">*El nombre debe tener minimo 3 caracteres</p>
-          </div>
-        }
-
+<div class="plan-modal"><div class="modal-content bg-white">
+  <header class="modal-header">
+    <div class="plan-modal__identity"><span class="plan-modal__icon" aria-hidden="true"><i class="bi bi-building"></i></span>
+      <div class="plan-modal__heading"><h2 class="modal-title" id="sector-form-title">{{ editing ? 'Editar sector' : 'Nuevo sector' }}</h2><p>Configura un sector económico del catálogo empresarial.</p></div>
+    </div>
+    <button type="button" class="btn-close" aria-label="Cerrar" [disabled]="busy" (click)="close()"></button>
+  </header>
+  <form [formGroup]="form" (ngSubmit)="save()">
+    <mat-dialog-content class="modal-body">
+      <section class="plan-form-section"><div class="plan-form-grid">
+        @if (error) { <div class="plan-form-field--full alert alert-danger" role="alert">{{ error }}</div> }
+        <div class="plan-form-field plan-form-field--full">
+          <label class="form-label" for="sector-name"><i class="bi bi-type" aria-hidden="true"></i> Nombre del sector *</label>
+          <input class="form-control" id="sector-name" formControlName="name" maxlength="150" required placeholder="Ej. Industria manufacturera" [attr.aria-invalid]="form.controls['name'].touched && !valid" [attr.aria-describedby]="form.controls['name'].touched && !valid ? 'sector-name-error' : null">
+          @if (form.controls['name'].touched && !valid && !saving) { <p id="sector-name-error" class="text-danger small mb-0">El nombre debe contener entre 3 y 150 caracteres válidos.</p> }
+        </div>
+        @if (saving) { <p role="status">Procesando operación...</p> }
+      </div></section>
+    </mat-dialog-content>
+    <footer class="modal-footer">
+      <span class="plan-modal__required">* Campos obligatorios</span>
+      <div class="plan-modal__actions">
+        @if (editing) { <button type="button" class="asg-btn plan-action-button text-danger" [disabled]="busy" (click)="delete()"><i class="bi bi-trash" aria-hidden="true"></i> Eliminar</button> }
+        <button type="button" class="asg-btn plan-action-button fs-6" [disabled]="busy" (click)="close()">Cancelar</button>
+        <button type="submit" class="asg-btn asg-btn--primary plan-modal-submit fs-6" [disabled]="busy || !valid"><i class="bi bi-check-lg" aria-hidden="true"></i> {{ editing ? 'Guardar cambios' : 'Crear sector' }}</button>
       </div>
-    </div>
-
-    <div class="modal-footer d-flex justify-content-between gap-2">
-      <button class="sw-btn-white-purple text-my-purple bg-white sw-cursor-pointer sw-fs-7 mb-3" (click)="close()">
-        <i class="bi bi-x-lg"></i> Descartar
-      </button>
-      @if (data.sector) {
-        <button class="sw-btn-red-secondary text-my-purple sw-cursor-pointer sw-fs-7 mb-3"
-          (click)="delete()">
-          <i class="bi bi-trash"></i> Eliminar
-        </button>
-      }
-      <button class="btn-my-purple sw-cursor-pointer sw-h-20 sw-fs-7 mb-3" [disabled]="form.invalid" (click)="save()">
-        <i class="bi bi-check-lg"></i> Guardar
-      </button>
-    </div>
-  </div>
+    </footer>
+  </form>
+</div></div>
