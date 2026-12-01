@@ -1,4 +1,4 @@
-﻿import { test, expect } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 
 const viewports = [320, 375, 390, 768, 1024, 1440];
 
@@ -52,6 +52,11 @@ for (const route of routes) {
         path: testInfo.outputPath(`${route.name}-${width}px.png`),
         fullPage: true,
       });
+
+      expect(
+        dimensions.overflow,
+        `Horizontal overflow: ${route.path} at ${width}px`
+      ).toBe(0);
     });
   }
 }
