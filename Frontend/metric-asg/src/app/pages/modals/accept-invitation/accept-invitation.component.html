@@ -1,0 +1,41 @@
+<div class="plan-modal">
+  <div class="modal-content bg-white">
+    <header class="modal-header">
+      <div class="plan-modal__identity">
+        <span class="plan-modal__icon" aria-hidden="true"><i class="bi bi-ticket-perforated"></i></span>
+        <div class="plan-modal__heading">
+          <h2 class="modal-title" id="accept-invitation-title">Introducir invitación</h2>
+          <p>Incorpórate a una empresa mediante tu token de invitación.</p>
+        </div>
+      </div>
+      <button type="button" class="btn-close" aria-label="Cerrar" [disabled]="busy" (click)="close()"></button>
+    </header>
+    <form (ngSubmit)="submit()" [attr.aria-busy]="busy">
+      <mat-dialog-content class="modal-body">
+        <section class="plan-form-section">
+          @if (!accepted) {
+            <div class="plan-form-field">
+              <label class="form-label" for="navbar-invitation-token"><i class="bi bi-key" aria-hidden="true"></i> Token de invitación *</label>
+              <input class="form-control" id="navbar-invitation-token" name="token" type="text" [(ngModel)]="token"
+                placeholder="Introduce tu token" autocomplete="off" required [disabled]="busy" aria-describedby="navbar-invitation-help">
+              <p id="navbar-invitation-help" class="text-muted small mb-0">Utiliza el token que recibiste en tu invitación empresarial.</p>
+            </div>
+          } @else {
+            <p role="status">Invitación aceptada. Actualizando tus empresas.</p>
+          }
+          @if (error) { <div class="alert alert-danger mt-3 mb-0" role="alert">{{ error }}</div> }
+        </section>
+      </mat-dialog-content>
+      <footer class="modal-footer">
+        @if (!accepted) { <span class="plan-modal__required">* Campos obligatorios</span> }
+        <div class="plan-modal__actions ms-auto">
+          <button type="button" class="asg-btn plan-action-button" [disabled]="busy" (click)="close()">{{ accepted ? 'Cerrar' : 'Cancelar' }}</button>
+          <button type="submit" class="asg-btn asg-btn--primary plan-modal-submit" [disabled]="busy || (!accepted && !token.trim())">
+            @if (busy) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Procesando...
+            } @else { <i class="bi bi-check-lg" aria-hidden="true"></i> {{ accepted ? 'Sincronizar empresas' : 'Aceptar invitación' }} }
+          </button>
+        </div>
+      </footer>
+    </form>
+  </div>
+</div>

@@ -89,7 +89,7 @@ describe('HU-060B - Administration catalog', () => {
 
     methodologies = jasmine.createSpyObj(
       'MethodologyService',
-      ['getAll', 'create', 'update']
+      ['getAll', 'create', 'update', 'publish']
     );
 
     components = jasmine.createSpyObj(
@@ -140,6 +140,47 @@ describe('HU-060B - Administration catalog', () => {
 
   afterEach(() => {
     component.ngOnDestroy();
+  });
+
+  it('publishes a confirmed draft without changing the active methodology', () => {
+    const result: Methodology = { ...draft, status: 'PUBLISHED' };
+    methodologies.getAll.and.returnValue(of([draft, published]));
+    component.ngOnInit();
+    component.selectedMethodology(draft.id);
+    dialog.open.and.returnValue({ afterClosed: () => of(true) });
+    methodologies.publish.and.returnValue(of(result));
+    component.openPublishMethodology();
+    expect(methodologies.publish).toHaveBeenCalledOnceWith(draft.id);
+    expect(component.methodology).toEqual(result);
+    expect(component.editable).toBeFalse();
+    expect(component.methodologies.find(item => item.id === published.id)).toEqual(published);
+  });
+
+  it('does not publish on cancellation or for a protected methodology', () => {
+    methodologies.getAll.and.returnValue(of([draft, published]));
+    component.ngOnInit();
+    component.openPublishMethodology();
+    expect(dialog.open).not.toHaveBeenCalled();
+    component.selectedMethodology(draft.id);
+    dialog.open.and.returnValue({ afterClosed: () => of(false) });
+    component.openPublishMethodology();
+    expect(methodologies.publish).not.toHaveBeenCalled();
+    expect(component.busy).toBeFalse();
+  });
+
+  it('blocks duplicate publication while saving and reports a conflict', () => {
+    component.ngOnInit();
+    const pending = new Subject<Methodology>();
+    methodologies.publish.and.returnValue(pending);
+    dialog.open.and.returnValue({ afterClosed: () => of(true) });
+    component.openPublishMethodology();
+    expect(component.saving).toBeTrue();
+    component.openPublishMethodology();
+    expect(methodologies.publish).toHaveBeenCalledTimes(1);
+    pending.error({ status: 409, error: { detail: 'Only draft methodologies can be published' } });
+    expect(component.busy).toBeFalse();
+    expect(component.error).toContain('Solo se pueden publicar');
+    expect(component.editable).toBeTrue();
   });
 
   it('selects the active methodology by default', () => {

@@ -229,6 +229,8 @@
 }
 
 .company-context__empty {
+  font-family: var(--asg-font-family-base);
+  font-weight: 400;
   padding: 12px;
   margin: 0;
   color: var(--asg-color-text-muted, #595959);
@@ -257,7 +259,8 @@
   font-size: 0.875rem;
 }
 
-.company-context__create {
+.company-context__create,
+.company-context__invite {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -472,7 +475,8 @@
 
 /* HU-055: acciones especiales de los desplegables */
 
-#mainNavbar .company-context__create {
+#mainNavbar .company-context__create,
+#mainNavbar .company-context__invite {
   color: var(--nav-primary);
   font-weight: 600;
 

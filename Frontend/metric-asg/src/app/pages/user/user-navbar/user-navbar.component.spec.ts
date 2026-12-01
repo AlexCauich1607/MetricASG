@@ -16,6 +16,7 @@ import { ReevaluationNotification } from '../../../models/notification';
 import { CompanyContextService } from '../../../services/company-context.service';
 
 import { MatDialog } from '@angular/material/dialog';
+import { AcceptInvitationComponent } from '../../modals/accept-invitation/accept-invitation.component';
 import { CreateCompanyComponent } from '../../modals/create-company/create-company.component';
 
 import { signal, computed } from '@angular/core';
@@ -957,6 +958,16 @@ describe('UserNavbarComponent', () => {
       expect(trigger.textContent).toContain('Sin empresa');
       expect(button).not.toBeNull();
       expect(button.disabled).toBeFalse();
+    });
+
+    it('should open the invitation dialog from the company selector', () => {
+      fixture.detectChanges();
+      const button: HTMLButtonElement = fixture.nativeElement.querySelector('.company-context__invite');
+      expect(button.disabled).toBeFalse();
+      button.click();
+      expect(dialog.open).toHaveBeenCalledOnceWith(AcceptInvitationComponent, jasmine.objectContaining({
+        panelClass: 'asg-institutional-dialog', width: '560px'
+      }));
     });
 
     it('should open the company creation dialog', () => {

@@ -1,3 +1,4 @@
+import { MethodologyPublishConfirmationComponent } from '../../modals/methodology-publish-confirmation/methodology-publish-confirmation.component';
 import { CatalogDeleteConfirmationComponent } from '../../../shared/catalog-delete-confirmation/catalog-delete-confirmation.component';
 import {
   Component,
@@ -74,6 +75,7 @@ export class AmbitsComponent implements OnInit, OnDestroy {
   loading = false;
   loadingDetails = false;
   saving = false;
+  publishing = false;
   dialogOpen = false;
 
   error = '';
@@ -435,6 +437,7 @@ export class AmbitsComponent implements OnInit, OnDestroy {
     const detail = error?.error?.detail;
 
     const messages: Record<string, string> = {
+      'Only draft methodologies can be published': 'Solo se pueden publicar metodologías en borrador. Actualiza el catálogo.',
       'Methodology version already exists': 'Ya existe una metodología con esa versión.',
       'Only draft methodologies can be edited': 'Solo se pueden editar metodologías en borrador.',
       'Component name already exists in this ambit':
@@ -489,6 +492,43 @@ export class AmbitsComponent implements OnInit, OnDestroy {
     });
 
     this.subscriptions.add(subscription);
+  }
+
+  openPublishMethodology(): void {
+    const current = this.methodology;
+    if (!current || current.status !== 'DRAFT' || this.busy || this.loading || this.loadingDetails) return;
+
+    this.dialogOpen = true;
+    const ref = this.dialog.open(MethodologyPublishConfirmationComponent, {
+      width: '520px',
+      maxWidth: 'calc(100vw - 24px)',
+      maxHeight: 'calc(100dvh - 24px)',
+      panelClass: 'asg-institutional-dialog',
+      backdropClass: 'asg-institutional-backdrop',
+      ariaLabelledBy: 'method-publish-title',
+      ariaDescribedBy: 'method-publish-description',
+      autoFocus: '#method-publish-cancel',
+      data: current
+    });
+    this.subscriptions.add(ref.afterClosed().subscribe({
+      next: confirmed => {
+        this.dialogOpen = false;
+        if (confirmed !== true || this.busy || this.loading ||
+            this.methodology?.id !== current.id || !this.editable) return;
+        this.publishing = true;
+        this.mutate(this.methodologyService.publish(current.id).pipe(
+          finalize(() => { this.publishing = false; })
+        ),
+          'Metodología publicada correctamente.', result => {
+            this.methodologies = this.methodologies.map(item => item.id === result.id ? result : item);
+            this.selectedMethodology(result.id);
+          });
+      },
+      error: () => {
+        this.dialogOpen = false;
+        this.error = 'No fue posible confirmar la publicación.';
+      }
+    }));
   }
 
   openMethodologyModal(editing = false): void {

@@ -177,3 +177,9 @@ hr {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.admin-eyebrow {
+  background: var(--asg-color-surface-blue);
+  border-color: #d3dfed;
+  color: var(--asg-color-brand-primary);
+}

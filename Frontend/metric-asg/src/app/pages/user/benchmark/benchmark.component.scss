@@ -10,18 +10,6 @@
   min-width: 0;
   width: 100%;
 
-  background:
-    radial-gradient(
-      ellipse at 0% 0%,
-      rgb(93 151 50 / 12%),
-      transparent 50%
-    ),
-    radial-gradient(
-      ellipse at 100% 100%,
-      rgba(21, 6, 117, .14),
-      transparent 75%
-    ),
-    var(--asg-color-surface-muted);
 }
 
 .benchmark-header {

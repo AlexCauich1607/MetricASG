@@ -1,0 +1,33 @@
+<div class="plan-modal">
+  <div class="modal-content bg-white">
+    <header class="modal-header">
+      <div class="plan-modal__identity">
+        <span class="plan-modal__icon" aria-hidden="true"><i class="bi bi-upload"></i></span>
+        <div class="plan-modal__heading">
+          <h2 class="modal-title" id="method-publish-title">Publicar metodología</h2>
+          <p>Confirma la publicación de esta versión.</p>
+        </div>
+      </div>
+      <button type="button" class="btn-close" aria-label="Cerrar" (click)="dialogRef.close(false)"></button>
+    </header>
+    <mat-dialog-content class="modal-body">
+      <p id="method-publish-description">¿Deseas publicar esta metodología?</p>
+      <div class="alert alert-secondary">
+        <strong>{{ data.name }}</strong><br>
+        Versión {{ data.version }}
+      </div>
+      <div class="alert alert-warning mb-0">
+        <i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>
+        Una vez publicada, la metodología dejará de ser editable. Esta acción no cambia automáticamente la metodología activa.
+      </div>
+    </mat-dialog-content>
+    <footer class="modal-footer">
+      <div class="plan-modal__actions ms-auto">
+        <button id="method-publish-cancel" type="button" class="asg-btn plan-action-button" (click)="dialogRef.close(false)">Cancelar</button>
+        <button type="button" class="asg-btn asg-btn--primary plan-modal-submit" (click)="dialogRef.close(true)">
+          <i class="bi bi-check-lg" aria-hidden="true"></i> Publicar
+        </button>
+      </div>
+    </footer>
+  </div>
+</div>

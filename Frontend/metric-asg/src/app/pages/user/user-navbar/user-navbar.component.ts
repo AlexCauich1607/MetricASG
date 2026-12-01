@@ -24,6 +24,7 @@ import {
   ReminderType
 } from '../../../models/notification';
 
+import { AcceptInvitationComponent } from '../../modals/accept-invitation/accept-invitation.component';
 import { CreateCompanyComponent } from '../../modals/create-company/create-company.component';
 import { CompanyCreateResponse } from '../../../models/company_membership';
 
@@ -258,6 +259,22 @@ export class UserNavbarComponent implements OnInit {
     // Devolver el foco al botón hamburguesa.
     toggler.focus();
   }
+  openInvitation(): void {
+    if (this.companySelectionLocked) return;
+
+    this.dialog.open(AcceptInvitationComponent, {
+      width: '560px',
+      maxWidth: 'calc(100vw - 24px)',
+      maxHeight: 'calc(100dvh - 24px)',
+      panelClass: 'asg-institutional-dialog',
+      backdropClass: 'asg-institutional-backdrop',
+      ariaLabelledBy: 'accept-invitation-title',
+      autoFocus: '#navbar-invitation-token',
+      restoreFocus: true,
+      disableClose: false
+    });
+  }
+
   openCreateCompany(): void {
     if (this.companySelectionLocked) {
       return;

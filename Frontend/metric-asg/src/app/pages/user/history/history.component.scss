@@ -28,18 +28,6 @@
 /* HU-060-T01 */
 
 .history-page {
-  background:
-    radial-gradient(
-      ellipse at 0% 0%,
-      rgb(93 151 50 / 12%),
-      transparent 50%
-    ),
-    radial-gradient(
-      ellipse at 100% 100%,
-      rgba(21, 6, 117, .14),
-      transparent 75%
-    ),
-    var(--asg-color-surface-muted);
 
   &__header {
     display: flex;
@@ -164,7 +152,7 @@
   &__actions {
     min-width: 0;
 
-    .btn {
+    .asg-btn {
       min-height: 44px;
       white-space: normal;
     }
@@ -200,7 +188,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .history-comparison__actions .btn {
+  .history-comparison__actions .asg-btn {
     width: 100%;
   }
 }

@@ -12,4 +12,8 @@ export class MethodologyService
   constructor(http: HttpClient) {
     super(http, 'methodologies');
   }
+
+  publish(id: number) {
+    return this.http.post<Methodology>(`${this.apiUrl}${id}/publish`, null);
+  }
 }

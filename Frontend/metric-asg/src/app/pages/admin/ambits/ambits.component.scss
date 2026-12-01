@@ -47,18 +47,12 @@
 
 .catalog-status,
 .catalog-order {
-  display: inline-block;
   border-radius: .5rem;
   padding: .375rem .65rem;
   background: #edf2f7;
   color: #334155;
   font-size: .8rem;
   font-weight: 600;
-}
-
-.catalog-status--draft {
-  background: #e5f0df;
-  color: #305e26;
 }
 
 .catalog-notice {
@@ -110,7 +104,7 @@
 }
 
 .catalog-order {
-  flex-shrink: 0;
+  flex-shrink: 0; display: inline-block;
 }
 
 .catalog-empty {
@@ -197,20 +191,12 @@
   font-size: var(--asg-font-size-xs); font-weight: var(--asg-font-weight-semibold);
   text-transform: uppercase;
 }
-.catalog-methodology { display: flex; flex-wrap: wrap; align-items: center; gap: var(--asg-space-2); min-width: 0; }
-.catalog-methodology select {
-  flex: 1 1 240px;
-  width: auto;
-  max-width: 100%;
-  padding-inline-end: var(--asg-space-8);
-  text-overflow: ellipsis;
-}
+.catalog-methodology { display: grid; align-items: center; gap: var(--asg-space-2); min-width: 0; }
+.catalog-methodology select { width: 100%; min-width: 0; max-width: 100%; padding-inline-end: var(--asg-space-8); text-overflow: ellipsis; }
 .catalog-item:last-child { border-bottom: 0; }
 .catalog-item > button, .catalog-actions > button { min-width: 44px; }
 @media (max-width: 575.98px) {
   .catalog-methodology select {
-    flex-basis: 100%;
-    width: 100%;
     font-size: var(--asg-font-size-sm);
   }
 
@@ -232,3 +218,73 @@
 .catalog-result-count, .catalog-indicator-component { margin: 0; color: var(--asg-color-text-muted); font-size: var(--asg-font-size-xs); overflow-wrap: anywhere; }
 .catalog-indicator-component { display: block; margin-top: var(--asg-space-1); }
 .catalog-empty .asg-btn { max-width: 100%; white-space: normal; }
+
+/* HU-065A: separate methodology selection from its lifecycle actions. */
+.catalog-methodology-label {
+  color: var(--asg-color-brand-primary);
+  font-size: var(--asg-font-size-sm);
+  font-weight: var(--asg-font-weight-semibold);
+}
+.catalog-methodology-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--asg-space-3);
+  padding: var(--asg-space-3);
+  background: #f0f4f8;
+  border: 1px solid #c9d9e9;
+  border-radius: var(--asg-radius-sm);
+}
+.catalog-methodology-state {
+  display: grid;
+  justify-items: start;
+  gap: var(--asg-space-2);
+}
+.catalog-methodology-state-label {
+  color: var(--asg-color-text-muted);
+  font-size: var(--asg-font-size-xs);
+  font-weight: var(--asg-font-weight-semibold);
+  text-transform: uppercase;
+}
+.catalog-methodology-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--asg-space-2);
+  min-width: 0;
+}
+@media (max-width: 575.98px) {
+  .catalog-methodology-actions { width: 100%; }
+  .catalog-methodology-actions > button { flex: 1 1 100%; white-space: normal; }
+}
+
+/* HU-065A: methodology lifecycle indicators */
+.catalog-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--asg-space-2);
+}
+
+.catalog-status__dot {
+  width: .5rem;
+  height: .5rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.catalog-status--draft {
+  background: #fff4df;
+  color: #895b16;
+}
+
+.catalog-status--published {
+  background: #e8f1e2;
+  color: var(--asg-color-action-success);
+}
+
+.catalog-status--archived {
+  background: #edf0f4;
+  color: #526174;
+}
