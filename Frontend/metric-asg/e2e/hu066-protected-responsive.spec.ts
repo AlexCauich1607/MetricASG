@@ -343,3 +343,141 @@ test('HU-066 internal navigation - results and improvement', async ({ page }) =>
   expect(unexpected).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+
+// HU066_ACCESSIBILITY_AUDIT
+
+const accessibilityRoutes = [
+  ['public-home', '/home', 'body'],
+  ['public-login', '/login', '#email'],
+  ['public-register', '/sing-up', '#name'],
+  ...routes
+] as const;
+
+for (const [name, path, marker] of accessibilityRoutes) {
+  test(`HU-066 accessibility - ${name}`, async ({ page }, testInfo) => {
+    test.setTimeout(180_000);
+
+    const { default: AxeBuilder } = await import('@axe-core/playwright');
+
+    const isProtected =
+      path.startsWith('/user/') || path.startsWith('/admin/');
+
+    const diagnostics = isProtected
+      ? await setup(page, path.startsWith('/admin/') ? 'admin' : 'user')
+      : { unexpected: [] as string[], errors: [] as string[] };
+
+    if (!isProtected) {
+      page.on('pageerror', error =>
+        diagnostics.errors.push(error.message)
+      );
+    }
+
+    for (const width of [390, 1440]) {
+      await test.step(`Accessibility at ${width}px`, async () => {
+        await page.setViewportSize({ width, height: 900 });
+
+        const response = await page.goto(path, {
+          waitUntil: 'domcontentloaded'
+        });
+
+        expect(response?.ok()).toBe(true);
+
+        await expect.poll(() => new URL(page.url()).pathname)
+          .toBe(path.split('?')[0]);
+
+        await expect(page.locator(marker).first())
+          .toBeVisible({ timeout: 20_000 });
+
+        await page.evaluate(() => document.fonts.ready);
+
+        await page.evaluate(() =>
+          new Promise<void>(resolve =>
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => resolve())
+            )
+          )
+        );
+
+        const result = await new AxeBuilder({ page })
+          .withTags([
+            'wcag2a',
+            'wcag2aa',
+            'wcag21a',
+            'wcag21aa',
+            'wcag22aa',
+            'best-practice'
+          ])
+          .analyze();
+
+        const summarize = (
+          rules: typeof result.violations
+        ) => rules.map(rule => ({
+          id: rule.id,
+          impact: rule.impact,
+          tags: rule.tags,
+          description: rule.description,
+          help: rule.help,
+          helpUrl: rule.helpUrl,
+          nodes: rule.nodes.map(node => ({
+            impact: node.impact,
+            target: node.target,
+            html: node.html,
+            failureSummary: node.failureSummary,
+            any: node.any,
+            all: node.all,
+            none: node.none
+          }))
+        }));
+
+        const evidence = {
+          route: name,
+          path,
+          width,
+          violations: summarize(result.violations),
+          incomplete: summarize(result.incomplete),
+          passes: result.passes.map(rule => rule.id),
+          inapplicable: result.inapplicable.map(rule => rule.id)
+        };
+
+        console.log(
+          `[HU066-A11Y] ${name} ${width}px ` +
+          `violations=${result.violations.length} ` +
+          `incomplete=${result.incomplete.length} ` +
+          `passes=${result.passes.length}`
+        );
+
+        console.log(
+          '[HU066-A11Y-DETAIL] ' + JSON.stringify(evidence)
+        );
+
+        await testInfo.attach(`a11y-${name}-${width}.json`, {
+          body: JSON.stringify(evidence, null, 2),
+          contentType: 'application/json'
+        });
+
+        // HU066_WCAG_REGRESSION_GATE
+        const wcagViolations = result.violations.filter(rule =>
+          rule.tags.some(tag =>
+            /^wcag(?:2|21|22)(?:a|aa)$/.test(tag)
+          )
+        );
+
+        expect.soft(
+          summarize(wcagViolations),
+          `WCAG violations: ${name} at ${width}px`
+        ).toEqual([]);
+      });
+    }
+
+    expect.soft(
+      diagnostics.unexpected,
+      'Unmapped API requests'
+    ).toEqual([]);
+
+    expect.soft(
+      diagnostics.errors,
+      'Uncaught browser errors'
+    ).toEqual([]);
+  });
+}

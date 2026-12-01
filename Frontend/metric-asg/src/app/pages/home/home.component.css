@@ -26,7 +26,7 @@
   gap: 0.5rem;
   padding: 0.55rem 0.85rem;
   border-radius: 999px;
-  background: var(--asg-color-brand-accent);
+  background: var(--home-accessible-green);
   color: #fff;
   font-size: 0.85rem;
   font-weight: 600;
@@ -277,7 +277,7 @@
 .home-pillars__eyebrow {
   display: inline-block;
   margin-bottom: 1rem;
-  color: var(--asg-color-brand-accent);
+  color: var(--home-accessible-green);
   font-size: var(--asg-font-size-sm);
   font-weight: var(--asg-font-weight-semibold);
   letter-spacing: 0.08em;
@@ -427,4 +427,26 @@
   .home-pillar {
     padding: 1.5rem;
   }
+}
+
+/* HU-066 / T02 - Accessible Home contrast */
+:host {
+  --home-accessible-green: #487c29;
+}
+
+.btn-my-green {
+  background-color: var(--home-accessible-green);
+  color: #fff;
+}
+
+.btn-my-green:hover,
+.btn-my-green:focus-visible {
+  background-color: #467326;
+  color: #fff;
+}
+
+.btn-my-green:active,
+.btn-my-green.active {
+  background-color: #467326 !important;
+  color: #fff;
 }

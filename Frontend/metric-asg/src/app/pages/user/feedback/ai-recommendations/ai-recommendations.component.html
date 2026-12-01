@@ -301,7 +301,7 @@
 
               </header>
 
-              <dl class="feedback-ai__details">
+              <div class="feedback-ai__details">
 
                 <div class="feedback-ai__context">
 
@@ -309,7 +309,7 @@
 
                     <i class="bi bi-flag" aria-hidden="true"></i>
 
-                    <div class="feedback-ai__detail-content">
+                    <dl class="feedback-ai__detail-content">
 
                       <dt>Prioridad</dt>
 
@@ -329,7 +329,7 @@
                         </span>
                       </dd>
 
-                    </div>
+                    </dl>
 
                   </div>
 
@@ -337,12 +337,12 @@
 
                     <i class="bi bi-bullseye" aria-hidden="true"></i>
 
-                    <div class="feedback-ai__detail-content">
+                    <dl class="feedback-ai__detail-content">
 
                       <dt>Brecha identificada</dt>
                       <dd>{{ recommendation.gap_description }}</dd>
 
-                    </div>
+                    </dl>
 
                   </div>
 
@@ -352,12 +352,12 @@
 
                   <i class="bi bi-list-check" aria-hidden="true"></i>
 
-                  <div class="feedback-ai__detail-content">
+                  <dl class="feedback-ai__detail-content">
 
                     <dt>Propuesta de mejora</dt>
                     <dd>{{ recommendation.description }}</dd>
 
-                  </div>
+                  </dl>
 
                 </div>
 
@@ -365,16 +365,16 @@
 
                   <i class="bi bi-lightbulb" aria-hidden="true"></i>
 
-                  <div class="feedback-ai__detail-content">
+                  <dl class="feedback-ai__detail-content">
 
                     <dt>Justificación</dt>
                     <dd>{{ recommendation.justification }}</dd>
 
-                  </div>
+                  </dl>
 
                 </div>
 
-              </dl>
+              </div>
 
               @if (recommendation.status === 'PENDING') {
 

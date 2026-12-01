@@ -379,6 +379,7 @@
   }
 
   &__detail-content {
+    margin: 0;
     display: grid;
     flex: 1;
     gap: var(--asg-space-1);
