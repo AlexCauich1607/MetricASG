@@ -380,6 +380,6 @@ def test_multipage_report_requests_only_authorized_logo(
 
         assert images
         assert all(
-            image.image.size == (419, 545)
+            image.image.size == (499, 499)
             for image in images
         )

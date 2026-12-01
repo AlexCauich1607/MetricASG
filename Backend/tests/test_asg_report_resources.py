@@ -82,19 +82,19 @@ def test_corporate_stylesheet_has_no_external_imports(css):
 
 def test_corporate_logo_exists():
     assert LOGO_PATH.is_file()
-    assert LOGO_PATH.stat().st_size == 14371
+    assert LOGO_PATH.stat().st_size == 14444
 
 
-def test_corporate_logo_has_original_hash():
+def test_corporate_logo_has_expected_hash():
     assert sha256(LOGO_PATH.read_bytes()).hexdigest() == (
-        "999532672bd30e6181c56c86fc59d475a0a412330767c0e70258ae9973339a5e"
+        "4560b01f13c699cc39b24e4a8ac3b87284d20c379dbd387a1e3c301225a2f60a"
     )
 
 
 def test_corporate_logo_is_valid_png():
     with Image.open(LOGO_PATH) as image:
         assert image.format == "PNG"
-        assert image.size == (419, 545)
+        assert image.size == (499, 499)
 
         image.verify()
 

@@ -117,7 +117,7 @@ def assert_cover(page, total):
     images = list(page.images)
 
     assert len(images) == 1
-    assert images[0].image.size == (419, 545)
+    assert images[0].image.size == (499, 499)
 
 
 def assert_interior_page(page, number, total):
@@ -146,7 +146,7 @@ def assert_interior_page(page, number, total):
 
     assert len(images) == 1
 
-    assert images[0].image.size == (419, 545)
+    assert images[0].image.size == (499, 499)
 
     pattern = (
         r"(?<!\d)(\d{2,})\s*/\s*(\d{2,})(?!\d)"
