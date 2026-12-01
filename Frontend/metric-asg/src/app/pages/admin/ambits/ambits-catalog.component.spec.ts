@@ -531,4 +531,23 @@ describe('HU-060B - Administration catalog', () => {
     expect(methodologies.create).not.toHaveBeenCalled();
     expect(component.dialogOpen).toBeFalse();
   });
+
+  it('shows a shared unassigned notice only for a nonempty entirely unassigned catalog', () => {
+    component.ngOnInit();
+    expect(component.allIndicatorsUnassigned).toBeFalse();
+    component.indicadores = component.indicadores.filter(i => i.component_id == null);
+    expect(component.allIndicatorsUnassigned).toBeTrue();
+    component.indicadores = [];
+    expect(component.allIndicatorsUnassigned).toBeFalse();
+  });
+
+  it('clears indicator search and component filter together', () => {
+    component.ngOnInit();
+    component.indicatorSearch = 'legacy';
+    component.componentFilter = 100;
+    component.filtersOpen = true;
+    component.clearIndicatorFilters();
+    expect(component.filteredIndicators.length).toBe(2);
+    expect(component.filtersOpen).toBeFalse();
+  });
 });

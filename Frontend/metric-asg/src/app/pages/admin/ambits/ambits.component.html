@@ -147,9 +147,7 @@
           <div class="catalog-header">
             <div>
               <h2>Componentes temáticos</h2>
-              <p>
-                Organiza los indicadores en grupos temáticos.
-              </p>
+
             </div>
 
             @if (editable) {
@@ -164,17 +162,14 @@
             }
           </div>
 
-          <label for="component-search" class="form-label">
-            Buscar componentes
-          </label>
-
-          <input
-            id="component-search"
-            class="form-control"
-            type="search"
-            [(ngModel)]="componentSearch"
-            placeholder="Nombre o descripción"
-          />
+          @if (!loadingDetails && components.length > 0) {
+            <div class="asg-field">
+              <label for="component-search" class="asg-field__label">Buscar componentes</label>
+              <input id="component-search" class="form-control asg-field__control" type="search"
+                [(ngModel)]="componentSearch" placeholder="Nombre o descripción">
+            </div>
+            <p class="catalog-result-count" role="status">{{ filteredComponents.length }} de {{ components.length }} componentes</p>
+          }
 
           @if (loadingDetails) {
 
@@ -253,9 +248,13 @@
                     <p>
                       Los indicadores pueden existir sin componente.
                     </p>
+                    @if (!editable && indicadores.length > 0) {
+                      <button type="button" class="asg-btn asg-btn--secondary" (click)="section = 'indicators'">Consultar indicadores</button>
+                    }
                   } @else {
                     <h3>Sin coincidencias</h3>
                     <p>Prueba otra búsqueda.</p>
+                    <button type="button" class="asg-btn asg-btn--secondary" (click)="componentSearch = ''">Limpiar búsqueda</button>
                   }
 
                 </div>
@@ -270,7 +269,7 @@
           <div class="catalog-header">
             <div>
               <h2>Indicadores</h2>
-              <p>Preguntas y títulos del ámbito seleccionado.</p>
+
             </div>
 
             @if (editable) {
@@ -286,59 +285,34 @@
           </div>
 
           <div class="catalog-filters">
-
-            <div>
-              <label for="indicator-search" class="form-label">
-                Buscar indicador
-              </label>
-
-              <input
-                id="indicator-search"
-                type="search"
-                class="form-control"
-                [(ngModel)]="indicatorSearch"
-                placeholder="Título o pregunta"
-              />
+            <div class="asg-field catalog-search">
+              <label for="indicator-search" class="asg-field__label">Buscar indicador</label>
+              <div class="catalog-search-row">
+                <input id="indicator-search" type="search" class="form-control asg-field__control"
+                  [(ngModel)]="indicatorSearch" placeholder="Título o pregunta">
+                <button type="button" class="asg-btn asg-btn--secondary catalog-filter-button"
+                  (click)="filtersOpen = !filtersOpen" [attr.aria-expanded]="filtersOpen"
+                  [attr.aria-pressed]="componentFilter !== 'all'"
+                  [attr.aria-label]="componentFilter === 'all' ? 'Filtros' : 'Filtros: 1 activo'"
+                  aria-controls="indicator-filter-panel" title="Filtros">
+                  <i class="bi bi-sliders" aria-hidden="true"></i>
+                  <span class="catalog-filter-label">Filtros{{ componentFilter !== 'all' ? ' (1)' : '' }}</span>
+                </button>
+              </div>
             </div>
-
-            <div class="d-flex flex-wrap gap-2 align-items-end">
-              <button type="button" class="asg-btn asg-btn--secondary" (click)="filtersOpen = !filtersOpen"
-                [attr.aria-expanded]="filtersOpen" aria-controls="indicator-filter-panel">
-                <i class="bi bi-sliders" aria-hidden="true"></i> Filtros{{ componentFilter !== 'all' ? ' (1)' : '' }}
-              </button>
-              @if (componentFilter !== 'all') {
-                <button type="button" class="asg-btn asg-btn--secondary" (click)="componentFilter = 'all'">Limpiar filtro</button>
-              }
+            <div id="indicator-filter-panel" [hidden]="!filtersOpen">
+              <div class="asg-field">
+                <label for="component-filter" class="asg-field__label">Componente temático</label>
+                <select id="component-filter" class="form-select asg-field__control" [(ngModel)]="componentFilter">
+                  <option [ngValue]="'all'">Todos los componentes</option>
+                  <option [ngValue]="'unassigned'">Sin componente</option>
+                  @for (item of components; track item.id) {
+                    <option [ngValue]="item.id">{{ item.name }}</option>
+                  }
+                </select>
+              </div>
+              <button type="button" class="asg-btn asg-btn--secondary mt-2" (click)="componentFilter = 'all'" [disabled]="componentFilter === 'all'">Limpiar filtro</button>
             </div>
-            @if (filtersOpen) {
-            <div id="indicator-filter-panel">
-              <label for="component-filter" class="form-label">
-                Componente
-              </label>
-
-              <select
-                id="component-filter"
-                class="form-select"
-                [(ngModel)]="componentFilter">
-
-                <option [ngValue]="'all'">
-                  Todos los componentes
-                </option>
-
-                <option [ngValue]="'unassigned'">
-                  Sin componente
-                </option>
-
-                @for (item of components; track item.id) {
-                  <option [ngValue]="item.id">
-                    {{ item.name }}
-                  </option>
-                }
-
-              </select>
-            </div>
-            }
-
           </div>
 
           @if (loadingDetails) {
@@ -351,6 +325,18 @@
 
           } @else {
 
+            <div class="catalog-results">
+              <p class="catalog-result-count" role="status">{{ filteredIndicators.length }} de {{ indicadores.length }} indicadores</p>
+              @if (componentFilter !== 'all') {
+                <button type="button" class="asg-btn asg-btn--secondary catalog-active-filter" (click)="componentFilter = 'all'" aria-label="Quitar filtro de componente">
+                  {{ componentFilter === 'unassigned' ? 'Sin componente' : componentName(componentFilter) }}
+                  <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+              }
+            </div>
+            @if (allIndicatorsUnassigned && filteredIndicators.length > 0) {
+              <p class="catalog-result-count"><i class="bi bi-info-circle me-1" aria-hidden="true"></i> Los indicadores de este ámbito no tienen componentes asociados.</p>
+            }
             <div class="catalog-list">
 
               @for (item of filteredIndicators; track item.id) {
@@ -365,9 +351,9 @@
                       <p>{{ item.question }}</p>
                     }
 
-                    <small class="catalog-tag">
-                      {{ componentName(item.component_id) }}
-                    </small>
+                    @if (!allIndicatorsUnassigned) {
+                      <small class="catalog-indicator-component">{{ componentName(item.component_id) }}</small>
+                    }
 
                   </div>
 
@@ -392,7 +378,12 @@
 
                 <div class="catalog-empty">
                   <h3>No hay indicadores para mostrar</h3>
-                  <p>Comprueba los filtros seleccionados.</p>
+                  @if (indicadores.length === 0) {
+                    <p>Este ámbito todavía no tiene indicadores.</p>
+                  } @else {
+                    <p>Prueba otra búsqueda o cambia el filtro.</p>
+                    <button type="button" class="asg-btn asg-btn--secondary" (click)="clearIndicatorFilters()">Limpiar búsqueda y filtros</button>
+                  }
                 </div>
 
               }

@@ -167,6 +167,17 @@ export class AmbitsComponent implements OnInit, OnDestroy {
     });
   }
 
+  get allIndicatorsUnassigned(): boolean {
+    return this.indicadores.length > 0 &&
+      this.indicadores.every(indicator => indicator.component_id == null);
+  }
+
+  clearIndicatorFilters(): void {
+    this.indicatorSearch = '';
+    this.componentFilter = 'all';
+    this.filtersOpen = false;
+  }
+
   private normalize(value: string): string {
     return value
       .normalize('NFD')
