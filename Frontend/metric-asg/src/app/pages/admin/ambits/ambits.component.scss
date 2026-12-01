@@ -1,5 +1,4 @@
 @use '../../../shared/styles/catalog-selector';
-@use '../../../shared/styles/action-menu';
 @use '../../../shared/styles/directory-fields' as fields;
 @use '../styles/admin-page' as admin;
 
@@ -31,8 +30,7 @@
   flex-wrap: wrap;
 }
 
-.catalog-header h2,
-.catalog-selected-title {
+.catalog-header h2 {
   margin: 0;
   font-size: 1.15rem;
   font-weight: 700;
@@ -48,7 +46,6 @@
 }
 
 .catalog-status,
-.catalog-tag,
 .catalog-order {
   display: inline-block;
   border-radius: .5rem;
@@ -72,8 +69,7 @@
   font-size: .875rem;
 }
 
-.catalog-ambits,
-.catalog-filters {
+.catalog-ambits {
   display: grid;
   gap: .75rem;
   grid-template-columns:
@@ -82,15 +78,16 @@
 
 .catalog-list {
   display: grid;
-  gap: .75rem;
+  gap: 0;
   min-width: 0;
 }
 
 .catalog-item {
   min-width: 0;
-  padding: .875rem;
-  border: 1px solid #e2e8f0;
-  border-radius: .75rem;
+  border: 0;
+  border-bottom: 1px solid #e2e8f0;
+  border-radius: 0;
+  padding: var(--asg-space-3) 0;
 }
 
 .catalog-item__content {
@@ -107,12 +104,6 @@
   overflow-wrap: anywhere;
 }
 
-.catalog-tag {
-  margin-top: .5rem;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
 .catalog-actions {
   flex-shrink: 0;
   justify-content: flex-end;
@@ -126,7 +117,7 @@
   display: grid;
   gap: .5rem;
   justify-items: center;
-  padding: 1.75rem 1rem;
+  padding: var(--asg-space-4);
   text-align: center;
   color: #64748b;
 }
@@ -214,8 +205,6 @@
   padding-inline-end: var(--asg-space-8);
   text-overflow: ellipsis;
 }
-.catalog-list { gap: 0; }
-.catalog-item { border: 0; border-bottom: 1px solid #e2e8f0; border-radius: 0; padding: var(--asg-space-3) 0; }
 .catalog-item:last-child { border-bottom: 0; }
 .catalog-item > button, .catalog-actions > button { min-width: 44px; }
 @media (max-width: 575.98px) {
@@ -242,5 +231,4 @@
 #component-filter { padding-inline-end: var(--asg-space-8); text-overflow: ellipsis; }
 .catalog-result-count, .catalog-indicator-component { margin: 0; color: var(--asg-color-text-muted); font-size: var(--asg-font-size-xs); overflow-wrap: anywhere; }
 .catalog-indicator-component { display: block; margin-top: var(--asg-space-1); }
-.catalog-empty { padding: var(--asg-space-4); }
 .catalog-empty .asg-btn { max-width: 100%; white-space: normal; }

@@ -1,5 +1,8 @@
 @use './institutional-modal' as institutional;
 
+// Read-only details can omit form-control rules without changing the default.
+$include-form-controls: true !default;
+
 :host { display: contents; }
 .plan-action-button {
     display: inline-flex;
@@ -171,74 +174,76 @@
     }
 
 
-    /* Controles */
+    @if $include-form-controls {
+        /* Controles */
 
-    .form-label {
-        display: flex;
-        align-items: center;
+        .form-label {
+            display: flex;
+            align-items: center;
 
-        gap: var(--asg-space-2);
+            gap: var(--asg-space-2);
 
-        margin-bottom: var(--asg-space-2);
+            margin-bottom: var(--asg-space-2);
 
-        color: var(--asg-color-brand-primary);
+            color: var(--asg-color-brand-primary);
 
-        font-size: var(--asg-font-size-sm);
-        font-weight: var(--asg-font-weight-semibold);
+            font-size: var(--asg-font-size-sm);
+            font-weight: var(--asg-font-weight-semibold);
 
-        line-height: 1.4;
+            line-height: 1.4;
 
-        i {
-            flex-shrink: 0;
+            i {
+                flex-shrink: 0;
 
-            color: #526e8e;
+                color: #526e8e;
 
-            font-size: 1rem;
-        }
-    }
-
-    .form-control,
-    .form-select {
-        width: 100%;
-
-        min-width: 0;
-        min-height: 44px;
-
-        padding: .625rem .75rem;
-
-        background-color: #fff;
-
-        border: 1px solid #d8e1ea;
-        border-radius: var(--asg-radius-sm);
-
-        color: var(--asg-color-text-primary);
-
-        font-size: var(--asg-font-size-md);
-        line-height: 1.5;
-
-        &::placeholder {
-            color: #64748b;
-
-            opacity: 1;
+                font-size: 1rem;
+            }
         }
 
-        &:focus {
-            border-color: #7698be;
+        .form-control,
+        .form-select {
+            width: 100%;
 
-            box-shadow:
-                0 0 0 3px rgb(0 36 93 / 12%);
+            min-width: 0;
+            min-height: 44px;
+
+            padding: .625rem .75rem;
+
+            background-color: #fff;
+
+            border: 1px solid #d8e1ea;
+            border-radius: var(--asg-radius-sm);
+
+            color: var(--asg-color-text-primary);
+
+            font-size: var(--asg-font-size-md);
+            line-height: 1.5;
+
+            &::placeholder {
+                color: #64748b;
+
+                opacity: 1;
+            }
+
+            &:focus {
+                border-color: #7698be;
+
+                box-shadow:
+                    0 0 0 3px rgb(0 36 93 / 12%);
+            }
         }
-    }
 
-    input.form-control-color { width: 44px; height: 44px; padding: var(--asg-space-1); }
+        input.form-control-color { width: 44px; height: 44px; padding: var(--asg-space-1); }
 
-    .form-select {
-        padding-right: 2.25rem;
-    }
+        .form-select {
+            padding-right: 2.25rem;
+        }
 
-    textarea.form-control {
-        min-height: 80px;
-        resize: vertical;
+        textarea.form-control {
+            min-height: 80px;
+            resize: vertical;
+        }
     }
 
     /* Pie del formulario */
@@ -405,9 +410,11 @@
             }
         }
 
-        .form-control,
-        .form-select {
-            font-size: 1rem;
+        @if $include-form-controls {
+            .form-control,
+            .form-select {
+                font-size: 1rem;
+            }
         }
     }
 

@@ -1,4 +1,4 @@
-@use '../../../../shared/styles/action-modal';
+@use '../../../../shared/styles/action-modal' with ($include-form-controls: false);
 @use '../../../../shared/styles/directory-status' as status;
 @use '../../../../shared/styles/detail-typography' as detail-type;
 @include status.status;
@@ -31,8 +31,6 @@
 .detail-membership__identity > div { min-width:0; }
 .detail-membership__identity .plan-modal__icon { width:36px; height:36px; font-size:1.125rem; }
 .plan-modal .modal-content { max-height:calc(100dvh - 24px); }
-.plan-modal .modal-footer { justify-content:flex-end; }
-.plan-modal .modal-footer .plan-modal__actions { display:flex; justify-content:flex-end; margin-left:auto; }
 @container (max-width: 540px) {
   .detail-membership { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .detail-membership__identity, .detail-membership__date { grid-column:1/-1; }
