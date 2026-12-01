@@ -51,3 +51,9 @@
 .catalog-result-count { margin: 0; color: var(--asg-color-text-muted); font-size: var(--asg-font-size-xs); overflow-wrap: anywhere; }
 @keyframes catalog-pulse { 50% { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { .catalog-skeleton { animation: none; } }
+
+.admin-eyebrow {
+  background: var(--asg-color-surface-blue);
+  border-color: #d3dfed;
+  color: var(--asg-color-brand-primary);
+}

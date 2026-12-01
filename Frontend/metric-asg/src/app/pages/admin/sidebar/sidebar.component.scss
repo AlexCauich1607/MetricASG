@@ -16,28 +16,60 @@
 
   overflow-y: auto;
   border-right: 1px solid var(--border-color, #e5e7eb);
-  background-color: #fff;
+  background-color: var(--asg-color-surface-default);
+  font-family: var(--asg-font-family-base);
 
   transition: transform 0.3s ease;
 }
 
-.nav-link {
-  border-radius: 0.5rem;
-  color: #000080;
-  transition:
-    background-color 0.2s ease,
-    color 0.2s ease;
+.admin-sidebar__brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--asg-space-2);
+  padding: var(--asg-space-6) var(--asg-space-2);
+  margin-bottom: var(--asg-space-4);
+  border-bottom: 1px solid #d6dfe8;
+  text-align: center;
+
+  img { width: auto; max-width: 100%; object-fit: contain; }
+  small { color: var(--asg-color-text-muted); font-size: var(--asg-font-size-sm); }
 }
 
-.nav-link.active {
-  background-color: #000080;
-  color: #fff;
-  font-weight: 600;
+.admin-sidebar__brand-name {
+  color: var(--asg-color-brand-primary);
+  font-size: var(--asg-font-size-xl);
+  font-weight: var(--asg-font-weight-bold);
+  line-height: 1.2;
 }
 
-.nav-link:hover {
-  background-color: #6767d4;
-  color: #fff;
+.admin-sidebar__section {
+  margin: 0 0 var(--asg-space-2);
+  padding-inline: var(--asg-space-2);
+  color: var(--asg-color-text-muted);
+  font-size: var(--asg-font-size-xs);
+  font-weight: var(--asg-font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: .035em;
+}
+
+.admin-sidebar .nav-link {
+  display: flex;
+  align-items: center;
+  gap: var(--asg-space-3);
+  min-height: 44px;
+  padding: var(--asg-space-2) var(--asg-space-3);
+  border-radius: var(--asg-radius-sm);
+  color: #526174;
+  font-size: var(--asg-font-size-sm);
+  font-weight: var(--asg-font-weight-medium);
+  text-decoration: none;
+  transition: background-color .2s ease, color .2s ease;
+
+  > i { flex: 0 0 1.25rem; text-align: center; font-size: 1.125rem; }
+  &:hover { background-color: #f0f5ee; color: var(--asg-color-brand-primary); }
+  &.active { background-color: #edf3fa; color: var(--asg-color-brand-primary); font-weight: var(--asg-font-weight-semibold); }
+  &:focus-visible { outline: var(--asg-focus-width) solid var(--asg-focus-color); outline-offset: var(--asg-focus-offset); }
 }
 
 .sidebar-overlay {
@@ -47,15 +79,15 @@
   background: rgba(0, 0, 0, 0.4);
 }
 
-.sw-end {
-  display: flex;
-  flex: 1;
-  justify-content: center;
-  align-items: flex-end;
+.admin-sidebar__logout {
+  flex: 0 0 auto;
+  margin-top: var(--asg-space-3);
+  .asg-btn { font-size: var(--asg-font-size-sm); border-color: #ccd9e7; }
 }
 
 @media (max-width: 767px) {
   .admin-sidebar {
+    max-width: calc(100vw - 24px);
     transform: translateX(-100%);
   }
 
@@ -66,7 +98,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .admin-sidebar,
-  .nav-link {
+  .admin-sidebar .nav-link {
     transition: none;
   }
 }
@@ -80,19 +112,19 @@
   height: 44px;
 
   border-radius: 0.75rem;
-  color: #000080;
-  background-color: #f3f5f9;
+  color: var(--asg-color-brand-primary);
+  background-color: var(--asg-color-surface-blue);
 
   transition: background-color 0.2s ease;
 }
 
 .admin-sidebar-close:hover {
-  background-color: #e5e9f2;
+  background-color: #edf3fa;
 }
 
 .admin-sidebar-close:focus-visible {
-  outline: 3px solid #6767d4;
-  outline-offset: 2px;
+  outline: var(--asg-focus-width) solid var(--asg-focus-color);
+  outline-offset: var(--asg-focus-offset);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -112,7 +144,6 @@
   min-width: 0;
 }
 .admin-sidebar__account app-profile-photo { display: block; width: 100%; min-width: 0; }
-.admin-sidebar .sw-end { flex: 0 0 auto; margin-top: var(--asg-space-3); }
 .admin-mobile-navbar { display: none; }
 @media (max-width: 767.98px) {
   :host { display: block; position: sticky; top: 0; z-index: 920; }
@@ -122,7 +153,8 @@
     justify-content: space-between;
     gap: var(--asg-space-2);
     padding: var(--asg-space-2) var(--asg-space-3);
-    background: #fff;
+    background: var(--asg-color-surface-default);
+    font-family: var(--asg-font-family-base);
     border-bottom: 1px solid #d9e1e8;
   }
   .admin-mobile-navbar__menu {
@@ -143,5 +175,5 @@
     img { flex: none; width: auto; }
     span { overflow-wrap: anywhere; }
   }
-  .admin-sidebar .sw-end { margin-top: auto; }
+  .admin-sidebar__logout { margin-top: auto; padding-top: var(--asg-space-4); }
 }

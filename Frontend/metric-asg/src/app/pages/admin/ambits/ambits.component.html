@@ -15,38 +15,51 @@
         </button>
       </div>
       <div class="catalog-methodology">
-      <label for="methodology-select" class="visually-hidden">
-        Metodología
-      </label>
+        <label for="methodology-select" class="catalog-methodology-label">Metodología seleccionada</label>
+        <select
+          id="methodology-select"
+          class="form-select asg-field__control"
+          [ngModel]="methodology?.id ?? null"
+          (ngModelChange)="selectedMethodology($event)"
+          [disabled]="busy || loading">
 
-      <select
-        id="methodology-select"
-        class="form-select asg-field__control"
-        [ngModel]="methodology?.id ?? null"
-        (ngModelChange)="selectedMethodology($event)"
-        [disabled]="busy || loading">
-
-        <option [ngValue]="null" disabled>
-          Selecciona una metodología
-        </option>
-
-        @for (item of methodologies; track item.id) {
-          <option [ngValue]="item.id">
-            {{ item.name }} - {{ item.version }}
-            {{ item.is_active ? '(Activa)' : '' }}
+          <option [ngValue]="null" disabled>
+            Selecciona una metodología
           </option>
-        }
 
-      </select>
-        @if (methodology) {
-          <span class="catalog-status" [class.catalog-status--draft]="editable">{{ statusLabel }}</span>
-          @if (editable) {
-            <button type="button" class="plan-action-card__details-button w-auto" [disabled]="busy || loading" (click)="openMethodologyModal(true)" aria-label="Editar metodología">
-              <i class="bi bi-pencil" aria-hidden="true"></i>
-            </button>
+          @for (item of methodologies; track item.id) {
+            <option [ngValue]="item.id">
+              {{ item.name }} - {{ item.version }}
+              {{ item.is_active ? '(Activa)' : '' }}
+            </option>
           }
-        }
+
+        </select>
       </div>
+      @if (methodology) {
+        <div class="catalog-methodology-summary">
+          <div class="catalog-methodology-state">
+            <span class="catalog-methodology-state-label">Estado actual</span>
+            <span class="catalog-status"
+              [class.catalog-status--draft]="methodology.status === 'DRAFT'"
+              [class.catalog-status--published]="methodology.status === 'PUBLISHED'"
+              [class.catalog-status--archived]="methodology.status === 'ARCHIVED'">
+              <span class="catalog-status__dot" aria-hidden="true"></span>
+              {{ statusLabel }}
+            </span>
+          </div>
+          @if (editable) {
+            <div class="catalog-methodology-actions">
+              <button type="button" class="asg-btn asg-btn--secondary" [disabled]="busy || loading" (click)="openMethodologyModal(true)" aria-label="Editar metodología">
+                <i class="bi bi-pencil" aria-hidden="true"></i> Editar
+              </button>
+              <button type="button" class="asg-btn asg-btn--primary" [disabled]="busy || loading || loadingDetails" (click)="openPublishMethodology()">
+                <i class="bi bi-upload" aria-hidden="true"></i> Publicar metodología
+              </button>
+            </div>
+          }
+        </div>
+      }
       @if (methodology && !editable) {
         <div class="catalog-notice">
           <i class="bi bi-lock me-2" aria-hidden="true"></i>
@@ -82,6 +95,9 @@
         </div>
       }
     </section>
+    @if (publishing) {
+      <div class="alert alert-info mb-0" role="status">Publicando metodología...</div>
+    }
     @if (error) {
       <div class="alert alert-danger mb-0" role="alert">
         {{ error }}

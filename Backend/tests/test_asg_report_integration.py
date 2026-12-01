@@ -252,7 +252,7 @@ def test_report_pdf_embeds_authorized_logo(
     images = list(reader.pages[0].images)
 
     assert len(images) == 1
-    assert images[0].image.size == (419, 545)
+    assert images[0].image.size == (499, 499)
 
 
 def test_report_pdf_preserves_cover_text(

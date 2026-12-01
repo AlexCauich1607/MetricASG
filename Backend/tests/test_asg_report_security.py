@@ -315,7 +315,7 @@ def test_integrated_pdf_only_requests_authorized_logo(
     images = list(reader.pages[0].images)
 
     assert len(images) == 1
-    assert images[0].image.size == (419, 545)
+    assert images[0].image.size == (499, 499)
 
 
 def test_invalid_context_is_rejected_before_resource_loading(

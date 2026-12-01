@@ -8,7 +8,18 @@
 
 .analysis-shell {
   min-width: 0;
-  background: var(--asg-color-surface-muted);
+  background:
+    radial-gradient(
+      ellipse at 0% 0%,
+      rgb(93 151 50 / 12%),
+      transparent 50%
+    ),
+    radial-gradient(
+      ellipse at 100% 100%,
+      rgb(21 6 117 / 14%),
+      transparent 75%
+    ),
+    var(--asg-color-surface-muted);
 }
 
 .analysis-navigation {

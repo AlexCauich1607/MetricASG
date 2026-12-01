@@ -37,7 +37,7 @@ def test_fetcher_returns_valid_png(fetcher):
 
     with Image.open(BytesIO(response.read())) as image:
         assert image.format == "PNG"
-        assert image.size == (419, 545)
+        assert image.size == (499, 499)
         image.verify()
 
 
@@ -180,7 +180,7 @@ def test_weasyprint_embeds_authorized_logo(fetcher):
     images = list(reader.pages[0].images)
 
     assert len(images) == 1
-    assert images[0].image.size == (419, 545)
+    assert images[0].image.size == (499, 499)
 
 
 def test_weasyprint_does_not_embed_unauthorized_file(

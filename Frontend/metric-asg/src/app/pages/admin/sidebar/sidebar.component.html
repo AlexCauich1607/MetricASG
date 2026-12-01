@@ -18,7 +18,7 @@
 </div>
 }
 
-<nav #sidebarNav id="admin-sidebar-navigation" class="admin-sidebar bg-white text-purple p-3 d-flex flex-column"
+<nav #sidebarNav id="admin-sidebar-navigation" class="admin-sidebar p-3 d-flex flex-column"
   [class.open]="isOpen" [attr.inert]="isMobile && !isOpen ? '' : null" aria-label="Navegación administrativa">
   <div class="d-flex justify-content-end d-md-none">
     <button #closeButton type="button" class="btn admin-sidebar-close" (click)="toggleSidebar()"
@@ -26,49 +26,48 @@
       <i class="bi bi-x-lg" aria-hidden="true"></i>
     </button>
   </div>
-  <div class="mb-4 mt-4 sw-h-center text-center">
-    <div class=" d-flex  align-items-center sw-all-center">
-      <img src="assets/logo.png" alt="MetricASG" height="40" class="me-2">
-      <span class="font-logo text-my-purple fs-4">MetricASG</span>
-    </div>
-    <small class="text-my-gray">Admin Panel</small>
+  <div class="admin-sidebar__brand">
+    <img src="assets/logo.png" alt="" height="40">
+    <span class="admin-sidebar__brand-name">MetricASG</span>
+    <small>Administración</small>
   </div>
 
+  <p class="admin-sidebar__section" aria-hidden="true">Navegación</p>
   <ul class="nav flex-column gap-2">
 
     <li>
-      <a class="nav-link text-purple" routerLink="/admin/dashboard" routerLinkActive="active" (click)="closeOnMobile()">
-        <i class="bi bi-speedometer2 me-2"></i>
+      <a class="nav-link" routerLink="/admin/dashboard" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="closeOnMobile()">
+        <i class="bi bi-speedometer2" aria-hidden="true"></i>
         Dashboard
       </a>
     </li>
 
     <li>
-      <a class="nav-link text-purple" routerLink="/admin/users" routerLinkActive="active" (click)="closeOnMobile()">
-        <i class="bi bi-people me-2"></i>
+      <a class="nav-link" routerLink="/admin/users" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="closeOnMobile()">
+        <i class="bi bi-people" aria-hidden="true"></i>
         Usuarios
       </a>
     </li>
 
     <li>
-      <a class="nav-link text-purple" routerLink="/admin/ambits" routerLinkActive="active" (click)="closeOnMobile()">
-        <i class="bi bi-diagram-3 me-2"></i>
+      <a class="nav-link" routerLink="/admin/ambits" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="closeOnMobile()">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i>
         Ámbitos
       </a>
     </li>
 
     <li>
-      <a class="nav-link text-purple" routerLink="/admin/maturity-levels" routerLinkActive="active"
+      <a class="nav-link" routerLink="/admin/maturity-levels" routerLinkActive="active" ariaCurrentWhenActive="page"
         (click)="closeOnMobile()">
-        <i class="bi bi-bar-chart me-2"></i>
-        Nivel de Madurez
+        <i class="bi bi-bar-chart" aria-hidden="true"></i>
+        Nivel de madurez
       </a>
     </li>
 
     <li>
-      <a class="nav-link text-purple" routerLink="/admin/company" routerLinkActive="active" (click)="closeOnMobile()">
-        <i class="bi bi-building me-2"></i>
-        Info. Empresas
+      <a class="nav-link" routerLink="/admin/company" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="closeOnMobile()">
+        <i class="bi bi-building" aria-hidden="true"></i>
+        Información empresarial
       </a>
     </li>
 
@@ -78,8 +77,9 @@
       <app-profile-photo [showAccountLabel]="true"></app-profile-photo>
     </div>
   }
-  <div class="sw-end">
-    <button class="btn-my-purple  sw-cursor-pointer sw-fs-6 px-4 mb-3 shadow-sm" (click)="close()"> <i
-        class="bi bi-box-arrow-right me-1"></i> Cerrar Sesión</button>
+  <div class="admin-sidebar__logout">
+    <button type="button" class="asg-btn asg-btn--secondary w-100" (click)="close()">
+      <i class="bi bi-box-arrow-right" aria-hidden="true"></i> Cerrar sesión
+    </button>
   </div>
 </nav>
