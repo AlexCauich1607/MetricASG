@@ -1,102 +1,302 @@
-import 'package:fl_chart/fl_chart.dart';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../../app/theme/asg_tokens.dart';
 import '../../../core/session/auth_state.dart';
 import '../../../core/session/company_context.dart';
 import '../../../core/widgets/asg_app_bar.dart';
+import '../../../core/widgets/asg_company_context_card.dart';
 import '../../../core/widgets/asg_design_system.dart';
 import '../../../core/widgets/asg_ui_state.dart';
 import '../../../core/widgets/company_selector_sheet.dart';
 import '../../analysis/models/evaluation_result.dart';
+import '../../company/presentation/company_screen.dart';
 import '../data/dashboard_repository.dart';
+import 'widgets/dashboard_performance_chart_card.dart';
+import 'widgets/dashboard_schedule_card.dart';
+import 'widgets/dashboard_state_views.dart';
+
+/// Modos de composición responsive para el bloque KPI del Dashboard.
+enum DashboardKpiLayoutMode {
+  /// Hero global y 3 ámbitos alineados en una sola fila (4 tarjetas).
+  fourCardRow,
+
+  /// Hero global de ancho completo seguido de 3 ámbitos en una sola fila.
+  heroAboveThreeAmbitsRow,
+
+  /// Hero global y tarjetas de ámbito apilados verticalmente (1 columna),
+  /// evitando filas huérfanas 2+1 para los tres ámbitos habituales.
+  stackedSingleColumn,
+}
+
+/// Pesos flex oficiales para la fila de cuatro tarjetas del Dashboard
+/// (`165 : 100 : 100 : 100`, suma `465`).
+const int kDashboardHeroFlex = 165;
+const int kDashboardAmbitFlex = 100;
+const int kDashboardFourCardTotalFlex =
+    kDashboardHeroFlex + (3 * kDashboardAmbitFlex);
+
+/// Configuración de layout adaptativo calculada para el contenido del Dashboard.
+class DashboardLayoutConfig {
+  const DashboardLayoutConfig({
+    required this.screenSize,
+    required this.horizontalPadding,
+    required this.gap,
+    required this.contentWidth,
+    required this.fourCardHeroWidth,
+    required this.fourCardAmbitWidth,
+    required this.kpiMode,
+    required this.sideBySideInsights,
+  });
+
+  final AsgScreenSize screenSize;
+  final double horizontalPadding;
+  final double gap;
+  final double contentWidth;
+  final double fourCardHeroWidth;
+  final double fourCardAmbitWidth;
+  final DashboardKpiLayoutMode kpiMode;
+  final bool sideBySideInsights;
+}
+
+/// Resuelve la composición responsive del Dashboard a partir de las
+/// restricciones reales de ancho útil, clasificación [AsgBreakpoints.classify]
+/// y escala tipográfica activa.
+///
+/// La distribución de cuatro tarjetas (`165:100:100:100`) se activa únicamente
+/// cuando tanto el ancho resultante del hero como el de cada ámbito cumplen
+/// individualmente su mínimo ajustado por escala tipográfica.
+DashboardLayoutConfig resolveDashboardLayoutConfig({
+  required double availableWidth,
+  required double textScale,
+  required int ambitCount,
+}) {
+  final screenSize = AsgBreakpoints.classify(availableWidth);
+  final horizontalPadding = AsgBreakpoints.horizontalPaddingFor(availableWidth);
+  final gap = AsgBreakpoints.gapFor(availableWidth);
+  final contentWidth = math.max(0.0, availableWidth - (horizontalPadding * 2));
+
+  final scaleWeight = math.max(1.0, textScale * 0.85);
+  final minAmbitWidth = 180.0 * scaleWeight;
+  final minHeroWidth = 300.0 * scaleWeight;
+
+  final availableForFourCards = math.max(0.0, contentWidth - (3 * gap));
+  final fourCardHeroWidth =
+      availableForFourCards *
+      (kDashboardHeroFlex / kDashboardFourCardTotalFlex);
+  final fourCardAmbitWidth =
+      availableForFourCards *
+      (kDashboardAmbitFlex / kDashboardFourCardTotalFlex);
+
+  final availableForThreeAmbits = math.max(0.0, contentWidth - (2 * gap));
+  final threeAmbitWidth = availableForThreeAmbits / 3;
+
+  final isExpandedOrLarge =
+      screenSize == AsgScreenSize.expanded || screenSize == AsgScreenSize.large;
+
+  final DashboardKpiLayoutMode kpiMode;
+  if (isExpandedOrLarge &&
+      ambitCount == 3 &&
+      textScale <= 1.35 &&
+      fourCardHeroWidth >= minHeroWidth &&
+      fourCardAmbitWidth >= minAmbitWidth) {
+    kpiMode = DashboardKpiLayoutMode.fourCardRow;
+  } else if (screenSize != AsgScreenSize.compact &&
+      ambitCount == 3 &&
+      threeAmbitWidth >= minAmbitWidth) {
+    kpiMode = DashboardKpiLayoutMode.heroAboveThreeAmbitsRow;
+  } else {
+    kpiMode = DashboardKpiLayoutMode.stackedSingleColumn;
+  }
+
+  final sideBySideInsights = contentWidth >= 760 && textScale <= 1.5;
+
+  return DashboardLayoutConfig(
+    screenSize: screenSize,
+    horizontalPadding: horizontalPadding,
+    gap: gap,
+    contentWidth: contentWidth,
+    fourCardHeroWidth: fourCardHeroWidth,
+    fourCardAmbitWidth: fourCardAmbitWidth,
+    kpiMode: kpiMode,
+    sideBySideInsights: sideBySideInsights,
+  );
+}
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
+  Future<void> _openCreateCompany(BuildContext context, WidgetRef ref) async {
+    final createdCompanyId = await showDialog<int>(
+      context: context,
+      builder: (_) => const CreateCompanyDialog(),
+    );
+    if (createdCompanyId != null && context.mounted) {
+      await ref
+          .read(companyContextProvider.notifier)
+          .loadMemberships(preferredCompanyId: createdCompanyId);
+    }
+  }
+
+  Future<void> _openAcceptInvitation(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final joinedCompanyId = await showDialog<int>(
+      context: context,
+      builder: (_) => const AcceptInvitationDialog(),
+    );
+    if (joinedCompanyId != null && context.mounted) {
+      await ref
+          .read(companyContextProvider.notifier)
+          .loadMemberships(preferredCompanyId: joinedCompanyId);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final userName = ref.watch(authStateProvider).user?.name;
+    final rawUserName = ref.watch(authStateProvider).user?.name.trim();
+    final welcomeTitle =
+        rawUserName != null && rawUserName.isNotEmpty
+            ? '¡Bienvenido, $rawUserName!'
+            : '¡Bienvenido a MetricASG!';
     final companyState = ref.watch(companyContextProvider);
     final dashboardAsync = ref.watch(dashboardProvider);
+    final selectedMembership = companyState.selectedMembership;
+
+    final evaluatedPeriod = dashboardAsync.maybeWhen(
+      data:
+          (data) =>
+              data?.latestResult != null
+                  ? formatEvaluationPeriod(data!.latestResult!.date)
+                  : null,
+      orElse: () => null,
+    );
 
     return Scaffold(
       appBar: const AsgAppBar(),
       body: AsgPageCanvas(
+        maxWidth: AsgBreakpoints.maxAnalyticalWidth,
         child: SafeArea(
-          child: RefreshIndicator(
-            onRefresh: () async {
-              await ref.read(companyContextProvider.notifier).loadMemberships();
-              ref.invalidate(dashboardProvider);
-            },
-            child: ListView(
-              padding: const EdgeInsets.all(AsgSpacing.lg),
-              children: [
-                AsgPageHeader(
-                  title:
-                      userName != null && userName.isNotEmpty
-                          ? '¡Bienvenido, $userName!'
-                          : '¡Bienvenido a MetricASG!',
-                  subtitle:
-                      'Consulta y da seguimiento al desempeño ASG de tus organizaciones.',
-                ),
-                const SizedBox(height: AsgSpacing.lg),
-                if (companyState.loading)
-                  const AsgSkeletonList(itemCount: 3)
-                else if (companyState.errorMessage != null)
-                  AsgUiState(
-                    type: AsgUiStateType.error,
-                    title: 'No se pudieron cargar tus empresas',
-                    message: companyState.errorMessage,
-                    actionLabel: 'Reintentar',
-                    onAction:
-                        () =>
-                            ref
-                                .read(companyContextProvider.notifier)
-                                .loadMemberships(),
-                  )
-                else if (companyState.memberships.isEmpty)
-                  AsgUiState(
-                    type: AsgUiStateType.info,
-                    icon: Icons.apartment_rounded,
-                    title: 'Aún no perteneces a una empresa',
-                    message:
-                        'Configura una organización o acepta una invitación desde la pestaña Empresa.',
-                    actionLabel: 'Ir a Empresa',
-                    onAction: () => context.go('/company'),
-                  )
-                else if (companyState.selectedMembership == null)
-                  AsgUiState(
-                    type: AsgUiStateType.empty,
-                    title: 'Selecciona una empresa',
-                    message:
-                        'Elige una empresa para consultar su desempeño ASG.',
-                    actionLabel: 'Seleccionar',
-                    onAction: () => showCompanySelectorSheet(context),
-                  )
-                else
-                  dashboardAsync.when(
-                    loading: () => const AsgSkeletonList(itemCount: 3),
-                    error:
-                        (error, _) => AsgUiState(
-                          type: AsgUiStateType.error,
-                          title: 'No se pudieron cargar los resultados',
-                          message: error.toString(),
-                          actionLabel: 'Reintentar',
-                          onAction: () => ref.invalidate(dashboardProvider),
-                        ),
-                    data: (data) {
-                      if (data == null) {
-                        return const SizedBox.shrink();
-                      }
-                      return _DashboardContent(data: data);
-                    },
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final availableWidth =
+                  constraints.hasBoundedWidth
+                      ? constraints.maxWidth
+                      : MediaQuery.sizeOf(context).width;
+              final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+              final ambitCount = dashboardAsync.maybeWhen(
+                data: (data) => data?.latestResult?.ambits.length ?? 3,
+                orElse: () => 3,
+              );
+              final layout = resolveDashboardLayoutConfig(
+                availableWidth: availableWidth,
+                textScale: textScale,
+                ambitCount: ambitCount,
+              );
+
+              return RefreshIndicator(
+                onRefresh: () async {
+                  await ref
+                      .read(companyContextProvider.notifier)
+                      .loadMemberships();
+                  ref.invalidate(dashboardProvider);
+                },
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: layout.horizontalPadding,
+                    vertical: AsgSpacing.xl,
                   ),
-              ],
-            ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AsgPageHeader(
+                        eyebrow: 'Resumen de sostenibilidad',
+                        eyebrowIcon: Icons.public_rounded,
+                        title: welcomeTitle,
+                        subtitle:
+                            'Consulta y da seguimiento al desempeño ASG de tus organizaciones.',
+                      ),
+                      SizedBox(height: layout.gap),
+                      if (!companyState.loading &&
+                          companyState.errorMessage == null &&
+                          selectedMembership != null) ...[
+                        AsgCompanyContextCard(
+                          companyName: selectedMembership.companyName,
+                          evaluatedPeriod: evaluatedPeriod,
+                        ),
+                        SizedBox(height: layout.gap),
+                      ],
+                      if (companyState.loading)
+                        const DashboardSkeleton(
+                          variant: DashboardSkeletonVariant.context,
+                        )
+                      else if (companyState.errorMessage != null)
+                        AsgUiState(
+                          type: AsgUiStateType.error,
+                          title: 'No se pudieron cargar tus empresas',
+                          message: companyState.errorMessage,
+                          actionLabel: 'Reintentar',
+                          onAction:
+                              () =>
+                                  ref
+                                      .read(companyContextProvider.notifier)
+                                      .loadMemberships(),
+                        )
+                      else if (companyState.memberships.isEmpty)
+                        DashboardNoCompaniesView(
+                          disabled: companyState.lockedByEvaluation,
+                          onCreateCompany:
+                              () => _openCreateCompany(context, ref),
+                          onAcceptInvitation:
+                              () => _openAcceptInvitation(context, ref),
+                        )
+                      else if (selectedMembership == null)
+                        AsgUiState(
+                          type: AsgUiStateType.empty,
+                          title: 'Selecciona una empresa',
+                          message:
+                              'Utiliza el selector de empresas de la barra de navegación para consultar su información ASG.',
+                          actionLabel: 'Seleccionar',
+                          onAction: () => showCompanySelectorSheet(context),
+                        )
+                      else
+                        dashboardAsync.when(
+                          loading:
+                              () => const DashboardSkeleton(
+                                variant: DashboardSkeletonVariant.results,
+                              ),
+                          error:
+                              (error, _) => AsgUiState(
+                                type: AsgUiStateType.error,
+                                title: 'No se pudieron cargar los resultados',
+                                message: error.toString(),
+                                actionLabel: 'Reintentar',
+                                onAction:
+                                    () => ref.invalidate(dashboardProvider),
+                              ),
+                          data: (data) {
+                            if (data == null) {
+                              return const SizedBox.shrink();
+                            }
+                            return _DashboardContent(
+                              data: data,
+                              layout: layout,
+                              onGoToResults: () => context.go('/analysis'),
+                              onStartEvaluation:
+                                  () => context.push('/evaluation'),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -105,346 +305,194 @@ class DashboardScreen extends ConsumerWidget {
 }
 
 class _DashboardContent extends StatelessWidget {
-  const _DashboardContent({required this.data});
+  const _DashboardContent({
+    required this.data,
+    required this.layout,
+    required this.onGoToResults,
+    required this.onStartEvaluation,
+  });
 
   final DashboardData data;
+  final DashboardLayoutConfig layout;
+  final VoidCallback onGoToResults;
+  final VoidCallback onStartEvaluation;
 
   @override
   Widget build(BuildContext context) {
     final result = data.latestResult;
-    final nextDate = data.companyDetail?.nextEvaluation;
-    final formattedNextDate =
-        nextDate != null ? DateFormat('dd/MM/yyyy').format(nextDate) : null;
+    if (result == null) {
+      return DashboardNoResultsView(
+        companyDetail: data.companyDetail,
+        role: data.role,
+        availability: data.availability,
+        onStartEvaluation: onStartEvaluation,
+      );
+    }
 
-    final evaluationCard = Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AsgSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: AsgColors.surfaceBlue,
-                    borderRadius: BorderRadius.circular(AsgRadii.sm),
-                  ),
-                  child: const Icon(
-                    Icons.fact_check_outlined,
-                    color: AsgColors.brandPrimary,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: AsgSpacing.sm),
-                const Expanded(
-                  child: Text(
-                    'Autodiagnóstico ASG',
-                    style: TextStyle(
-                      color: AsgColors.brandPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AsgSpacing.sm),
-            Text(
-              'Empresa activa: ${data.companyName} · ${data.role.label}',
-              style: const TextStyle(
-                color: AsgColors.textSecondary,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            if (formattedNextDate != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                'Próximo ciclo programado: $formattedNextDate',
-                style: const TextStyle(
-                  color: AsgColors.textMuted,
-                  fontSize: 13,
-                ),
-              ),
-            ],
-            if (data.availability.unavailableReason != null) ...[
-              const SizedBox(height: AsgSpacing.sm),
-              Container(
-                padding: const EdgeInsets.all(AsgSpacing.sm),
-                decoration: BoxDecoration(
-                  color: AsgColors.surfaceMuted,
-                  borderRadius: BorderRadius.circular(AsgRadii.sm),
-                ),
-                child: Text(
-                  data.availability.unavailableReason!,
-                  style: const TextStyle(
-                    color: AsgColors.textMuted,
-                    fontSize: 12.5,
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: AsgSpacing.md),
-            FilledButton.icon(
-              onPressed:
-                  data.availability.canStart
-                      ? () => context.push('/evaluation')
-                      : null,
-              icon: Icon(
-                data.availability.canStart
-                    ? Icons.assignment_outlined
-                    : Icons.lock_clock_outlined,
-              ),
-              label: Text(data.availability.actionLabel),
-            ),
-          ],
+    final heroAction = OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        backgroundColor: Colors.white.withValues(alpha: 0.08),
+        foregroundColor: AsgColors.textInverse,
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.22)),
+        minimumSize: const Size(double.infinity, AsgShadows.minTouchTarget),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AsgSpacing.md,
+          vertical: AsgSpacing.md,
         ),
+      ),
+      onPressed: onGoToResults,
+      child: const Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(child: Text('Consultar resultados')),
+          SizedBox(width: AsgSpacing.sm),
+          Icon(Icons.arrow_forward_rounded, size: 18),
+        ],
       ),
     );
 
-    if (result == null) {
+    final heroCard = AsgGlobalHeroCard(
+      result: result,
+      variant: AsgGlobalHeroVariant.dashboard,
+      trailingAction: heroAction,
+    );
+
+    final chartCard = DashboardPerformanceChartCard(ambits: result.ambits);
+    final scheduleCard = DashboardScheduleCard(
+      companyDetail: data.companyDetail,
+      role: data.role,
+      availability: data.availability,
+      onStartEvaluation: onStartEvaluation,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const AsgSectionHeader(
+          title: 'Desempeño ASG',
+          subtitle: 'Indicadores de la última evaluación.',
+        ),
+        const SizedBox(height: AsgSpacing.md),
+        _DashboardKpiSection(
+          heroCard: heroCard,
+          result: result,
+          heroAction: heroAction,
+          ambits: result.ambits,
+          mode: layout.kpiMode,
+          gap: layout.gap,
+        ),
+        SizedBox(height: layout.gap),
+        if (layout.sideBySideInsights)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 60, child: chartCard),
+              SizedBox(width: layout.gap),
+              Expanded(flex: 40, child: scheduleCard),
+            ],
+          )
+        else ...[
+          chartCard,
+          SizedBox(height: layout.gap),
+          scheduleCard,
+        ],
+      ],
+    );
+  }
+}
+
+class _DashboardKpiSection extends StatelessWidget {
+  const _DashboardKpiSection({
+    required this.heroCard,
+    required this.result,
+    required this.heroAction,
+    required this.ambits,
+    required this.mode,
+    required this.gap,
+  });
+
+  final Widget heroCard;
+  final EvaluationResult result;
+  final Widget heroAction;
+  final List<ResultAmbit> ambits;
+  final DashboardKpiLayoutMode mode;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (mode == DashboardKpiLayoutMode.fourCardRow && ambits.length == 3) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final availableCardsWidth = math.max(
+            0.0,
+            constraints.maxWidth - (gap * 3),
+          );
+          final heroOuterWidth =
+              availableCardsWidth *
+              (kDashboardHeroFlex / kDashboardFourCardTotalFlex);
+          final heroInnerWidth = math.max(
+            0.0,
+            heroOuterWidth - (AsgSpacing.lg * 2),
+          );
+          final sizedHero = AsgGlobalHeroCard(
+            result: result,
+            variant: AsgGlobalHeroVariant.dashboard,
+            trailingAction: heroAction,
+            maxWidthHint: heroInnerWidth,
+          );
+          return IntrinsicHeight(
+            key: const ValueKey('dashboard_kpi_four_row'),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(flex: kDashboardHeroFlex, child: sizedHero),
+                for (final ambit in ambits) ...[
+                  SizedBox(width: gap),
+                  Expanded(
+                    flex: kDashboardAmbitFlex,
+                    child: AsgAmbitMetricCard(ambit: ambit),
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
+      );
+    }
+
+    if (mode == DashboardKpiLayoutMode.heroAboveThreeAmbitsRow &&
+        ambits.length == 3) {
       return Column(
+        key: const ValueKey('dashboard_kpi_hero_above_three'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AsgUiState(
-            type: AsgUiStateType.empty,
-            icon: Icons.assessment_outlined,
-            title: 'Aún no hay evaluaciones completadas',
-            message:
-                'Realiza tu primer autodiagnóstico ASG para visualizar puntuaciones y nivel de madurez.',
+          heroCard,
+          SizedBox(height: gap),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < ambits.length; i++) ...[
+                  if (i > 0) SizedBox(width: gap),
+                  Expanded(child: AsgAmbitMetricCard(ambit: ambits[i])),
+                ],
+              ],
+            ),
           ),
-          const SizedBox(height: AsgSpacing.md),
-          evaluationCard,
         ],
       );
     }
 
-    final periodLabel = 'Periodo: ${formatEvaluationPeriod(result.date)}';
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 780;
-        final heroCard = AsgGlobalHeroCard(
-          result: result,
-          periodLabel: periodLabel,
-          trailingAction: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AsgColors.textInverse,
-              side: BorderSide(color: Colors.white.withValues(alpha: 0.45)),
-              minimumSize: const Size(0, 40),
-            ),
-            onPressed: () => context.go('/analysis'),
-            icon: const Icon(Icons.analytics_outlined, size: 18),
-            label: const Text('Ver análisis completo'),
-          ),
-        );
-
-        final ambitSection = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AsgSectionHeader(
-              title: 'Desempeño por ámbito',
-              subtitle:
-                  'Puntuación oficial sobre 10 y nivel de madurez por dimensión.',
-              trailing: TextButton(
-                onPressed: () => context.go('/analysis'),
-                child: const Text('Ver análisis'),
-              ),
-            ),
-            const SizedBox(height: AsgSpacing.sm),
-            _ResponsiveAmbitGrid(ambits: result.ambits),
-          ],
-        );
-
-        final barChartCard = _AmbitBarComparisonCard(ambits: result.ambits);
-
-        if (wide) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 6, child: heroCard),
-                  const SizedBox(width: AsgSpacing.lg),
-                  Expanded(flex: 5, child: evaluationCard),
-                ],
-              ),
-              const SizedBox(height: AsgSpacing.lg),
-              ambitSection,
-              const SizedBox(height: AsgSpacing.lg),
-              barChartCard,
-            ],
-          );
-        }
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            heroCard,
-            const SizedBox(height: AsgSpacing.lg),
-            ambitSection,
-            const SizedBox(height: AsgSpacing.md),
-            barChartCard,
-            const SizedBox(height: AsgSpacing.md),
-            evaluationCard,
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _ResponsiveAmbitGrid extends StatelessWidget {
-  const _ResponsiveAmbitGrid({required this.ambits});
-
-  final List<ResultAmbit> ambits;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns =
-            constraints.maxWidth >= 820
-                ? 3
-                : (constraints.maxWidth >= 560 ? 2 : 1);
-        if (columns == 1) {
-          return Column(
-            children:
-                ambits
-                    .map(
-                      (ambit) => Padding(
-                        padding: const EdgeInsets.only(bottom: AsgSpacing.sm),
-                        child: AsgAmbitMetricCard(ambit: ambit),
-                      ),
-                    )
-                    .toList(),
-          );
-        }
-
-        const spacing = AsgSpacing.md;
-        final itemWidth =
-            (constraints.maxWidth - spacing * (columns - 1)) / columns;
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children:
-              ambits
-                  .map(
-                    (ambit) => SizedBox(
-                      width: itemWidth,
-                      child: AsgAmbitMetricCard(ambit: ambit),
-                    ),
-                  )
-                  .toList(),
-        );
-      },
-    );
-  }
-}
-
-class _AmbitBarComparisonCard extends StatelessWidget {
-  const _AmbitBarComparisonCard({required this.ambits});
-
-  final List<ResultAmbit> ambits;
-
-  @override
-  Widget build(BuildContext context) {
-    if (ambits.isEmpty) return const SizedBox.shrink();
-
-    return AsgChartCard(
-      title: 'Comparativa rápida por ámbito',
-      subtitle: 'Distribución actual sobre escala máxima de 10 puntos.',
-      chart: SizedBox(
-        height: 190,
-        child: BarChart(
-          BarChartData(
-            maxY: 10,
-            minY: 0,
-            gridData: FlGridData(
-              show: true,
-              horizontalInterval: 2,
-              drawVerticalLine: false,
-              getDrawingHorizontalLine:
-                  (_) => const FlLine(
-                    color: AsgColors.borderSubtle,
-                    strokeWidth: 1,
-                  ),
-            ),
-            borderData: FlBorderData(show: false),
-            titlesData: FlTitlesData(
-              topTitles: const AxisTitles(
-                sideTitles: SideTitles(showTitles: false),
-              ),
-              rightTitles: const AxisTitles(
-                sideTitles: SideTitles(showTitles: false),
-              ),
-              leftTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  reservedSize: 28,
-                  interval: 2,
-                  getTitlesWidget:
-                      (value, meta) => Text(
-                        value.toInt().toString(),
-                        style: const TextStyle(
-                          color: AsgColors.textMuted,
-                          fontSize: 11,
-                        ),
-                      ),
-                ),
-              ),
-              bottomTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  reservedSize: 32,
-                  getTitlesWidget: (value, meta) {
-                    final idx = value.toInt();
-                    if (idx < 0 || idx >= ambits.length) {
-                      return const SizedBox.shrink();
-                    }
-                    final item = ambits[idx];
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        item.letter,
-                        style: TextStyle(
-                          color: darkenAsgColor(parseAsgColor(item.color)),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-            barGroups: List.generate(ambits.length, (index) {
-              final item = ambits[index];
-              final color = parseAsgColor(item.color);
-              return BarChartGroupData(
-                x: index,
-                barRods: [
-                  BarChartRodData(
-                    toY: item.score.clamp(0, 10),
-                    color: color,
-                    width: 28,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(6),
-                    ),
-                    backDrawRodData: BackgroundBarChartRodData(
-                      show: true,
-                      toY: 10,
-                      color: AsgColors.trackBackground,
-                    ),
-                  ),
-                ],
-              );
-            }),
-          ),
-        ),
-      ),
+    return Column(
+      key: const ValueKey('dashboard_kpi_stacked'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        heroCard,
+        for (final ambit in ambits) ...[
+          SizedBox(height: gap),
+          AsgAmbitMetricCard(ambit: ambit),
+        ],
+      ],
     );
   }
 }

@@ -494,62 +494,188 @@ class AsgSectionHeader extends StatelessWidget {
   }
 }
 
+/// Resuelve el icono semántico institucional de un ámbito ASG a partir de los
+/// campos reales del modelo ([letter] y [name]), sin depender de IDs fijos.
+IconData resolveAsgAmbitIcon({String? letter, String? name}) {
+  switch ((letter ?? '').trim().toUpperCase()) {
+    case 'A':
+    case 'E':
+      return Icons.park_outlined;
+    case 'S':
+      return Icons.groups_outlined;
+    case 'G':
+      return Icons.account_balance_outlined;
+  }
+
+  final normalizedName = (name ?? '').trim().toLowerCase();
+  if (normalizedName.contains('ambient') ||
+      normalizedName.contains('ecolog') ||
+      normalizedName.contains('entorno')) {
+    return Icons.park_outlined;
+  }
+  if (normalizedName.contains('social') ||
+      normalizedName.contains('person') ||
+      normalizedName.contains('comunidad')) {
+    return Icons.groups_outlined;
+  }
+  if (normalizedName.contains('gobern') ||
+      normalizedName.contains('gobierno') ||
+      normalizedName.contains('ética') ||
+      normalizedName.contains('etica')) {
+    return Icons.account_balance_outlined;
+  }
+  return Icons.bar_chart_rounded;
+}
+
+/// Valida en capa de presentación si una puntuación oficial ASG es finita y
+/// se encuentra comprendida dentro del rango oficial `[0.0, 10.0]`.
+bool isValidAsgScore(double? score) {
+  return score != null && score.isFinite && score >= 0.0 && score <= 10.0;
+}
+
+/// Colores efectivos resueltos para [AsgMaturityBadge] sobre su superficie real.
+class AsgMaturityBadgePalette {
+  const AsgMaturityBadgePalette({
+    required this.effectiveSurface,
+    required this.fillColor,
+    required this.borderColor,
+    required this.textColor,
+    required this.dotColor,
+  });
+
+  final Color effectiveSurface;
+  final Color fillColor;
+  final Color borderColor;
+  final Color textColor;
+  final Color dotColor;
+}
+
+/// Calcula los colores de primer plano y superficie de [AsgMaturityBadge]
+/// asegurando contraste >= 4.5:1 para texto normal y >= 3:1 para el indicador
+/// gráfico sin alterar el dato metodológico recibido del servidor.
+///
+/// En la variante oscura (`onDarkBackground: true`), compone explícitamente
+/// una superficie opaca (`fillColor.a == 1.0`) para garantizar contraste
+/// determinista e invariante sobre el gradiente institucional de
+/// [AsgGlobalHeroCard] (`#00245D` a `#123D73`).
+AsgMaturityBadgePalette resolveAsgMaturityBadgePalette({
+  required String? colorHex,
+  required bool onDarkBackground,
+  Color? surfaceColor,
+}) {
+  final baseCanvas =
+      surfaceColor ??
+      (onDarkBackground ? AsgColors.brandPrimary : AsgColors.surfaceDefault);
+  final rawAccent = parseAsgColor(colorHex, fallback: AsgColors.placeholder);
+  final opaqueAccent = compositeOver(rawAccent, baseCanvas);
+
+  final Color fillColor;
+  final Color effectiveSurface;
+  if (onDarkBackground) {
+    final tinted = opaqueAccent.withValues(alpha: 0.16);
+    final lifted = Colors.white.withValues(alpha: 0.12);
+    final blendedOverlay = Color.alphaBlend(tinted, lifted);
+    fillColor = compositeOver(blendedOverlay, baseCanvas);
+    effectiveSurface = fillColor;
+  } else {
+    fillColor = opaqueAccent.withValues(alpha: 0.09);
+    effectiveSurface = compositeOver(fillColor, baseCanvas);
+  }
+
+  final preferredText =
+      onDarkBackground
+          ? Color.lerp(opaqueAccent, AsgColors.textInverse, 0.80) ??
+              AsgColors.textInverse
+          : opaqueAccent;
+
+  final textColor = resolveAccessibleForegroundColor(
+    preferred: preferredText,
+    background: effectiveSurface,
+    minContrast: 4.5,
+    darkFallback: AsgColors.textPrimary,
+    lightFallback: AsgColors.textInverse,
+    baseCanvas: effectiveSurface,
+  );
+
+  final dotColor = resolveAccessibleForegroundColor(
+    preferred: opaqueAccent,
+    background: effectiveSurface,
+    minContrast: 3.0,
+    darkFallback: AsgColors.textPrimary,
+    lightFallback: AsgColors.textInverse,
+    baseCanvas: effectiveSurface,
+  );
+
+  final borderColor =
+      onDarkBackground
+          ? dotColor.withValues(alpha: 0.45)
+          : opaqueAccent.withValues(alpha: 0.24);
+
+  return AsgMaturityBadgePalette(
+    effectiveSurface: effectiveSurface,
+    fillColor: fillColor,
+    borderColor: borderColor,
+    textColor: textColor,
+    dotColor: dotColor,
+  );
+}
+
 /// Pill dinámico de nivel de madurez (`BUG-MOB-004`): utiliza `maturity_color`
-/// separado del color del ámbito para mantener contraste y coherencia con la Web.
+/// separado del color del ámbito con contraste verificado sobre la superficie
+/// efectiva y soporte multilínea para etiquetas largas.
 class AsgMaturityBadge extends StatelessWidget {
   const AsgMaturityBadge({
     super.key,
     required this.label,
     this.colorHex,
     this.onDarkBackground = false,
+    this.surfaceColor,
   });
 
   final String label;
   final String? colorHex;
   final bool onDarkBackground;
+  final Color? surfaceColor;
 
   @override
   Widget build(BuildContext context) {
-    final baseColor = parseAsgColor(
-      colorHex,
-      fallback: AsgColors.actionSuccess,
+    final palette = resolveAsgMaturityBadgePalette(
+      colorHex: colorHex,
+      onDarkBackground: onDarkBackground,
+      surfaceColor: surfaceColor,
     );
-    final fillColor =
-        onDarkBackground
-            ? Colors.white.withValues(alpha: 0.14)
-            : baseColor.withValues(alpha: 0.09);
-    final borderColor =
-        onDarkBackground
-            ? baseColor.withValues(alpha: 0.7)
-            : baseColor.withValues(alpha: 0.24);
-    final textColor =
-        onDarkBackground ? AsgColors.textInverse : darkenAsgColor(baseColor);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: fillColor,
+        color: palette.fillColor,
         borderRadius: BorderRadius.circular(AsgRadii.pill),
-        border: Border.all(color: borderColor),
+        border: Border.all(color: palette.borderColor),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: baseColor, shape: BoxShape.circle),
+          ExcludeSemantics(
+            child: Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: palette.dotColor,
+                shape: BoxShape.circle,
+              ),
+            ),
           ),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
               label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              softWrap: true,
               style: TextStyle(
-                color: textColor,
-                fontSize: 12,
+                color: palette.textColor,
+                fontSize: AsgTypography.metadataSize,
                 fontWeight: FontWeight.w700,
+                height: 1.3,
               ),
             ),
           ),
@@ -560,6 +686,11 @@ class AsgMaturityBadge extends StatelessWidget {
 }
 
 /// Indicador circular institucional de puntuación global (/10).
+///
+/// En su configuración por defecto conserva la presentación numérica interior
+/// para compatibilidad con pantallas existentes. Use [AsgScoreGauge.brand] para
+/// la composición institucional del Dashboard con isotipo central y puntuación
+/// principal fuera del anillo.
 class AsgScoreGauge extends StatelessWidget {
   const AsgScoreGauge({
     super.key,
@@ -568,78 +699,175 @@ class AsgScoreGauge extends StatelessWidget {
     this.progressColor = AsgColors.gaugeAccent,
     this.trackColor = const Color(0x38FFFFFF),
     this.textColor = AsgColors.textInverse,
+    this.strokeWidth,
+    this.centerWidget,
+    this.showScoreText = true,
+    this.decorative = false,
   });
+
+  /// Variante institucional del Dashboard con anillo de progreso y el isotipo
+  /// original (`assets/images/logo_white.png`) tintado en acento institucional.
+  factory AsgScoreGauge.brand({
+    Key? key,
+    required double score,
+    double size = 104,
+    Color progressColor = AsgColors.gaugeAccent,
+    Color trackColor = const Color(0x26FFFFFF),
+    Color brandTintColor = AsgColors.gaugeAccent,
+    double? strokeWidth,
+    bool decorative = true,
+  }) {
+    return AsgScoreGauge(
+      key: key,
+      score: score,
+      size: size,
+      progressColor: progressColor,
+      trackColor: trackColor,
+      strokeWidth: strokeWidth ?? math.max(6.0, size * 0.065),
+      showScoreText: false,
+      decorative: decorative,
+      centerWidget: Image.asset(
+        'assets/images/logo_white.png',
+        width: size * 0.46,
+        height: size * 0.46,
+        fit: BoxFit.contain,
+        color: brandTintColor,
+        colorBlendMode: BlendMode.srcIn,
+        excludeFromSemantics: true,
+        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+      ),
+    );
+  }
 
   final double score;
   final double size;
   final Color progressColor;
   final Color trackColor;
   final Color textColor;
+  final double? strokeWidth;
+  final Widget? centerWidget;
+  final bool showScoreText;
+  final bool decorative;
 
   @override
   Widget build(BuildContext context) {
-    final normalized = (score / 10).clamp(0.0, 1.0);
-    return Semantics(
-      label: 'Puntuación ${score.toStringAsFixed(1)} de 10',
-      child: SizedBox(
-        width: size,
-        height: size,
+    final hasValidScore = isValidAsgScore(score);
+    final normalized = hasValidScore ? (score / 10.0) : 0.0;
+
+    Widget buildGauge({required double effectiveSize, required Widget inner}) {
+      final resolvedStrokeWidth = strokeWidth ?? (effectiveSize * 0.1);
+      final paintedGauge = SizedBox(
+        width: effectiveSize,
+        height: effectiveSize,
         child: CustomPaint(
-          painter: _ScoreGaugePainter(
+          painter: AsgScoreGaugePainter(
             progress: normalized,
             progressColor: progressColor,
             trackColor: trackColor,
-            strokeWidth: size * 0.1,
+            strokeWidth: resolvedStrokeWidth,
+            showTrack: hasValidScore,
           ),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  score.toStringAsFixed(1),
-                  style: TextStyle(
-                    color: textColor,
-                    fontSize: size * 0.27,
-                    fontWeight: FontWeight.w800,
-                    height: 1,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '/ 10',
-                  style: TextStyle(
-                    color: textColor.withValues(alpha: 0.78),
-                    fontSize: size * 0.13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          child: Center(child: inner),
         ),
-      ),
+      );
+
+      if (decorative) {
+        return ExcludeSemantics(child: paintedGauge);
+      }
+
+      final semanticLabel =
+          hasValidScore
+              ? 'Puntuación ${score.toStringAsFixed(1)} de 10'
+              : 'Puntuación no disponible';
+      return Semantics(
+        label: semanticLabel,
+        excludeSemantics: true,
+        child: paintedGauge,
+      );
+    }
+
+    if (centerWidget != null || !showScoreText) {
+      return buildGauge(
+        effectiveSize: size,
+        inner:
+            hasValidScore
+                ? (centerWidget ?? const SizedBox.shrink())
+                : const SizedBox.shrink(),
+      );
+    }
+
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final rawEffectiveSize = textScale > 1.05 ? size * textScale : size;
+        final effectiveSize =
+            constraints.hasBoundedWidth
+                ? math.min(rawEffectiveSize, constraints.maxWidth)
+                : rawEffectiveSize;
+        final scoreText = hasValidScore ? score.toStringAsFixed(1) : 'N/D';
+        final innerChild = Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              scoreText,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: textColor,
+                fontSize: size * 0.27,
+                fontWeight: FontWeight.w800,
+                height: 1.0,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            if (hasValidScore) ...[
+              const SizedBox(height: 2),
+              Text(
+                '/ 10',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: textColor.withValues(alpha: 0.78),
+                  fontSize: size * 0.13,
+                  fontWeight: FontWeight.w600,
+                  height: 1.1,
+                ),
+              ),
+            ],
+          ],
+        );
+        return buildGauge(effectiveSize: effectiveSize, inner: innerChild);
+      },
     );
   }
 }
 
-class _ScoreGaugePainter extends CustomPainter {
-  const _ScoreGaugePainter({
+/// Pintor del indicador circular de [AsgScoreGauge].
+@visibleForTesting
+class AsgScoreGaugePainter extends CustomPainter {
+  const AsgScoreGaugePainter({
     required this.progress,
     required this.progressColor,
     required this.trackColor,
     required this.strokeWidth,
+    this.showTrack = true,
   });
 
   final double progress;
   final Color progressColor;
   final Color trackColor;
   final double strokeWidth;
+  final bool showTrack;
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (!showTrack) {
+      return;
+    }
+
     final center = size.center(Offset.zero);
-    final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
+    final radius = math.max(
+      0.0,
+      (math.min(size.width, size.height) - strokeWidth) / 2,
+    );
 
     final trackPaint =
         Paint()
@@ -648,7 +876,7 @@ class _ScoreGaugePainter extends CustomPainter {
           ..strokeWidth = strokeWidth;
     canvas.drawCircle(center, radius, trackPaint);
 
-    if (progress > 0) {
+    if (progress > 0 && radius > 0) {
       final arcPaint =
           Paint()
             ..color = progressColor
@@ -666,12 +894,17 @@ class _ScoreGaugePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _ScoreGaugePainter oldDelegate) {
+  bool shouldRepaint(covariant AsgScoreGaugePainter oldDelegate) {
     return oldDelegate.progress != progress ||
         oldDelegate.progressColor != progressColor ||
-        oldDelegate.trackColor != trackColor;
+        oldDelegate.trackColor != trackColor ||
+        oldDelegate.strokeWidth != strokeWidth ||
+        oldDelegate.showTrack != showTrack;
   }
 }
+
+/// Variantes de presentación para [AsgGlobalHeroCard].
+enum AsgGlobalHeroVariant { standard, dashboard }
 
 /// Tarjeta hero institucional compartida por Inicio y Análisis ASG.
 class AsgGlobalHeroCard extends StatelessWidget {
@@ -680,14 +913,207 @@ class AsgGlobalHeroCard extends StatelessWidget {
     required this.result,
     this.periodLabel,
     this.trailingAction,
+    this.variant = AsgGlobalHeroVariant.standard,
+    this.title = 'Desempeño global ASG',
+    this.maxWidthHint,
   });
 
   final EvaluationResult result;
   final String? periodLabel;
   final Widget? trailingAction;
+  final AsgGlobalHeroVariant variant;
+  final String title;
+  final double? maxWidthHint;
 
   @override
   Widget build(BuildContext context) {
+    if (variant == AsgGlobalHeroVariant.dashboard) {
+      return _buildDashboardVariant(context);
+    }
+    return _buildStandardVariant(context);
+  }
+
+  Widget _buildDashboardVariant(BuildContext context) {
+    final hasValidScore = isValidAsgScore(result.globalScore);
+    final formattedScore =
+        hasValidScore ? result.globalScore.toStringAsFixed(1) : 'N/D';
+    final maturityLabel =
+        result.globalMaturityLevel.trim().isNotEmpty
+            ? result.globalMaturityLevel
+            : 'No disponible';
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+
+    Widget buildBody(double maxWidth) {
+      final isCompactCard = maxWidth < 330;
+      final gaugeSize = isCompactCard ? 88.0 : 104.0;
+      final stackGauge = maxWidth < 250 || (textScale > 1.6 && maxWidth < 360);
+      final scoreFontSize = isCompactCard ? 40.0 : 44.0;
+
+      final scoreBlock = Semantics(
+        label:
+            hasValidScore
+                ? 'Puntuación global $formattedScore de 10'
+                : 'Puntuación global no disponible',
+        excludeSemantics: true,
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.end,
+          spacing: AsgSpacing.xs,
+          runSpacing: 2,
+          children: [
+            Text(
+              formattedScore,
+              style: TextStyle(
+                color: AsgColors.textInverse,
+                fontSize: scoreFontSize,
+                fontWeight: FontWeight.w700,
+                height: 1.05,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            if (hasValidScore)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 6),
+                child: Text(
+                  '/10',
+                  style: TextStyle(
+                    color: AsgColors.surfaceBlueSoft,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    height: 1.1,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+
+      final infoColumn = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              color: AsgColors.surfaceBlueSoft,
+              fontSize: AsgTypography.bodySecondarySize,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.3,
+            ),
+          ),
+          const SizedBox(height: AsgSpacing.sm),
+          scoreBlock,
+          const SizedBox(height: AsgSpacing.sm),
+          const Text(
+            'Nivel de madurez',
+            style: TextStyle(
+              color: AsgColors.surfaceBlueSoft,
+              fontSize: AsgTypography.metadataSize,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 6),
+          AsgMaturityBadge(
+            label: maturityLabel,
+            colorHex: result.globalMaturityColor,
+            onDarkBackground: true,
+          ),
+          if (periodLabel != null && periodLabel!.isNotEmpty) ...[
+            const SizedBox(height: AsgSpacing.sm),
+            Text(
+              periodLabel!,
+              style: const TextStyle(
+                color: AsgColors.surfaceBlueSoft,
+                fontSize: AsgTypography.metadataSize,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          if (result.methodologyVersion != null &&
+              result.methodologyVersion!.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Metodología ${result.methodologyVersion}',
+              style: TextStyle(
+                color: AsgColors.surfaceBlueSoft.withValues(alpha: 0.85),
+                fontSize: AsgTypography.metadataSize,
+              ),
+            ),
+          ],
+        ],
+      );
+
+      final Widget mainSection;
+      if (!hasValidScore) {
+        mainSection = infoColumn;
+      } else {
+        final gauge = AsgScoreGauge.brand(
+          score: result.globalScore,
+          size: gaugeSize,
+          decorative: true,
+        );
+
+        mainSection =
+            stackGauge
+                ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    infoColumn,
+                    const SizedBox(height: AsgSpacing.md),
+                    Center(child: gauge),
+                  ],
+                )
+                : Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(child: infoColumn),
+                    const SizedBox(width: AsgSpacing.md),
+                    gauge,
+                  ],
+                );
+      }
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          mainSection,
+          if (trailingAction != null) ...[
+            const SizedBox(height: AsgSpacing.md),
+            Divider(color: Colors.white.withValues(alpha: 0.20), height: 1),
+            const SizedBox(height: AsgSpacing.md),
+            trailingAction!,
+          ],
+        ],
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(AsgSpacing.lg),
+      decoration: BoxDecoration(
+        gradient: AsgGradients.heroCard,
+        borderRadius: BorderRadius.circular(AsgRadii.card),
+        boxShadow: [
+          BoxShadow(
+            color: AsgColors.brandPrimary.withValues(alpha: 0.16),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child:
+          maxWidthHint != null
+              ? buildBody(maxWidthHint!)
+              : LayoutBuilder(
+                builder:
+                    (context, constraints) => buildBody(constraints.maxWidth),
+              ),
+    );
+  }
+
+  Widget _buildStandardVariant(BuildContext context) {
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     return Container(
       padding: const EdgeInsets.all(AsgSpacing.lg),
       decoration: BoxDecoration(
@@ -703,8 +1129,12 @@ class AsgGlobalHeroCard extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isVeryNarrow = constraints.maxWidth < 235;
           final isCompactCard = constraints.maxWidth < 340;
+          final baseGaugeSize = isCompactCard ? 76.0 : 94.0;
+          final estimatedGaugeWidth =
+              textScale > 1.05 ? baseGaugeSize * textScale : baseGaugeSize;
+          final isVeryNarrow =
+              constraints.maxWidth < math.max(235.0, estimatedGaugeWidth + 165);
           final badgeBlock = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -713,6 +1143,7 @@ class AsgGlobalHeroCard extends StatelessWidget {
                   Image.asset(
                     'assets/images/logo_white.png',
                     height: 20,
+                    excludeFromSemantics: true,
                     errorBuilder:
                         (_, __, ___) => const Icon(
                           Icons.eco_rounded,
@@ -721,10 +1152,10 @@ class AsgGlobalHeroCard extends StatelessWidget {
                         ),
                   ),
                   const SizedBox(width: AsgSpacing.sm),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Desempeño global ASG',
-                      style: TextStyle(
+                      title,
+                      style: const TextStyle(
                         color: AsgColors.surfaceBlueSoft,
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
@@ -770,7 +1201,7 @@ class AsgGlobalHeroCard extends StatelessWidget {
 
           final gauge = AsgScoreGauge(
             score: result.globalScore,
-            size: isCompactCard ? 76 : 94,
+            size: baseGaugeSize,
           );
 
           if (isVeryNarrow) {
@@ -798,7 +1229,8 @@ class AsgGlobalHeroCard extends StatelessWidget {
   }
 }
 
-/// Tarjeta KPI de ámbito ASG con color de ámbito separado de `AsgMaturityBadge`.
+/// Tarjeta KPI de ámbito ASG con iconografía semántica, puntuación en azul
+/// institucional, barra de ámbito y `AsgMaturityBadge` independiente.
 class AsgAmbitMetricCard extends StatelessWidget {
   const AsgAmbitMetricCard({
     super.key,
@@ -814,102 +1246,133 @@ class AsgAmbitMetricCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ambitColor = parseAsgColor(ambit.color);
-    final ambitInk = darkenAsgColor(ambitColor, 0.35);
-    final ratio = (ambit.score / 10).clamp(0.0, 1.0);
+    final ambitIcon = resolveAsgAmbitIcon(
+      letter: ambit.letter,
+      name: ambit.ambitName,
+    );
+    final hasValidScore = isValidAsgScore(ambit.score);
+    final formattedScore =
+        hasValidScore ? ambit.score.toStringAsFixed(1) : 'N/D';
+    final ratio = hasValidScore ? (ambit.score / 10.0) : 0.0;
+    final maturityLabel =
+        ambit.maturityLevel.trim().isNotEmpty
+            ? ambit.maturityLevel
+            : 'No disponible';
 
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AsgRadii.card),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(AsgSpacing.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final cardContent = Padding(
+      padding: const EdgeInsets.all(AsgSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+              AsgIconTile(
+                icon: ambitIcon,
+                color: ambitColor,
+                containerSize: 40,
+                iconSize: 20,
+              ),
+              const SizedBox(width: AsgSpacing.md),
+              Expanded(
+                child: Text(
+                  ambit.ambitName,
+                  softWrap: true,
+                  style: const TextStyle(
+                    color: AsgColors.textPrimary,
+                    fontSize: AsgTypography.bodyPrimarySize,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AsgSpacing.md),
+          Semantics(
+            label:
+                hasValidScore
+                    ? 'Puntuación $formattedScore de 10'
+                    : 'Puntuación no disponible',
+            excludeSemantics: true,
+            child: Text.rich(
+              TextSpan(
                 children: [
-                  CircleAvatar(
-                    radius: 17,
-                    backgroundColor: ambitColor.withValues(alpha: 0.14),
-                    child: Text(
-                      ambit.letter,
+                  TextSpan(
+                    text: formattedScore,
+                    style: const TextStyle(
+                      color: AsgColors.brandPrimary,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w700,
+                      height: 1.1,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  if (hasValidScore)
+                    const TextSpan(
+                      text: ' /10',
                       style: TextStyle(
-                        color: ambitInk,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14,
+                        color: AsgColors.textMuted,
+                        fontSize: AsgTypography.bodySecondarySize,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: AsgSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      ambit.ambitName,
-                      style: const TextStyle(
-                        color: AsgColors.textPrimary,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AsgSpacing.sm),
-                  RichText(
-                    text: TextSpan(
-                      children: [
-                        TextSpan(
-                          text: ambit.score.toStringAsFixed(1),
-                          style: TextStyle(
-                            color: ambitInk,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        const TextSpan(
-                          text: '/10',
-                          style: TextStyle(
-                            color: AsgColors.textMuted,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
-              const SizedBox(height: AsgSpacing.sm),
-              ClipRRect(
+            ),
+          ),
+          if (hasValidScore) ...[
+            const SizedBox(height: AsgSpacing.md),
+            ExcludeSemantics(
+              child: ClipRRect(
                 borderRadius: BorderRadius.circular(AsgRadii.pill),
                 child: LinearProgressIndicator(
                   value: ratio,
-                  minHeight: 8,
+                  minHeight: 6,
                   backgroundColor: AsgColors.trackBackground,
                   valueColor: AlwaysStoppedAnimation<Color>(ambitColor),
                 ),
               ),
-              const SizedBox(height: AsgSpacing.sm),
-              AsgMaturityBadge(
-                label: ambit.maturityLevel,
-                colorHex: ambit.maturityColor,
-              ),
-              if (feedbackSummary != null && feedbackSummary!.isNotEmpty) ...[
-                const SizedBox(height: AsgSpacing.sm),
-                Text(
-                  feedbackSummary!,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AsgColors.textSecondary,
-                    fontSize: 12.5,
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ],
+            ),
+          ],
+          const SizedBox(height: AsgSpacing.md),
+          const Text(
+            'Nivel de madurez',
+            style: TextStyle(
+              color: AsgColors.textMuted,
+              fontSize: AsgTypography.metadataSize,
+              fontWeight: FontWeight.w500,
+            ),
           ),
-        ),
+          const SizedBox(height: 6),
+          AsgMaturityBadge(label: maturityLabel, colorHex: ambit.maturityColor),
+          if (feedbackSummary != null && feedbackSummary!.isNotEmpty) ...[
+            const SizedBox(height: AsgSpacing.md),
+            Text(
+              feedbackSummary!,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AsgColors.textSecondary,
+                fontSize: 12.5,
+                height: 1.35,
+              ),
+            ),
+          ],
+        ],
       ),
+    );
+
+    return Card(
+      child:
+          onTap != null
+              ? InkWell(
+                borderRadius: BorderRadius.circular(AsgRadii.card),
+                onTap: onTap,
+                child: cardContent,
+              )
+              : cardContent,
     );
   }
 }
@@ -920,14 +1383,18 @@ class AsgChartCard extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.trailing,
     this.legend,
     required this.chart,
+    this.footer,
   });
 
   final String title;
   final String? subtitle;
+  final Widget? trailing;
   final Widget? legend;
   final Widget chart;
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -936,31 +1403,47 @@ class AsgChartCard extends StatelessWidget {
         padding: const EdgeInsets.all(AsgSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              title,
-              style: const TextStyle(
-                color: AsgColors.brandPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            if (subtitle != null && subtitle!.isNotEmpty) ...[
-              const SizedBox(height: 3),
-              Text(
-                subtitle!,
-                style: const TextStyle(
-                  color: AsgColors.textMuted,
-                  fontSize: 12.5,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          color: AsgColors.brandPrimary,
+                          fontSize: AsgTypography.sectionSize,
+                          fontWeight: FontWeight.w600,
+                          height: 1.3,
+                        ),
+                      ),
+                      if (subtitle != null && subtitle!.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(subtitle!, style: AsgTypography.bodySecondary),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                if (trailing != null) ...[
+                  const SizedBox(width: AsgSpacing.md),
+                  trailing!,
+                ],
+              ],
+            ),
             if (legend != null) ...[
               const SizedBox(height: AsgSpacing.sm),
               legend!,
             ],
             const SizedBox(height: AsgSpacing.md),
             chart,
+            if (footer != null) ...[
+              const SizedBox(height: AsgSpacing.md),
+              footer!,
+            ],
           ],
         ),
       ),

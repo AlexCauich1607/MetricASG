@@ -6,6 +6,7 @@ import 'package:metric_asg/app/theme/asg_theme.dart';
 import 'package:metric_asg/core/session/auth_state.dart';
 import 'package:metric_asg/core/session/company_context.dart';
 import 'package:metric_asg/core/session/session_store.dart';
+import 'package:metric_asg/core/widgets/asg_design_system.dart';
 import 'package:metric_asg/features/analysis/models/evaluation_result.dart';
 import 'package:metric_asg/features/auth/presentation/login_screen.dart';
 import 'package:metric_asg/features/company/models/company_models.dart';
@@ -139,7 +140,9 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Aún no perteneces a una empresa'), findsOneWidget);
+      expect(find.text('Configura tu primera empresa'), findsOneWidget);
+      expect(find.text('Crear una empresa'), findsOneWidget);
+      expect(find.text('Aceptar una invitación'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -221,9 +224,27 @@ void main() {
         await tester.pump();
 
         expect(find.text('8.9'), findsOneWidget);
-        expect(find.text('Ambiental'), findsOneWidget);
-        expect(find.text('Social'), findsOneWidget);
-        expect(find.text('Gobernanza'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AsgAmbitMetricCard),
+            matching: find.text('Ambiental'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(AsgAmbitMetricCard),
+            matching: find.text('Social'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(AsgAmbitMetricCard),
+            matching: find.text('Gobernanza'),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('Acceso de solo lectura'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },

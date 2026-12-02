@@ -35,6 +35,8 @@ class AsgColors {
   // Superficies y acentos institucionales complementarios (Angular SCSS)
   static const Color eyebrowSurface = Color(0xFFE6EFDE);
   static const Color eyebrowBorder = Color(0xFFD3E3C5);
+  static const Color surfaceTintBlue = Color(0xFFF5F8FC);
+  static const Color borderBlueSubtle = Color(0xFFD9E5F1);
   static const Color modalHeaderSurface = Color(0xFFF5F8FC);
   static const Color modalFooterSurface = Color(0xFFF8FAFC);
   static const Color iconMuted = Color(0xFF526E8E);
@@ -52,6 +54,7 @@ class AsgColors {
   static const Color successSurface = Color(0xFFEAF3E3);
   static const Color warning = Color(0xFF805B18);
   static const Color warningSurface = Color(0xFFFFF3DC);
+  static const Color warningBorder = Color(0xFFEFDFBA);
 
   // Fallbacks de ámbitos ASG (respaldados por seed.py; independientes de madurez)
   static const Color ambitEnvironmental = Color(0xFF37AB48);
