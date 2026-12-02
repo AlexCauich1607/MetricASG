@@ -496,7 +496,7 @@ double _measureTextHeight({
 /// (encabezado `#F5F8FC`, cuerpo desplazable `#FFFFFF` y pie `#F8FAFC`),
 /// adaptable a SafeArea, teclado, TextScaler y protección de cierre mientras
 /// [busy] está activo.
-class AppFormDialog extends StatelessWidget {
+class AppFormDialog extends StatefulWidget {
   const AppFormDialog({
     super.key,
     required this.title,
@@ -535,20 +535,31 @@ class AppFormDialog extends StatelessWidget {
   final EdgeInsets? insetPadding;
 
   @override
+  State<AppFormDialog> createState() => _AppFormDialogState();
+}
+
+class _AppFormDialogState extends State<AppFormDialog> {
+  // Conserva la identidad de Element/State (EditableTextState, FocusNode y
+  // conexión IME activa) cuando useIntegralScroll cambia al abrirse el teclado.
+  final GlobalKey _headerKey = GlobalKey();
+  final GlobalKey _bodyKey = GlobalKey();
+  final GlobalKey _footerKey = GlobalKey();
+
+  @override
   Widget build(BuildContext context) {
     final mediaQuery = MediaQuery.of(context);
     final viewportWidth = mediaQuery.size.width;
     final viewInsets = mediaQuery.viewInsets;
     final textScale = mediaQuery.textScaler.scale(1.0);
     final resolvedInsetPadding =
-        insetPadding ??
+        widget.insetPadding ??
         EdgeInsets.symmetric(
           horizontal: viewportWidth < 360 ? AsgSpacing.md : AsgSpacing.lg,
           vertical: AsgSpacing.lg,
         );
 
     return PopScope(
-      canPop: !busy,
+      canPop: !widget.busy,
       child: SafeArea(
         // Dialog aplica MediaQuery.viewInsetsOf(context) una sola vez; cuando
         // el teclado está abierto evitamos sumar además padding.bottom.
@@ -563,8 +574,8 @@ class AppFormDialog extends StatelessWidget {
             builder: (context, constraints) {
               final constrainedWidth =
                   constraints.hasBoundedWidth
-                      ? math.min(maxWidth, constraints.maxWidth)
-                      : maxWidth;
+                      ? math.min(widget.maxWidth, constraints.maxWidth)
+                      : widget.maxWidth;
               final compact = constrainedWidth < 480;
               final stackHeaderSubtitle = constrainedWidth < 400;
               final sectionHorizontalPadding =
@@ -581,11 +592,11 @@ class AppFormDialog extends StatelessWidget {
                 constrainedWidth - (sectionHorizontalPadding * 2) - 2.0,
               );
               final iconReservedWidth =
-                  icon != null
+                  widget.icon != null
                       ? ((compact ? 40.0 : 44.0) + AsgSpacing.md)
                       : 0.0;
               final closeReservedWidth =
-                  showCloseButton
+                  widget.showCloseButton
                       ? (AsgSpacing.xs + AsgInteraction.minTouchTarget)
                       : 0.0;
               final titleMaxWidth = math.max(
@@ -596,17 +607,18 @@ class AppFormDialog extends StatelessWidget {
                   stackHeaderSubtitle ? innerHeaderWidth : titleMaxWidth;
               final textDirection = Directionality.of(context);
               final measuredTitleHeight = _measureTextHeight(
-                text: title,
+                text: widget.title,
                 style: AsgTypography.section,
                 maxWidth: titleMaxWidth,
                 textScaler: mediaQuery.textScaler,
                 textDirection: textDirection,
               );
-              final hasSubtitle = subtitle != null && subtitle!.isNotEmpty;
+              final hasSubtitle =
+                  widget.subtitle != null && widget.subtitle!.isNotEmpty;
               final measuredSubtitleHeight =
                   hasSubtitle
                       ? _measureTextHeight(
-                        text: subtitle!,
+                        text: widget.subtitle!,
                         style: AsgTypography.bodySecondary,
                         maxWidth: subtitleMaxWidth,
                         textScaler: mediaQuery.textScaler,
@@ -614,8 +626,8 @@ class AppFormDialog extends StatelessWidget {
                       )
                       : 0.0;
               final leadingControlsMinHeight = math.max(
-                icon != null ? (compact ? 40.0 : 44.0) : 0.0,
-                showCloseButton ? AsgInteraction.minTouchTarget : 0.0,
+                widget.icon != null ? (compact ? 40.0 : 44.0) : 0.0,
+                widget.showCloseButton ? AsgInteraction.minTouchTarget : 0.0,
               );
               final measuredHeaderHeight =
                   (headerVerticalPadding * 2) +
@@ -640,57 +652,70 @@ class AppFormDialog extends StatelessWidget {
                 maxHeight:
                     constraints.hasBoundedHeight ? constraints.maxHeight : null,
                 textScale: textScale,
-                title: title,
-                subtitle: subtitle,
-                actionCount: actions.length,
-                hasFooterLeading: footerLeading != null,
+                title: widget.title,
+                subtitle: widget.subtitle,
+                actionCount: widget.actions.length,
+                hasFooterLeading: widget.footerLeading != null,
                 measuredHeaderHeight: measuredHeaderHeight,
               );
 
-              final headerRegion = _AppFormDialogHeader(
-                title: title,
-                subtitle: subtitle,
-                icon: icon,
-                iconColor: iconColor,
-                iconBackgroundColor: iconBackgroundColor,
-                compact: compact,
-                stackSubtitleBelowRow: stackHeaderSubtitle,
-                padding: EdgeInsets.symmetric(
-                  horizontal: sectionHorizontalPadding,
-                  vertical: headerVerticalPadding,
+              final headerRegion = KeyedSubtree(
+                key: _headerKey,
+                child: _AppFormDialogHeader(
+                  title: widget.title,
+                  subtitle: widget.subtitle,
+                  icon: widget.icon,
+                  iconColor: widget.iconColor,
+                  iconBackgroundColor: widget.iconBackgroundColor,
+                  compact: compact,
+                  stackSubtitleBelowRow: stackHeaderSubtitle,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: sectionHorizontalPadding,
+                    vertical: headerVerticalPadding,
+                  ),
+                  showCloseButton: widget.showCloseButton,
+                  busy: widget.busy,
+                  onClose:
+                      widget.onClose ??
+                      () => popOwnedModalRouteSafely<void>(context),
                 ),
-                showCloseButton: showCloseButton,
-                busy: busy,
-                onClose:
-                    onClose ?? () => popOwnedModalRouteSafely<void>(context),
               );
 
-              final bodyRegion = Container(
-                key: const ValueKey('app_form_dialog_body'),
-                color: AsgColors.surfaceDefault,
-                padding: EdgeInsets.symmetric(
-                  horizontal: sectionHorizontalPadding,
-                  vertical: bodyVerticalPadding,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    content,
-                    if (errorMessage != null && errorMessage!.isNotEmpty) ...[
-                      const SizedBox(height: AsgSpacing.md),
-                      _AppFormDialogErrorBanner(message: errorMessage!),
+              final bodyRegion = KeyedSubtree(
+                key: _bodyKey,
+                child: Container(
+                  key: const ValueKey('app_form_dialog_body'),
+                  color: AsgColors.surfaceDefault,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: sectionHorizontalPadding,
+                    vertical: bodyVerticalPadding,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      widget.content,
+                      if (widget.errorMessage != null &&
+                          widget.errorMessage!.isNotEmpty) ...[
+                        const SizedBox(height: AsgSpacing.md),
+                        _AppFormDialogErrorBanner(
+                          message: widget.errorMessage!,
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               );
 
-              final footerRegion = _AppFormDialogFooter(
-                leading: footerLeading,
-                actions: actions,
-                padding: EdgeInsets.symmetric(
-                  horizontal: sectionHorizontalPadding,
-                  vertical: footerVerticalPadding,
+              final footerRegion = KeyedSubtree(
+                key: _footerKey,
+                child: _AppFormDialogFooter(
+                  leading: widget.footerLeading,
+                  actions: widget.actions,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: sectionHorizontalPadding,
+                    vertical: footerVerticalPadding,
+                  ),
                 ),
               );
 
@@ -746,7 +771,7 @@ class AppFormDialog extends StatelessWidget {
               }
 
               return ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: maxWidth),
+                constraints: BoxConstraints(maxWidth: widget.maxWidth),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: AsgColors.surfaceDefault,

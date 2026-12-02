@@ -623,14 +623,26 @@ void main() {
           );
           expect(find.text('Sin especificar'), findsOneWidget);
 
-          // Objetivo táctil >= 48 dp.
+          // Objetivo táctil >= 48 dp y sin recorte vertical a 2.0x.
           final dropdownFinder = find.descendant(
             of: find.byKey(const ValueKey('sector_select')),
             matching: find.byType(DropdownButtonFormField<int?>),
           );
+          final dropdownSize = tester.getSize(dropdownFinder);
           expect(
-            tester.getSize(dropdownFinder).height,
+            dropdownSize.height,
             greaterThanOrEqualTo(AsgInteraction.minTouchTarget),
+          );
+          final selectedTextSize = tester.getSize(find.text('Sin especificar'));
+          expect(
+            selectedTextSize.height,
+            greaterThanOrEqualTo(AsgTypography.bodyPrimarySize * 2.0 * 1.35),
+            reason:
+                'Selected text at 2.0x must not be clipped by DropdownButton dense height',
+          );
+          expect(
+            dropdownSize.height,
+            greaterThanOrEqualTo(selectedTextSize.height + 20),
           );
 
           // Validación con valor nulo.

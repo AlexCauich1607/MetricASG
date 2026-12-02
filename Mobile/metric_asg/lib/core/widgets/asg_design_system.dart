@@ -408,6 +408,7 @@ class AsgSelectField<T> extends StatelessWidget {
             validator: validator,
             autovalidateMode: autovalidateMode,
             isExpanded: true,
+            isDense: false,
             itemHeight: null,
             menuMaxHeight: menuMaxHeight,
             dropdownColor: AsgColors.surfaceDefault,

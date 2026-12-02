@@ -3263,6 +3263,139 @@ void main() {
       },
     );
   });
+
+  group('M12.09.7 BUG-MOB-016 landscape keyboard & focus preservation', () {
+    testWidgets(
+      'preserves EditableTextState, FocusNode, text, and IME connection when viewInsets transitions AppFormDialog to integral scroll in 1205x753',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1205, 753));
+        addTearDown(() {
+          tester.view.resetViewInsets();
+          return tester.binding.setSurfaceSize(null);
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionStoreProvider.overrideWithValue(InMemorySessionStore()),
+              authStateProvider.overrideWith((ref) => _TestAuthNotifier(ref)),
+              companyContextProvider.overrideWith(
+                (ref) => _TestCompanyNotifier(ref),
+              ),
+              companyRepositoryProvider.overrideWithValue(
+                _FakeCompanyRepo(dummyClient()),
+              ),
+            ],
+            child: MaterialApp(
+              theme: buildAsgTheme(),
+              home: Builder(
+                builder:
+                    (context) => Scaffold(
+                      body: TextButton(
+                        onPressed: () => showCompanySelectorSheet(context),
+                        child: const Text('Abrir selector'),
+                      ),
+                    ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 1. Abrir CompanySelectorSheet y luego CreateCompanyDialog.
+        await tester.tap(find.text('Abrir selector'));
+        await tester.pumpAndSettle();
+
+        final createSheetBtn = find.text('Crear empresa');
+        await tester.tap(createSheetBtn);
+        await tester.pumpAndSettle();
+        expect(find.byType(CreateCompanyDialog), findsOneWidget);
+
+        // Antes del teclado en 1205x753, usa scroll de 3 regiones.
+        expect(
+          find.byKey(const ValueKey('app_form_dialog_body_scroll')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('app_form_dialog_integral_scroll')),
+          findsNothing,
+        );
+
+        // 2. Enfocar Nombre de la empresa e introducir texto.
+        final editableFinder = find.descendant(
+          of: find.byType(CreateCompanyDialog),
+          matching: find.byType(EditableText),
+        );
+        await tester.tap(editableFinder);
+        await tester.pump();
+        await tester.enterText(editableFinder, 'MetricASG Landscape');
+        await tester.pump();
+
+        final stateBefore = tester.state<EditableTextState>(editableFinder);
+        expect(stateBefore.widget.focusNode.hasFocus, isTrue);
+        expect(tester.testTextInput.isVisible, isTrue);
+
+        // 3. Simular aparición del teclado mediante viewInsets (360 dp).
+        final dpr = tester.view.devicePixelRatio;
+        tester.view.viewInsets = FakeViewPadding(bottom: 360.0 * dpr);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        // 4. Debe transicionar a scroll integral sin desmontar EditableTextState ni cerrar el IME.
+        expect(
+          find.byKey(const ValueKey('app_form_dialog_integral_scroll')),
+          findsOneWidget,
+        );
+        final stateAfter = tester.state<EditableTextState>(editableFinder);
+        expect(
+          identical(stateAfter, stateBefore),
+          isTrue,
+          reason:
+              'AppFormDialog must reparent the same EditableTextState instead of disposing it when switching scroll layout',
+        );
+        expect(stateAfter.widget.focusNode.hasFocus, isTrue);
+        expect(stateAfter.textEditingValue.text, 'MetricASG Landscape');
+        expect(
+          tester.testTextInput.isVisible,
+          isTrue,
+          reason:
+              'IME connection must stay active across viewInsets transition',
+        );
+
+        // 5. Reconstrucciones posteriores mantienen foco, texto y conexión.
+        tester.view.viewInsets = FakeViewPadding(bottom: 380.0 * dpr);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          identical(
+            tester.state<EditableTextState>(editableFinder),
+            stateBefore,
+          ),
+          isTrue,
+        );
+        expect(stateAfter.widget.focusNode.hasFocus, isTrue);
+        expect(tester.testTextInput.isVisible, isTrue);
+
+        // 6. Cierre voluntario del teclado conserva el texto capturado.
+        tester.view.resetViewInsets();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          find.byKey(const ValueKey('app_form_dialog_body_scroll')),
+          findsOneWidget,
+        );
+        expect(
+          identical(
+            tester.state<EditableTextState>(editableFinder),
+            stateBefore,
+          ),
+          isTrue,
+        );
+        expect(stateAfter.textEditingValue.text, 'MetricASG Landscape');
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
 }
 
 class _LifecycleProbeDialog extends StatefulWidget {

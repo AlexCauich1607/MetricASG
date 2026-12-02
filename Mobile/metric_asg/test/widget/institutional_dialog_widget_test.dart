@@ -710,4 +710,171 @@ void main() {
       );
     },
   );
+
+  group('M12.09.7 Responsive matrix & dropdown geometry checks', () {
+    const viewports = <Size>[
+      Size(320, 640),
+      Size(390, 844),
+      Size(753, 1205),
+      Size(1205, 753),
+    ];
+    const scales = <double>[1.0, 1.3, 2.0];
+
+    for (final viewport in viewports) {
+      for (final scale in scales) {
+        testWidgets(
+          'CreateCompanyDialog at ${viewport.width.toInt()}x${viewport.height.toInt()} with ${scale}x preserves focus on keyboard open and renders AsgSelectField without vertical clipping',
+          (tester) async {
+            await tester.binding.setSurfaceSize(viewport);
+            addTearDown(() {
+              tester.view.resetViewInsets();
+              return tester.binding.setSurfaceSize(null);
+            });
+
+            final repo = _LongCatalogCompanyRepo(dummyClient());
+
+            await tester.pumpWidget(
+              ProviderScope(
+                overrides: [
+                  sessionStoreProvider.overrideWithValue(
+                    InMemorySessionStore(),
+                  ),
+                  companyRepositoryProvider.overrideWithValue(repo),
+                ],
+                child: MaterialApp(
+                  theme: buildAsgTheme(),
+                  builder:
+                      (context, child) => MediaQuery(
+                        data: MediaQuery.of(
+                          context,
+                        ).copyWith(textScaler: TextScaler.linear(scale)),
+                        child: child!,
+                      ),
+                  home: Builder(
+                    builder:
+                        (context) => Scaffold(
+                          body: Center(
+                            child: TextButton(
+                              onPressed:
+                                  () => showAppFormDialog<int>(
+                                    context: context,
+                                    builder: (_) => const CreateCompanyDialog(),
+                                  ),
+                              child: const Text('Abrir diálogo'),
+                            ),
+                          ),
+                        ),
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            await tester.tap(find.text('Abrir diálogo'));
+            await tester.pumpAndSettle();
+
+            expect(find.byType(CreateCompanyDialog), findsOneWidget);
+
+            // 1. Verificar geometría de ambos AsgSelectField sin recorte vertical.
+            final dropdowns = find.descendant(
+              of: find.byType(CreateCompanyDialog),
+              matching: find.byType(DropdownButtonFormField<int?>),
+            );
+            expect(dropdowns, findsNWidgets(2));
+
+            final minExpectedTextHeight =
+                AsgTypography.bodyPrimarySize * scale * 1.35;
+            final placeholderTexts = find.descendant(
+              of: find.byType(CreateCompanyDialog),
+              matching: find.text('Sin especificar'),
+            );
+            expect(placeholderTexts, findsNWidgets(2));
+
+            for (var i = 0; i < 2; i++) {
+              final dropdownSize = tester.getSize(dropdowns.at(i));
+              final textSize = tester.getSize(placeholderTexts.at(i));
+              expect(
+                dropdownSize.height,
+                greaterThanOrEqualTo(AsgInteraction.minTouchTarget),
+              );
+              expect(
+                textSize.height,
+                greaterThanOrEqualTo(minExpectedTextHeight),
+                reason:
+                    'Selected text height must not be clipped at ${scale}x on ${viewport.width}x${viewport.height}',
+              );
+              expect(
+                dropdownSize.height,
+                greaterThanOrEqualTo(textSize.height + 20),
+              );
+            }
+
+            // 2. Enfocar Nombre de la empresa, escribir y abrir teclado (viewInsets).
+            final editable = find.descendant(
+              of: find.byType(CreateCompanyDialog),
+              matching: find.byType(EditableText),
+            );
+            await tester.ensureVisible(editable);
+            await tester.tap(editable);
+            await tester.pump();
+            await tester.enterText(editable, 'Empresa Matriz');
+            await tester.pump();
+
+            final stateBefore = tester.state<EditableTextState>(editable);
+            expect(stateBefore.widget.focusNode.hasFocus, isTrue);
+
+            final dpr = tester.view.devicePixelRatio;
+            tester.view.viewInsets = FakeViewPadding(
+              bottom: (viewport.height * 0.45) * dpr,
+            );
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 100));
+
+            final stateAfter = tester.state<EditableTextState>(editable);
+            expect(identical(stateAfter, stateBefore), isTrue);
+            expect(stateAfter.widget.focusNode.hasFocus, isTrue);
+            expect(stateAfter.textEditingValue.text, 'Empresa Matriz');
+
+            // 3. Cerrar teclado y seleccionar opción larga de catálogo sin recorte.
+            tester.view.resetViewInsets();
+            await tester.pumpAndSettle();
+
+            await tester.ensureVisible(dropdowns.first);
+            await tester.tap(dropdowns.first);
+            await tester.pumpAndSettle();
+
+            const longSector =
+                'Manufactura industrial avanzada, cadena de suministro sostenible y economía circular regional';
+            await tester.tap(find.text(longSector).last);
+            await tester.pumpAndSettle();
+
+            final selectedLongText = find.descendant(
+              of: dropdowns.first,
+              matching: find.text(longSector),
+            );
+            expect(selectedLongText, findsOneWidget);
+            final longTextSize = tester.getSize(selectedLongText);
+            final updatedDropdownSize = tester.getSize(dropdowns.first);
+            expect(
+              longTextSize.height,
+              greaterThanOrEqualTo(minExpectedTextHeight),
+            );
+            expect(
+              updatedDropdownSize.height,
+              greaterThanOrEqualTo(longTextSize.height + 20),
+            );
+
+            // 4. Botón principal accesible tras desplazamiento.
+            final submitBtn = find.descendant(
+              of: find.byType(CreateCompanyDialog),
+              matching: find.byWidgetPredicate((w) => w is FilledButton),
+            );
+            await tester.ensureVisible(submitBtn);
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
+    }
+  });
 }
