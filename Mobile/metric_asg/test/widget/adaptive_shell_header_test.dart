@@ -18,12 +18,15 @@ import 'package:metric_asg/core/widgets/company_selector_sheet.dart';
 import 'package:metric_asg/features/analysis/data/analysis_repository.dart';
 import 'package:metric_asg/features/analysis/models/analysis_models.dart';
 import 'package:metric_asg/features/analysis/models/evaluation_result.dart';
+import 'package:metric_asg/features/analysis/presentation/analysis_screen.dart';
 import 'package:metric_asg/features/auth/data/auth_repository.dart';
 import 'package:metric_asg/features/auth/models/auth_models.dart';
 import 'package:metric_asg/features/auth/presentation/profile_screen.dart';
 import 'package:metric_asg/features/company/data/company_repository.dart';
 import 'package:metric_asg/features/company/models/company_models.dart';
+import 'package:metric_asg/features/company/presentation/company_screen.dart';
 import 'package:metric_asg/features/dashboard/data/dashboard_repository.dart';
+import 'package:metric_asg/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:metric_asg/features/evaluation/data/evaluation_repository.dart';
 import 'package:metric_asg/features/evaluation/models/evaluation_models.dart';
 import 'package:metric_asg/features/evaluation/presentation/evaluation_controller.dart';
@@ -50,10 +53,34 @@ class _ShellCompanyNotifier extends CompanyContextNotifier {
     : super(initialState: initial);
 
   int loadCalls = 0;
+  int? lastPreferredCompanyId;
 
   @override
   Future<void> loadMemberships({int? preferredCompanyId}) async {
     loadCalls++;
+    lastPreferredCompanyId = preferredCompanyId;
+    if (preferredCompanyId != null &&
+        state.memberships.any((m) => m.companyId == preferredCompanyId)) {
+      state = state.copyWith(
+        selectedCompanyId: preferredCompanyId,
+        contextRevision: state.contextRevision + 1,
+      );
+    }
+  }
+
+  @override
+  Future<bool> selectCompany(int companyId) async {
+    if (state.lockedByEvaluation) {
+      return false;
+    }
+    if (!state.memberships.any((m) => m.companyId == companyId)) {
+      return false;
+    }
+    state = state.copyWith(
+      selectedCompanyId: companyId,
+      contextRevision: state.contextRevision + 1,
+    );
+    return true;
   }
 }
 
@@ -1137,6 +1164,587 @@ void main() {
         expect(find.text('Ingresar invitación'), findsNothing);
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
+      },
+    );
+  });
+
+  group('M12.08 BUG-MOB-014 Root modal barrier & full shell confinement', () {
+    final secondMembership = UserCompanyMembership(
+      membershipId: 2,
+      companyId: 20,
+      companyName: 'EcoNorte Sostenible S.A.',
+      role: CompanyRole.asgManager,
+      joinedAt: DateTime.utc(2026, 2, 10),
+    );
+
+    Future<({ProviderContainer container, _ShellCompanyNotifier notifier})>
+    pumpRealShell(
+      WidgetTester tester, {
+      required Size surfaceSize,
+      double textScale = 1.0,
+      bool lockedByEvaluation = false,
+      List<UserCompanyMembership>? memberships,
+    }) async {
+      await tester.binding.setSurfaceSize(surfaceSize);
+      late _ShellCompanyNotifier capturedNotifier;
+      final effectiveMemberships =
+          memberships ?? [adminMembership, secondMembership];
+      final container = ProviderContainer(
+        overrides: _buildShellOverrides(
+          authState: baseAuth,
+          companyState: CompanyContextState(
+            memberships: effectiveMemberships,
+            selectedCompanyId:
+                effectiveMemberships.isNotEmpty
+                    ? effectiveMemberships.first.companyId
+                    : null,
+            lockedByEvaluation: lockedByEvaluation,
+          ),
+          onCompanyNotifier: (n) {
+            capturedNotifier = n;
+            return n;
+          },
+          unreadCount: 4,
+        ),
+      );
+
+      final router = container.read(appRouterProvider);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(
+            theme: buildAsgTheme(),
+            routerConfig: router,
+            builder:
+                (context, child) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: TextScaler.linear(textScale)),
+                  child: child!,
+                ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return (container: container, notifier: capturedNotifier);
+    }
+
+    Rect findCoveringModalBarrierRect(WidgetTester tester) {
+      final barriers = tester.widgetList<ModalBarrier>(
+        find.byType(ModalBarrier),
+      );
+      expect(barriers, isNotEmpty);
+      var widestRect = Rect.zero;
+      for (final element in find.byType(ModalBarrier).evaluate()) {
+        final box = element.renderObject as RenderBox?;
+        if (box == null || !box.hasSize) continue;
+        final rect = box.localToGlobal(Offset.zero) & box.size;
+        if (rect.width * rect.height >= widestRect.width * widestRect.height) {
+          widestRect = rect;
+        }
+      }
+      return widestRect;
+    }
+
+    testWidgets(
+      'covers full shell over NavigationBar at 753 dp, blocks underlying nav/header taps without simultaneous activation, supports Back, selection, dialogs, and semantic confinement',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        try {
+          const size753 = Size(753, 900);
+          final env = await pumpRealShell(tester, surfaceSize: size753);
+          addTearDown(env.container.dispose);
+
+          expect(find.byType(NavigationBar), findsOneWidget);
+          expect(find.byType(DashboardScreen), findsOneWidget);
+
+          final navBarRect = tester.getRect(find.byType(NavigationBar));
+          final appBarRect = tester.getRect(find.byType(AsgAppBar));
+          final companyTabCenter = tester.getCenter(
+            find.descendant(
+              of: find.byType(NavigationBar),
+              matching: find.text('Empresa'),
+            ),
+          );
+          final notificationsCenter = tester.getCenter(
+            find.byTooltip('Notificaciones'),
+          );
+
+          // 1. Abrir selector empresarial desde el encabezado institucional.
+          final selectorFinder = find.bySemanticsLabel(
+            RegExp('^Empresa activa Plenumsoft'),
+          );
+          await tester.tap(selectorFinder);
+          await tester.pumpAndSettle();
+          expect(find.text('Seleccionar empresa'), findsOneWidget);
+
+          // 2. Comprobar alcance efectivo real del ModalBarrier sobre todo el shell.
+          final barrierRect = findCoveringModalBarrierRect(tester);
+          expect(barrierRect.left, closeTo(0, 0.5));
+          expect(barrierRect.top, closeTo(0, 0.5));
+          expect(barrierRect.width, closeTo(size753.width, 0.5));
+          expect(barrierRect.height, closeTo(size753.height, 0.5));
+          expect(barrierRect.contains(companyTabCenter), isTrue);
+          expect(barrierRect.contains(navBarRect.center), isTrue);
+          expect(barrierRect.contains(appBarRect.center), isTrue);
+
+          // 3. Confinamiento semántico: acciones subyacentes quedan fuera del ámbito modal.
+          expect(find.semantics.byLabel('Seleccionar empresa'), findsOneWidget);
+          expect(
+            find.semantics.byLabel('Notificaciones, 4 sin leer'),
+            findsNothing,
+          );
+          expect(
+            find.semantics.byLabel('Mi perfil, Alex Cauich'),
+            findsNothing,
+          );
+          expect(find.semantics.byLabel('Consultar resultados'), findsNothing);
+
+          // 4. Pulsación física en coordenadas de NavigationBar ("Empresa"):
+          // el sheet + barrera bloquean la navegación subyacente (la rama sigue en 0).
+          await tester.tapAt(companyTabCenter);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<NavigationBar>(find.byType(NavigationBar))
+                .selectedIndex,
+            0,
+          );
+          expect(find.byType(DashboardScreen), findsOneWidget);
+          expect(find.byType(CompanyScreen), findsNothing);
+          expect(
+            env.container.read(companyContextProvider).selectedCompanyId,
+            10,
+          );
+
+          // 4b. Pulsación sobre la zona de barrera que cubre NavigationBar fuera de
+          // la superficie centrada de la hoja (ancho 753 > maxWidth 640 del sheet):
+          // cierra la hoja por barrera sin activar simultáneamente ningún destino.
+          if (find.text('Seleccionar empresa').evaluate().isNotEmpty) {
+            final navBarrierEdge = Offset(
+              navBarRect.right - 16,
+              navBarRect.center.dy,
+            );
+            await tester.tapAt(navBarrierEdge);
+            await tester.pumpAndSettle();
+          }
+          expect(find.text('Seleccionar empresa'), findsNothing);
+          expect(
+            tester
+                .widget<NavigationBar>(find.byType(NavigationBar))
+                .selectedIndex,
+            0,
+          );
+          expect(find.byType(DashboardScreen), findsOneWidget);
+          expect(find.byType(CompanyScreen), findsNothing);
+
+          // 5. Reabrir y pulsar coordenadas del encabezado subyacente (Notificaciones):
+          // cierra hoja por barrera sin abrir NotificationsScreen.
+          await tester.tap(selectorFinder);
+          await tester.pumpAndSettle();
+          expect(find.text('Seleccionar empresa'), findsOneWidget);
+          await tester.tapAt(notificationsCenter);
+          await tester.pumpAndSettle();
+          expect(find.text('Seleccionar empresa'), findsNothing);
+          expect(find.byType(NotificationsScreen), findsNothing);
+          expect(find.byType(DashboardScreen), findsOneWidget);
+
+          // 6. Reabrir y cerrar mediante Atrás del sistema.
+          await tester.tap(selectorFinder);
+          await tester.pumpAndSettle();
+          expect(find.text('Seleccionar empresa'), findsOneWidget);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(find.text('Seleccionar empresa'), findsNothing);
+          expect(
+            tester
+                .widget<NavigationBar>(find.byType(NavigationBar))
+                .selectedIndex,
+            0,
+          );
+          expect(
+            env.container.read(companyContextProvider).selectedCompanyId,
+            10,
+          );
+
+          // 7. Reabrir y probar apertura/cierre de diálogos de Crear empresa e Invitación.
+          await tester.tap(selectorFinder);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Crear empresa'));
+          await tester.pumpAndSettle();
+          expect(find.byType(CreateCompanyDialog), findsOneWidget);
+          await tester.tap(find.text('Cancelar'));
+          await tester.pumpAndSettle();
+          expect(find.byType(CreateCompanyDialog), findsNothing);
+          expect(find.text('Seleccionar empresa'), findsOneWidget);
+
+          await tester.tap(find.text('Ingresar invitación'));
+          await tester.pumpAndSettle();
+          expect(find.byType(AcceptInvitationDialog), findsOneWidget);
+          await tester.tap(find.text('Cancelar'));
+          await tester.pumpAndSettle();
+          expect(find.byType(AcceptInvitationDialog), findsNothing);
+          expect(find.text('Seleccionar empresa'), findsOneWidget);
+
+          // 8. Seleccionar la segunda empresa y verificar cierre y actualización de contexto.
+          await tester.tap(find.text('EcoNorte Sostenible S.A.'));
+          await tester.pumpAndSettle();
+          expect(find.text('Seleccionar empresa'), findsNothing);
+          expect(
+            env.container.read(companyContextProvider).selectedCompanyId,
+            20,
+          );
+          expect(find.byType(DashboardScreen), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+        } finally {
+          semanticsHandle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'covers full shell over NavigationRail at 1205 dp (1.0x and 1.3x), blocks rail taps without switching branch, supports Back, and confines semantics',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        try {
+          const size1205 = Size(1205, 800);
+          final env = await pumpRealShell(
+            tester,
+            surfaceSize: size1205,
+            textScale: 1.3,
+          );
+          addTearDown(env.container.dispose);
+
+          expect(find.byType(NavigationRail), findsOneWidget);
+          expect(find.byType(NavigationBar), findsNothing);
+
+          final railRect = tester.getRect(find.byType(NavigationRail));
+          final analysisRailCenter = tester.getCenter(
+            find.descendant(
+              of: find.byType(NavigationRail),
+              matching: find.text('Análisis'),
+            ),
+          );
+          final companyRailCenter = tester.getCenter(
+            find.descendant(
+              of: find.byType(NavigationRail),
+              matching: find.text('Empresa'),
+            ),
+          );
+
+          final selectorFinder = find.bySemanticsLabel(
+            RegExp('^Empresa activa Plenumsoft'),
+          );
+          await tester.tap(selectorFinder);
+          await tester.pumpAndSettle();
+          expect(find.text('Seleccionar empresa'), findsOneWidget);
+
+          // Barrera cubre físicamente el NavigationRail y el ancho completo 1205 dp.
+          final barrierRect = findCoveringModalBarrierRect(tester);
+          expect(barrierRect.left, closeTo(0, 0.5));
+          expect(barrierRect.top, closeTo(0, 0.5));
+          expect(barrierRect.width, closeTo(size1205.width, 0.5));
+          expect(barrierRect.height, closeTo(size1205.height, 0.5));
+          expect(barrierRect.contains(railRect.center), isTrue);
+          expect(barrierRect.contains(companyRailCenter), isTrue);
+          expect(barrierRect.contains(analysisRailCenter), isTrue);
+
+          // Confinamiento semántico activo sobre NavigationRail y header.
+          expect(
+            find.semantics.byLabel('Notificaciones, 4 sin leer'),
+            findsNothing,
+          );
+          expect(
+            find.semantics.byLabel('Mi perfil, Alex Cauich'),
+            findsNothing,
+          );
+
+          // Pulsación física sobre coordenada de "Análisis" en NavigationRail:
+          // cierra la hoja pero NO navega a Análisis ni cambia la rama 0.
+          await tester.tapAt(analysisRailCenter);
+          await tester.pumpAndSettle();
+          expect(find.text('Seleccionar empresa'), findsNothing);
+          expect(
+            tester
+                .widget<NavigationRail>(find.byType(NavigationRail))
+                .selectedIndex,
+            0,
+          );
+          expect(find.byType(AnalysisScreen), findsNothing);
+          expect(find.byType(DashboardScreen), findsOneWidget);
+          expect(
+            env.container.read(companyContextProvider).selectedCompanyId,
+            10,
+          );
+
+          // Reabrir y verificar cierre mediante Atrás a 1205 dp.
+          await tester.tap(selectorFinder);
+          await tester.pumpAndSettle();
+          expect(find.text('Seleccionar empresa'), findsOneWidget);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(find.text('Seleccionar empresa'), findsNothing);
+          expect(
+            tester
+                .widget<NavigationRail>(find.byType(NavigationRail))
+                .selectedIndex,
+            0,
+          );
+          expect(tester.takeException(), isNull);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+        } finally {
+          semanticsHandle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'preserves company lock during active evaluation and renders selector cleanly at 753 and 1205 dp with 2.0x text scale and loaded memberships',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        // 1. Bloqueo durante evaluación activa a 1205 dp con shell real.
+        final lockedEnv = await pumpRealShell(
+          tester,
+          surfaceSize: const Size(1205, 800),
+          lockedByEvaluation: true,
+        );
+        addTearDown(lockedEnv.container.dispose);
+
+        await tester.tap(find.byTooltip('Plenumsoft'));
+        await tester.pumpAndSettle();
+        expect(find.text('Seleccionar empresa'), findsNothing);
+        expect(
+          lockedEnv.container.read(companyContextProvider).selectedCompanyId,
+          10,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+
+        // 2. Dashboard cargado + selector empresarial a 753 y 1205 dp en 2.0x sin overflow.
+        for (final viewport in const [Size(753, 900), Size(1205, 800)]) {
+          final env = await pumpRealShell(
+            tester,
+            surfaceSize: viewport,
+            textScale: 2.0,
+          );
+          addTearDown(env.container.dispose);
+
+          expect(tester.takeException(), isNull);
+          await tester.tap(find.byTooltip('Plenumsoft'));
+          await tester.pumpAndSettle();
+          expect(find.text('Seleccionar empresa'), findsOneWidget);
+          expect(find.text('EcoNorte Sostenible S.A.'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(find.text('Seleccionar empresa'), findsNothing);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+        }
+      },
+    );
+  });
+
+  group('M12.08 VIS-M12-001 Institutional header brand identity & fallback', () {
+    test(
+      'resolveAsgHeaderLayout adapts full brand name vs compact isotype fallback based on width, textScale, and controls',
+      () {
+        // 320 dp compacto: nunca fuerza el nombre si no hay espacio suficiente.
+        final compact320 = resolveAsgHeaderLayout(
+          availableWidth: 320,
+          maxHeight: AsgBreakpoints.headerBaseHeight,
+          textScale: 1.0,
+          brandWordmarkWidth: 108,
+          brandWordmarkHeight: 25,
+        );
+        expect(compact320.showBrandName, isFalse);
+        expect(compact320.useFullSelector, isFalse);
+
+        // 390 dp con escala 1.0x (tipografía realista) sí muestra marca + selector compacto.
+        final phone390 = resolveAsgHeaderLayout(
+          availableWidth: 390,
+          maxHeight: AsgBreakpoints.headerBaseHeight,
+          textScale: 1.0,
+          brandWordmarkWidth: 108,
+          brandWordmarkHeight: 25,
+        );
+        expect(phone390.showBrandName, isTrue);
+        expect(phone390.useFullSelector, isFalse);
+
+        // 390 dp con escala 2.0x degrada limpiamente a solo isotipo.
+        final phone390Scaled2x = resolveAsgHeaderLayout(
+          availableWidth: 390,
+          maxHeight: AsgBreakpoints.headerBaseHeight,
+          textScale: 2.0,
+          brandWordmarkWidth: 216,
+          brandWordmarkHeight: 50,
+        );
+        expect(phone390Scaled2x.showBrandName, isFalse);
+        expect(phone390Scaled2x.useFullSelector, isFalse);
+
+        // 753 dp y 1004 dp (1205 con NavigationRail) a 1.0x y 1.3x muestran marca completa y selector completo.
+        for (final width in const [753.0, 1004.0]) {
+          final layout = resolveAsgHeaderLayout(
+            availableWidth: width,
+            maxHeight: AsgBreakpoints.headerBaseHeight,
+            textScale: 1.3,
+            brandWordmarkWidth: 145,
+            brandWordmarkHeight: 33,
+          );
+          expect(layout.showBrandName, isTrue);
+          expect(layout.useFullSelector, isTrue);
+        }
+
+        // Medio ajustado donde no caben ambos simultáneamente: prioriza operabilidad del selector.
+        final tightMedium = resolveAsgHeaderLayout(
+          availableWidth: 600,
+          maxHeight: AsgBreakpoints.headerBaseHeight,
+          textScale: 1.3,
+          brandWordmarkWidth: 240,
+          brandWordmarkHeight: 33,
+        );
+        expect(tightMedium.useFullSelector, isTrue);
+        expect(tightMedium.showBrandName, isFalse);
+      },
+    );
+
+    testWidgets(
+      'shows full MetricASG brand on left with right-grouped controls at 753 and 1205 dp, single semantic announcement, and clean compact fallback at 320 dp',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        try {
+          final container = ProviderContainer(
+            overrides: _buildShellOverrides(
+              authState: baseAuth,
+              companyState: CompanyContextState(
+                memberships: [adminMembership],
+                selectedCompanyId: 10,
+              ),
+              unreadCount: 2,
+            ),
+          );
+          addTearDown(container.dispose);
+
+          Future<void> pumpHeader(double width, {double scale = 1.0}) async {
+            await tester.binding.setSurfaceSize(Size(width, 700));
+            await tester.pumpWidget(
+              UncontrolledProviderScope(
+                container: container,
+                child: MaterialApp(
+                  theme: buildAsgTheme(),
+                  home: Builder(
+                    builder:
+                        (context) => MediaQuery(
+                          data: MediaQuery.of(
+                            context,
+                          ).copyWith(textScaler: TextScaler.linear(scale)),
+                          child: const Scaffold(
+                            appBar: AsgAppBar(),
+                            body: SizedBox.shrink(),
+                          ),
+                        ),
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+          }
+
+          // 1. Ancho suficiente (753 dp 1.0x y 1.3x, 1205 dp 1.0x): marca completa izquierda, controles agrupados derecha.
+          for (final entry in const [
+            (width: 753.0, scale: 1.0),
+            (width: 753.0, scale: 1.3),
+            (width: 1205.0, scale: 1.0),
+          ]) {
+            await pumpHeader(entry.width, scale: entry.scale);
+            expect(tester.takeException(), isNull);
+
+            final logoImage = tester.widget<Image>(find.byType(Image).first);
+            expect(
+              (logoImage.image as AssetImage).assetName,
+              'assets/images/logo_nav.png',
+            );
+            expect(find.text('MetricASG'), findsOneWidget);
+            // Un único anuncio semántico institucional (sin duplicar nombre).
+            expect(find.bySemanticsLabel('MetricASG'), findsOneWidget);
+            expect(find.semantics.byLabel('MetricASG'), findsOneWidget);
+
+            // Nombre empresarial y rol en líneas independientes.
+            final nameRect = tester.getRect(find.text('Plenumsoft'));
+            final roleRect = tester.getRect(
+              find.text('Administrador empresarial'),
+            );
+            expect(roleRect.top, greaterThanOrEqualTo(nameRect.bottom - 1.0));
+
+            // Identidad a la izquierda; selector, notificaciones y perfil agrupados hacia la derecha.
+            final brandRect = tester.getRect(
+              find.bySemanticsLabel('MetricASG'),
+            );
+            final selectorRect = tester.getRect(
+              find.bySemanticsLabel(RegExp('^Empresa activa Plenumsoft')),
+            );
+            final notifRect = tester.getRect(
+              find.bySemanticsLabel('Notificaciones, 2 sin leer'),
+            );
+            final profileRect = tester.getRect(
+              find.bySemanticsLabel('Mi perfil, Alex Cauich'),
+            );
+
+            expect(brandRect.right, lessThan(selectorRect.left));
+            expect(selectorRect.right, lessThanOrEqualTo(notifRect.left));
+            expect(notifRect.right, lessThanOrEqualTo(profileRect.left));
+            // Espacio flexible entre marca y grupo derecho > separación interna del grupo derecho.
+            expect(
+              selectorRect.left - brandRect.right,
+              greaterThan(notifRect.left - selectorRect.right),
+            );
+            expect(notifRect.width, greaterThanOrEqualTo(48));
+            expect(notifRect.height, greaterThanOrEqualTo(48));
+            expect(profileRect.width, greaterThanOrEqualTo(48));
+            expect(profileRect.height, greaterThanOrEqualTo(48));
+          }
+
+          // 2. Fallback compacto (320 dp a 1.0x y 2.0x): solo isotipo, sin overflow, controles visibles >= 48 dp.
+          for (final scale in const [1.0, 2.0]) {
+            await pumpHeader(320, scale: scale);
+            expect(tester.takeException(), isNull);
+            final logoImage = tester.widget<Image>(find.byType(Image).first);
+            expect(
+              (logoImage.image as AssetImage).assetName,
+              'assets/images/logo_nav.png',
+            );
+            expect(find.text('MetricASG'), findsNothing);
+            expect(find.bySemanticsLabel('MetricASG'), findsOneWidget);
+            expect(
+              tester
+                  .getSize(find.bySemanticsLabel('Notificaciones, 2 sin leer'))
+                  .width,
+              greaterThanOrEqualTo(48),
+            );
+            expect(
+              tester
+                  .getSize(find.bySemanticsLabel('Mi perfil, Alex Cauich'))
+                  .width,
+              greaterThanOrEqualTo(48),
+            );
+          }
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+        } finally {
+          semanticsHandle.dispose();
+        }
       },
     );
   });

@@ -333,6 +333,7 @@ class _DashboardContent extends StatelessWidget {
       style: OutlinedButton.styleFrom(
         backgroundColor: Colors.white.withValues(alpha: 0.08),
         foregroundColor: AsgColors.textInverse,
+        iconColor: AsgColors.textInverse,
         side: BorderSide(color: Colors.white.withValues(alpha: 0.22)),
         minimumSize: const Size(double.infinity, AsgShadows.minTouchTarget),
         padding: const EdgeInsets.symmetric(
@@ -346,7 +347,11 @@ class _DashboardContent extends StatelessWidget {
         children: [
           Flexible(child: Text('Consultar resultados')),
           SizedBox(width: AsgSpacing.sm),
-          Icon(Icons.arrow_forward_rounded, size: 18),
+          Icon(
+            Icons.arrow_forward_rounded,
+            size: 18,
+            color: AsgColors.textInverse,
+          ),
         ],
       ),
     );
@@ -450,7 +455,10 @@ class _DashboardKpiSection extends StatelessWidget {
                   SizedBox(width: gap),
                   Expanded(
                     flex: kDashboardAmbitFlex,
-                    child: AsgAmbitMetricCard(ambit: ambit),
+                    child: AsgAmbitMetricCard(
+                      ambit: ambit,
+                      expandVerticalDistribution: true,
+                    ),
                   ),
                 ],
               ],

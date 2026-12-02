@@ -1770,4 +1770,310 @@ void main() {
       },
     );
   });
+
+  group('M12.08 VIS-M12-002 Hero CTA arrow icon effective contrast', () {
+    testWidgets(
+      'renders Consultar resultados arrow icon with light foreground color meeting >= 3:1 contrast against hero CTA surface',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(753, 840));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          wrapDashboard(scopeKey: const ValueKey('cta_icon_contrast_scope')),
+        );
+        await tester.pumpAndSettle();
+
+        final ctaButtonFinder = find.ancestor(
+          of: find.text('Consultar resultados'),
+          matching: find.byType(OutlinedButton),
+        );
+        expect(ctaButtonFinder, findsOneWidget);
+
+        final ctaButton = tester.widget<OutlinedButton>(ctaButtonFinder);
+        expect(
+          ctaButton.style?.iconColor?.resolve(const <WidgetState>{}),
+          AsgColors.textInverse,
+        );
+
+        final arrowIconFinder = find.descendant(
+          of: ctaButtonFinder,
+          matching: find.byIcon(Icons.arrow_forward_rounded),
+        );
+        expect(arrowIconFinder, findsOneWidget);
+
+        // Inspecciona el color efectivo renderizado del glifo (RichText interno del Icon),
+        // no únicamente el token nominal del tema.
+        final iconRichText = tester.widget<RichText>(
+          find.descendant(of: arrowIconFinder, matching: find.byType(RichText)),
+        );
+        final renderedIconColor = iconRichText.text.style?.color;
+        expect(renderedIconColor, isNotNull);
+        expect(renderedIconColor, AsgColors.textInverse);
+        expect(renderedIconColor, isNot(AsgColors.brandPrimary));
+
+        // Valida contraste >= 3.0:1 frente a la superficie efectiva del CTA sobre todo el gradiente hero.
+        final ctaOverlay = Colors.white.withValues(alpha: 0.08);
+        final gradientStops = <Color>[
+          AsgColors.brandPrimary,
+          Color.lerp(AsgColors.brandPrimary, AsgColors.brandNavyLight, 0.5)!,
+          AsgColors.brandNavyLight,
+        ];
+        for (final stop in gradientStops) {
+          final effectiveButtonSurface = compositeOver(ctaOverlay, stop);
+          final contrast = calculateContrastRatio(
+            renderedIconColor!,
+            effectiveButtonSurface,
+          );
+          expect(
+            contrast,
+            greaterThanOrEqualTo(3.0),
+            reason: 'CTA arrow contrast ($contrast) below 3:1 over stop $stop',
+          );
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
+  group('M12.08 VIS-M12-003 Ambit card vertical distribution in fourCardRow', () {
+    testWidgets(
+      'aligns all four cards evenly and distributes internal ambit blocks without dead bottom space in fourCardRow (1205 dp, 1.0x and 1.3x)',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        for (final scale in const [1.0, 1.3]) {
+          await tester.binding.setSurfaceSize(const Size(1205, 900));
+          await tester.pumpWidget(
+            wrapDashboard(
+              scopeKey: ValueKey('four_row_geometry_$scale'),
+              textScale: scale,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.byKey(const ValueKey('dashboard_kpi_four_row')),
+            findsOneWidget,
+          );
+
+          final heroRect = tester.getRect(find.byType(AsgGlobalHeroCard));
+          for (var i = 0; i < 3; i++) {
+            final cardFinder = find.byType(AsgAmbitMetricCard).at(i);
+            final cardWidget = tester.widget<AsgAmbitMetricCard>(cardFinder);
+            expect(cardWidget.expandVerticalDistribution, isTrue);
+
+            final cardRect = tester.getRect(cardFinder);
+            // Alineación exterior uniforme con el hero global.
+            expect(cardRect.top, closeTo(heroRect.top, 0.5));
+            expect(cardRect.bottom, closeTo(heroRect.bottom, 0.5));
+            expect(cardRect.height, closeTo(heroRect.height, 0.5));
+
+            // Geometría interna: encabezado arriba, puntuación+barra al centro y madurez al fondo.
+            final headerRect = tester.getRect(
+              find.descendant(
+                of: cardFinder,
+                matching: find.byType(AsgIconTile),
+              ),
+            );
+            final scoreRect = tester.getRect(
+              find.descendant(
+                of: cardFinder,
+                matching: find.byWidgetPredicate(
+                  (w) => w is Text && w.textSpan != null,
+                ),
+              ),
+            );
+            final progressRect = tester.getRect(
+              find.descendant(
+                of: cardFinder,
+                matching: find.byType(LinearProgressIndicator),
+              ),
+            );
+            final maturityLabelRect = tester.getRect(
+              find.descendant(
+                of: cardFinder,
+                matching: find.text('Nivel de madurez'),
+              ),
+            );
+            final maturityBadgeRect = tester.getRect(
+              find.descendant(
+                of: cardFinder,
+                matching: find.byType(AsgMaturityBadge),
+              ),
+            );
+
+            // Orden estricto sin superposición.
+            expect(scoreRect.top, greaterThanOrEqualTo(headerRect.bottom));
+            expect(progressRect.top, greaterThanOrEqualTo(scoreRect.bottom));
+            expect(
+              maturityLabelRect.top,
+              greaterThanOrEqualTo(progressRect.bottom),
+            );
+            expect(
+              maturityBadgeRect.top,
+              greaterThanOrEqualTo(maturityLabelRect.bottom),
+            );
+
+            // El bloque de madurez cierra la tarjeta junto al padding inferior (sin hueco muerto residual).
+            final bottomResidualSpace =
+                cardRect.bottom - maturityBadgeRect.bottom;
+            expect(
+              bottomResidualSpace,
+              lessThanOrEqualTo(AsgSpacing.lg + 6.0),
+              reason:
+                  'Ambit card $i at scale=$scale still has large residual bottom gap: $bottomResidualSpace',
+            );
+
+            // Espacio vertical equilibrado arriba y abajo del bloque puntuación+barra.
+            final upperGap = scoreRect.top - headerRect.bottom;
+            final lowerGap = maturityLabelRect.top - progressRect.bottom;
+            expect(upperGap, greaterThanOrEqualTo(AsgSpacing.md - 1.0));
+            expect(lowerGap, greaterThanOrEqualTo(AsgSpacing.md - 1.0));
+            expect(
+              (upperGap - lowerGap).abs(),
+              lessThanOrEqualTo(8.0),
+              reason:
+                  'Vertical spacing imbalance on card $i (scale=$scale): upper=$upperGap lower=$lowerGap',
+            );
+          }
+
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets(
+      'preserves natural compact height in heroAboveThreeAmbitsRow and stackedSingleColumn, and handles N/D, long labels, non-3 ambits, and unbounded constraints cleanly',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        // 1. heroAboveThreeAmbitsRow (753 dp) y stackedSingleColumn (390 dp) mantienen expandVerticalDistribution == false.
+        for (final entry in const [
+          (width: 753.0, key: 'dashboard_kpi_hero_above_three'),
+          (width: 390.0, key: 'dashboard_kpi_stacked'),
+        ]) {
+          await tester.binding.setSurfaceSize(Size(entry.width, 840));
+          await tester.pumpWidget(
+            wrapDashboard(scopeKey: ValueKey('natural_layout_${entry.width}')),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.byKey(ValueKey(entry.key)), findsOneWidget);
+          for (var i = 0; i < 3; i++) {
+            final widget = tester.widget<AsgAmbitMetricCard>(
+              find.byType(AsgAmbitMetricCard).at(i),
+            );
+            expect(widget.expandVerticalDistribution, isFalse);
+          }
+          expect(tester.takeException(), isNull);
+        }
+
+        // 2. fourCardRow con puntuación inválida (N/D), nombres largos y niveles largos no produce overflow ni error.
+        final edgeResult = EvaluationResult(
+          evaluationId: 505,
+          methodologyVersion: '1.0.0',
+          date: DateTime(2026, 11, 20),
+          globalScore: 7.5,
+          globalMaturityLevel: 'Intermedio en consolidación institucional',
+          globalMaturityColor: '#13b46e',
+          ambits: const [
+            ResultAmbit(
+              ambitId: 1,
+              ambitName: 'Gestión Ambiental y Cambio Climático Corporativo',
+              score: double.nan,
+              letter: 'A',
+              color: '#37AB48',
+              maturityLevel: 'Nivel en transición operativa continua',
+              maturityColor: '#a6074c',
+            ),
+            ResultAmbit(
+              ambitId: 2,
+              ambitName: 'Responsabilidad Social y Talento',
+              score: 8.2,
+              letter: 'S',
+              color: '#1565C0',
+              maturityLevel: 'Intermedio',
+              maturityColor: '#13b46e',
+            ),
+            ResultAmbit(
+              ambitId: 3,
+              ambitName: 'Gobernanza y Cumplimiento Ético',
+              score: 9.1,
+              letter: 'G',
+              color: '#4527A0',
+              maturityLevel: 'Avanzado',
+              maturityColor: '#0a4057',
+            ),
+          ],
+        );
+
+        await tester.binding.setSurfaceSize(const Size(1205, 900));
+        await tester.pumpWidget(
+          wrapDashboard(
+            scopeKey: const ValueKey('four_row_edge_cases'),
+            dashboardLoader:
+                (ref) async => buildDashboardData(latestResult: edgeResult),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('dashboard_kpi_four_row')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(AsgAmbitMetricCard).first,
+            matching: find.text('N/D'),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+
+        // 3. Cantidad distinta de tres ámbitos (2 ámbitos) cae a stackedSingleColumn sin expandVerticalDistribution.
+        final twoAmbitResult = EvaluationResult(
+          evaluationId: 506,
+          date: DateTime(2026, 11, 20),
+          globalScore: 8.0,
+          globalMaturityLevel: 'Intermedio',
+          ambits: edgeResult.ambits.sublist(1),
+        );
+        await tester.pumpWidget(
+          wrapDashboard(
+            scopeKey: const ValueKey('two_ambits_case'),
+            dashboardLoader:
+                (ref) async => buildDashboardData(latestResult: twoAmbitResult),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('dashboard_kpi_stacked')),
+          findsOneWidget,
+        );
+        expect(find.byType(AsgAmbitMetricCard), findsNWidgets(2));
+        expect(tester.takeException(), isNull);
+
+        // 4. Seguridad bajo restricciones verticales no acotadas incluso con expandVerticalDistribution: true.
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAsgTheme(),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    AsgAmbitMetricCard(
+                      ambit: fixtureResult().ambits.first,
+                      expandVerticalDistribution: true,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(AsgAmbitMetricCard), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
 }

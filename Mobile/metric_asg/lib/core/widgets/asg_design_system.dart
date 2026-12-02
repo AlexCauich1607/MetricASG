@@ -1231,17 +1231,25 @@ class AsgGlobalHeroCard extends StatelessWidget {
 
 /// Tarjeta KPI de ámbito ASG con iconografía semántica, puntuación en azul
 /// institucional, barra de ámbito y `AsgMaturityBadge` independiente.
+///
+/// Cuando [expandVerticalDistribution] es `true` (composición horizontal
+/// `fourCardRow` con altura compartida junto al hero global), distribuye el
+/// espacio vertical disponible de forma equilibrada entre encabezado, bloque
+/// cuantitativo (puntuación y barra) y madurez sin emplear `Spacer`, `Expanded`
+/// ni alturas fijas.
 class AsgAmbitMetricCard extends StatelessWidget {
   const AsgAmbitMetricCard({
     super.key,
     required this.ambit,
     this.feedbackSummary,
     this.onTap,
+    this.expandVerticalDistribution = false,
   });
 
   final ResultAmbit ambit;
   final String? feedbackSummary;
   final VoidCallback? onTap;
+  final bool expandVerticalDistribution;
 
   @override
   Widget build(BuildContext context) {
@@ -1259,72 +1267,67 @@ class AsgAmbitMetricCard extends StatelessWidget {
             ? ambit.maturityLevel
             : 'No disponible';
 
-    final cardContent = Padding(
-      padding: const EdgeInsets.all(AsgSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              AsgIconTile(
-                icon: ambitIcon,
-                color: ambitColor,
-                containerSize: 40,
-                iconSize: 20,
-              ),
-              const SizedBox(width: AsgSpacing.md),
-              Expanded(
-                child: Text(
-                  ambit.ambitName,
-                  softWrap: true,
-                  style: const TextStyle(
-                    color: AsgColors.textPrimary,
-                    fontSize: AsgTypography.bodyPrimarySize,
-                    fontWeight: FontWeight.w600,
-                    height: 1.3,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AsgSpacing.md),
-          Semantics(
-            label:
-                hasValidScore
-                    ? 'Puntuación $formattedScore de 10'
-                    : 'Puntuación no disponible',
-            excludeSemantics: true,
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: formattedScore,
-                    style: const TextStyle(
-                      color: AsgColors.brandPrimary,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                      height: 1.1,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  if (hasValidScore)
-                    const TextSpan(
-                      text: ' /10',
-                      style: TextStyle(
-                        color: AsgColors.textMuted,
-                        fontSize: AsgTypography.bodySecondarySize,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                ],
-              ),
+    final headerSection = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        AsgIconTile(
+          icon: ambitIcon,
+          color: ambitColor,
+          containerSize: 40,
+          iconSize: 20,
+        ),
+        const SizedBox(width: AsgSpacing.md),
+        Expanded(
+          child: Text(
+            ambit.ambitName,
+            softWrap: true,
+            style: const TextStyle(
+              color: AsgColors.textPrimary,
+              fontSize: AsgTypography.bodyPrimarySize,
+              fontWeight: FontWeight.w600,
+              height: 1.3,
             ),
           ),
-          if (hasValidScore) ...[
-            const SizedBox(height: AsgSpacing.md),
-            ExcludeSemantics(
+        ),
+      ],
+    );
+
+    final scoreWidget = Semantics(
+      label:
+          hasValidScore
+              ? 'Puntuación $formattedScore de 10'
+              : 'Puntuación no disponible',
+      excludeSemantics: true,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: formattedScore,
+              style: const TextStyle(
+                color: AsgColors.brandPrimary,
+                fontSize: 28,
+                fontWeight: FontWeight.w700,
+                height: 1.1,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+            if (hasValidScore)
+              const TextSpan(
+                text: ' /10',
+                style: TextStyle(
+                  color: AsgColors.textMuted,
+                  fontSize: AsgTypography.bodySecondarySize,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    final progressBar =
+        hasValidScore
+            ? ExcludeSemantics(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(AsgRadii.pill),
                 child: LinearProgressIndicator(
@@ -1334,34 +1337,83 @@ class AsgAmbitMetricCard extends StatelessWidget {
                   valueColor: AlwaysStoppedAnimation<Color>(ambitColor),
                 ),
               ),
-            ),
-          ],
+            )
+            : null;
+
+    final maturitySection = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'Nivel de madurez',
+          style: TextStyle(
+            color: AsgColors.textMuted,
+            fontSize: AsgTypography.metadataSize,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 6),
+        AsgMaturityBadge(label: maturityLabel, colorHex: ambit.maturityColor),
+        if (feedbackSummary != null && feedbackSummary!.isNotEmpty) ...[
           const SizedBox(height: AsgSpacing.md),
-          const Text(
-            'Nivel de madurez',
-            style: TextStyle(
-              color: AsgColors.textMuted,
-              fontSize: AsgTypography.metadataSize,
-              fontWeight: FontWeight.w500,
+          Text(
+            feedbackSummary!,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: AsgColors.textSecondary,
+              fontSize: 12.5,
+              height: 1.35,
             ),
           ),
-          const SizedBox(height: 6),
-          AsgMaturityBadge(label: maturityLabel, colorHex: ambit.maturityColor),
-          if (feedbackSummary != null && feedbackSummary!.isNotEmpty) ...[
-            const SizedBox(height: AsgSpacing.md),
-            Text(
-              feedbackSummary!,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AsgColors.textSecondary,
-                fontSize: 12.5,
-                height: 1.35,
-              ),
-            ),
-          ],
         ],
-      ),
+      ],
+    );
+
+    final cardContent = Padding(
+      padding: const EdgeInsets.all(AsgSpacing.lg),
+      child:
+          expandVerticalDistribution
+              ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                mainAxisSize: MainAxisSize.max,
+                children: [
+                  headerSection,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AsgSpacing.md,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        scoreWidget,
+                        if (progressBar != null) ...[
+                          const SizedBox(height: AsgSpacing.lg),
+                          progressBar,
+                        ],
+                      ],
+                    ),
+                  ),
+                  maturitySection,
+                ],
+              )
+              : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  headerSection,
+                  const SizedBox(height: AsgSpacing.md),
+                  scoreWidget,
+                  if (progressBar != null) ...[
+                    const SizedBox(height: AsgSpacing.md),
+                    progressBar,
+                  ],
+                  const SizedBox(height: AsgSpacing.md),
+                  maturitySection,
+                ],
+              ),
     );
 
     return Card(

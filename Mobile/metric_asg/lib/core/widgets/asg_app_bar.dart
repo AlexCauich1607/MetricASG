@@ -11,12 +11,113 @@ import '../session/auth_state.dart';
 import '../session/company_context.dart';
 import 'company_selector_sheet.dart';
 
+/// Configuración adaptativa calculada para el encabezado institucional.
+class AsgHeaderLayoutConfig {
+  const AsgHeaderLayoutConfig({
+    required this.screenSize,
+    required this.horizontalPadding,
+    required this.brandToControlsGap,
+    required this.selectorToActionsGap,
+    required this.showBrandName,
+    required this.useFullSelector,
+  });
+
+  final AsgScreenSize screenSize;
+  final double horizontalPadding;
+  final double brandToControlsGap;
+  final double selectorToActionsGap;
+  final bool showBrandName;
+  final bool useFullSelector;
+}
+
+/// Resuelve la composición adaptativa del encabezado institucional en función
+/// del ancho útil, altura máxima disponible, escala tipográfica y dimensiones
+/// reales medidas del texto de marca `MetricASG`.
+AsgHeaderLayoutConfig resolveAsgHeaderLayout({
+  required double availableWidth,
+  required double? maxHeight,
+  required double textScale,
+  required double brandWordmarkWidth,
+  required double brandWordmarkHeight,
+}) {
+  final screenSize = AsgBreakpoints.classify(availableWidth);
+  final isCompact = screenSize == AsgScreenSize.compact;
+  final horizontalPadding = isCompact ? AsgSpacing.md : AsgSpacing.lg;
+  final brandToControlsGap = isCompact ? AsgSpacing.sm : AsgSpacing.md;
+  final selectorToActionsGap = isCompact ? AsgSpacing.xs : AsgSpacing.sm;
+
+  // Ancho real del isotipo (`logo_nav.png` 434x541 a 30 dp de alto ≈ 24.1 dp).
+  const isotypeWidth = 25.0;
+  const brandInnerGap = AsgSpacing.sm;
+  const brandWidthSafetyBuffer = 4.0;
+  final fullBrandWidth =
+      isotypeWidth +
+      brandInnerGap +
+      brandWordmarkWidth +
+      brandWidthSafetyBuffer;
+
+  const actionButtonsWidth = AsgShadows.minTouchTarget * 2 + AsgSpacing.xs;
+  const minFullSelectorWidth = 190.0;
+  const compactSelectorMaxWidth = 72.0;
+
+  final sharedWidth =
+      availableWidth -
+      (horizontalPadding * 2) -
+      actionButtonsWidth -
+      selectorToActionsGap -
+      brandToControlsGap;
+
+  final estimatedFullSummaryHeight =
+      (textScale * 13.5 * 1.25) + (textScale * 11.5 * 1.25) + 14.0;
+  final selectorFitsVertically =
+      maxHeight == null || estimatedFullSummaryHeight <= maxHeight;
+  final wordmarkFitsVertically =
+      maxHeight == null || (brandWordmarkHeight + 8.0) <= maxHeight;
+
+  final canShowFullSelectorWithBrand =
+      !isCompact &&
+      selectorFitsVertically &&
+      wordmarkFitsVertically &&
+      (sharedWidth - fullBrandWidth) >= minFullSelectorWidth;
+
+  final canShowFullSelectorOnly =
+      !isCompact &&
+      selectorFitsVertically &&
+      (sharedWidth - isotypeWidth) >= minFullSelectorWidth;
+
+  final bool useFullSelector;
+  final bool showBrandName;
+  if (canShowFullSelectorWithBrand) {
+    useFullSelector = true;
+    showBrandName = true;
+  } else if (canShowFullSelectorOnly) {
+    useFullSelector = true;
+    showBrandName = false;
+  } else {
+    useFullSelector = false;
+    showBrandName =
+        wordmarkFitsVertically &&
+        (sharedWidth - compactSelectorMaxWidth) >= fullBrandWidth;
+  }
+
+  return AsgHeaderLayoutConfig(
+    screenSize: screenSize,
+    horizontalPadding: horizontalPadding,
+    brandToControlsGap: brandToControlsGap,
+    selectorToActionsGap: selectorToActionsGap,
+    showBrandName: showBrandName,
+    useFullSelector: useFullSelector,
+  );
+}
+
 /// Encabezado institucional adaptable de MetricASG Mobile.
 ///
-/// Presenta superficie blanca `#FFFFFF`, separación inferior sutil, logotipo
-/// institucional original, selector empresarial adaptativo según ancho efectivo
-/// y escala tipográfica, acceso a notificaciones con lectura de contador real
-/// y acceso al perfil institucional del usuario.
+/// Presenta superficie blanca `#FFFFFF`, separación inferior sutil, identidad
+/// institucional original (isotipo + texto `MetricASG` cuando las restricciones
+/// lo permiten, con fallback compacto a isotipo), selector empresarial
+/// adaptativo según ancho efectivo y escala tipográfica, acceso a
+/// notificaciones con lectura de contador real y acceso al perfil institucional
+/// del usuario agrupados hacia la derecha.
 class AsgAppBar extends ConsumerWidget implements PreferredSizeWidget {
   const AsgAppBar({super.key, this.title});
 
@@ -34,7 +135,21 @@ class AsgAppBar extends ConsumerWidget implements PreferredSizeWidget {
     final authState = ref.watch(authStateProvider);
     final membership = companyState.selectedMembership;
 
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textScale = textScaler.scale(1.0);
+    final brandWordmarkStyle = (Theme.of(context).textTheme.headlineSmall ??
+            AsgTypography.section)
+        .copyWith(
+          color: AsgColors.brandPrimary,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
+        );
+    final brandPainter = TextPainter(
+      text: TextSpan(text: 'MetricASG', style: brandWordmarkStyle),
+      maxLines: 1,
+      textDirection: Directionality.of(context),
+      textScaler: textScaler,
+    )..layout();
 
     return Material(
       color: AsgColors.surfaceDefault,
@@ -56,50 +171,35 @@ class AsgAppBar extends ConsumerWidget implements PreferredSizeWidget {
                     constraints.hasBoundedWidth
                         ? constraints.maxWidth
                         : MediaQuery.sizeOf(context).width;
-                final screenSize = AsgBreakpoints.classify(availableWidth);
-                final horizontalPadding =
-                    screenSize == AsgScreenSize.compact
-                        ? AsgSpacing.md
-                        : AsgSpacing.lg;
-
-                // Reserva espacio real para logotipo, separaciones y botones de 48 dp.
-                const logoSlotWidth = 24.0;
-                const actionButtonsWidth =
-                    AsgShadows.minTouchTarget * 2 + AsgSpacing.xs;
-                final reservedWidth =
-                    (horizontalPadding * 2) +
-                    logoSlotWidth +
-                    AsgSpacing.sm +
-                    AsgSpacing.sm +
-                    actionButtonsWidth;
-                final availableSelectorWidth = availableWidth - reservedWidth;
-
-                final estimatedFullSummaryHeight =
-                    (textScale * 13.5 * 1.25) +
-                    (textScale * 11.5 * 1.25) +
-                    14.0;
-                final canFitVertically =
-                    !constraints.hasBoundedHeight ||
-                    estimatedFullSummaryHeight <= constraints.maxHeight;
-
-                final useFullSelector =
-                    screenSize != AsgScreenSize.compact &&
-                    availableSelectorWidth >= 190 &&
-                    canFitVertically;
+                final headerLayout = resolveAsgHeaderLayout(
+                  availableWidth: availableWidth,
+                  maxHeight:
+                      constraints.hasBoundedHeight
+                          ? constraints.maxHeight
+                          : null,
+                  textScale: textScale,
+                  brandWordmarkWidth: brandPainter.width,
+                  brandWordmarkHeight: brandPainter.height,
+                );
 
                 return Padding(
-                  padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: headerLayout.horizontalPadding,
+                  ),
                   child: Row(
                     children: [
-                      const _InstitutionalLogo(),
-                      const SizedBox(width: AsgSpacing.sm),
+                      _InstitutionalBrand(
+                        showWordmark: headerLayout.showBrandName,
+                        wordmarkStyle: brandWordmarkStyle,
+                      ),
+                      SizedBox(width: headerLayout.brandToControlsGap),
                       Expanded(
                         child: Align(
-                          alignment: AlignmentDirectional.centerStart,
+                          alignment: AlignmentDirectional.centerEnd,
                           child: _CompanyContextSelector(
                             companyState: companyState,
                             membership: membership,
-                            useFullRepresentation: useFullSelector,
+                            useFullRepresentation: headerLayout.useFullSelector,
                             onSelectTap:
                                 () => showCompanySelectorSheet(context),
                             onRetryTap:
@@ -110,7 +210,7 @@ class AsgAppBar extends ConsumerWidget implements PreferredSizeWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(width: AsgSpacing.xs),
+                      SizedBox(width: headerLayout.selectorToActionsGap),
                       _NotificationsAction(
                         unreadCount: unreadCount,
                         onPressed: () => context.push('/notifications'),
@@ -133,20 +233,44 @@ class AsgAppBar extends ConsumerWidget implements PreferredSizeWidget {
   }
 }
 
-class _InstitutionalLogo extends StatelessWidget {
-  const _InstitutionalLogo();
+class _InstitutionalBrand extends StatelessWidget {
+  const _InstitutionalBrand({
+    required this.showWordmark,
+    required this.wordmarkStyle,
+  });
+
+  final bool showWordmark;
+  final TextStyle wordmarkStyle;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       label: 'MetricASG',
-      image: true,
+      image: !showWordmark,
       excludeSemantics: true,
-      child: Image.asset(
-        'assets/images/logo_nav.png',
-        height: 30,
-        fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => const SizedBox(width: 24, height: 30),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Image.asset(
+            'assets/images/logo_nav.png',
+            height: 30,
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => const SizedBox(width: 24, height: 30),
+          ),
+          if (showWordmark) ...[
+            const SizedBox(width: AsgSpacing.sm),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 3),
+              child: Text(
+                'MetricASG',
+                maxLines: 1,
+                softWrap: false,
+                style: wordmarkStyle,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

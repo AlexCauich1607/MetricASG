@@ -8,9 +8,11 @@ import '../session/company_context.dart';
 Future<void> showCompanySelectorSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     showDragHandle: true,
     isScrollControlled: true,
     backgroundColor: AsgColors.surfaceDefault,
+    barrierColor: AsgColors.backdropScrim,
     builder: (context) => const _CompanySelectorSheet(),
   );
 }
@@ -21,9 +23,10 @@ class _CompanySelectorSheet extends ConsumerWidget {
   Future<void> _openCreateCompany(BuildContext context, WidgetRef ref) async {
     final createdCompanyId = await showDialog<int>(
       context: context,
+      useRootNavigator: true,
       builder: (_) => const CreateCompanyDialog(),
     );
-    if (createdCompanyId != null) {
+    if (createdCompanyId != null && context.mounted) {
       await ref
           .read(companyContextProvider.notifier)
           .loadMemberships(preferredCompanyId: createdCompanyId);
@@ -39,9 +42,10 @@ class _CompanySelectorSheet extends ConsumerWidget {
   ) async {
     final joinedCompanyId = await showDialog<int>(
       context: context,
+      useRootNavigator: true,
       builder: (_) => const AcceptInvitationDialog(),
     );
-    if (joinedCompanyId != null) {
+    if (joinedCompanyId != null && context.mounted) {
       await ref
           .read(companyContextProvider.notifier)
           .loadMemberships(preferredCompanyId: joinedCompanyId);
