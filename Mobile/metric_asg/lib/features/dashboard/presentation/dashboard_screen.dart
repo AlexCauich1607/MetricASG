@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/theme/asg_tokens.dart';
 import '../../../core/session/auth_state.dart';
 import '../../../core/session/company_context.dart';
+import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/asg_app_bar.dart';
 import '../../../core/widgets/asg_company_context_card.dart';
 import '../../../core/widgets/asg_design_system.dart';
@@ -130,14 +131,34 @@ class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
   Future<void> _openCreateCompany(BuildContext context, WidgetRef ref) async {
-    final createdCompanyId = await showDialog<int>(
+    final container = ProviderScope.containerOf(context, listen: false);
+    final companyNotifier = container.read(companyContextProvider.notifier);
+    final initialAuth = container.read(authStateProvider);
+    final scope = AsgModalOperationScope(
+      isAuthenticated: initialAuth.isAuthenticated,
+      userId: initialAuth.user?.id,
+      authGeneration: container.read(apiClientProvider).authGeneration,
+    );
+    final createdCompanyId = await showAppFormDialog<int>(
       context: context,
       builder: (_) => const CreateCompanyDialog(),
     );
-    if (createdCompanyId != null && context.mounted) {
-      await ref
-          .read(companyContextProvider.notifier)
-          .loadMemberships(preferredCompanyId: createdCompanyId);
+    if (createdCompanyId != null) {
+      try {
+        final currentAuth = container.read(authStateProvider);
+        final currentAuthGen = container.read(apiClientProvider).authGeneration;
+        if (scope.matchesSession(
+          isAuthenticated: currentAuth.isAuthenticated,
+          userId: currentAuth.user?.id,
+          authGeneration: currentAuthGen,
+        )) {
+          await companyNotifier.loadMemberships(
+            preferredCompanyId: createdCompanyId,
+          );
+        }
+      } on StateError {
+        // Contenedor liberado antes de finalizar la reconciliación.
+      }
     }
   }
 
@@ -145,14 +166,34 @@ class DashboardScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
   ) async {
-    final joinedCompanyId = await showDialog<int>(
+    final container = ProviderScope.containerOf(context, listen: false);
+    final companyNotifier = container.read(companyContextProvider.notifier);
+    final initialAuth = container.read(authStateProvider);
+    final scope = AsgModalOperationScope(
+      isAuthenticated: initialAuth.isAuthenticated,
+      userId: initialAuth.user?.id,
+      authGeneration: container.read(apiClientProvider).authGeneration,
+    );
+    final joinedCompanyId = await showAppFormDialog<int>(
       context: context,
       builder: (_) => const AcceptInvitationDialog(),
     );
-    if (joinedCompanyId != null && context.mounted) {
-      await ref
-          .read(companyContextProvider.notifier)
-          .loadMemberships(preferredCompanyId: joinedCompanyId);
+    if (joinedCompanyId != null) {
+      try {
+        final currentAuth = container.read(authStateProvider);
+        final currentAuthGen = container.read(apiClientProvider).authGeneration;
+        if (scope.matchesSession(
+          isAuthenticated: currentAuth.isAuthenticated,
+          userId: currentAuth.user?.id,
+          authGeneration: currentAuthGen,
+        )) {
+          await companyNotifier.loadMemberships(
+            preferredCompanyId: joinedCompanyId,
+          );
+        }
+      } on StateError {
+        // Contenedor liberado antes de finalizar la reconciliación.
+      }
     }
   }
 
@@ -335,7 +376,7 @@ class _DashboardContent extends StatelessWidget {
         foregroundColor: AsgColors.textInverse,
         iconColor: AsgColors.textInverse,
         side: BorderSide(color: Colors.white.withValues(alpha: 0.22)),
-        minimumSize: const Size(double.infinity, AsgShadows.minTouchTarget),
+        minimumSize: const Size(double.infinity, AsgInteraction.minTouchTarget),
         padding: const EdgeInsets.symmetric(
           horizontal: AsgSpacing.md,
           vertical: AsgSpacing.md,

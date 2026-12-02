@@ -514,5 +514,163 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'AsgSelectField<T> supports nullable values, long options, validation, disabled state, focus, semantics, and 48 dp target at 320 dp 2.0x',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        await tester.binding.setSurfaceSize(const Size(320, 640));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        try {
+          final formKey = GlobalKey<FormState>();
+          final focusNode = FocusNode();
+          addTearDown(focusNode.dispose);
+
+          int? selectedValue;
+          const longOptionLabel =
+              'Servicios profesionales avanzados de consultoría en sostenibilidad ambiental, social y de gobernanza corporativa';
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: buildAsgTheme(),
+              home: Builder(
+                builder:
+                    (context) => MediaQuery(
+                      data: MediaQuery.of(
+                        context,
+                      ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                      child: StatefulBuilder(
+                        builder:
+                            (context, setState) => Scaffold(
+                              body: SingleChildScrollView(
+                                padding: const EdgeInsets.all(AsgSpacing.lg),
+                                child: Form(
+                                  key: formKey,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      AsgSelectField<int?>(
+                                        key: const ValueKey('sector_select'),
+                                        label: 'Sector económico',
+                                        labelIcon: Icons.account_tree_outlined,
+                                        requiredField: true,
+                                        focusNode: focusNode,
+                                        value: selectedValue,
+                                        helperText:
+                                            'Selecciona el sector principal de la organización.',
+                                        validator:
+                                            (v) =>
+                                                v == null
+                                                    ? 'Selecciona un sector válido.'
+                                                    : null,
+                                        items: const [
+                                          DropdownMenuItem<int?>(
+                                            value: null,
+                                            child: Text('Sin especificar'),
+                                          ),
+                                          DropdownMenuItem<int?>(
+                                            value: 1,
+                                            child: Text(longOptionLabel),
+                                          ),
+                                        ],
+                                        onChanged:
+                                            (v) => setState(
+                                              () => selectedValue = v,
+                                            ),
+                                      ),
+                                      const SizedBox(height: AsgSpacing.md),
+                                      AsgSelectField<int?>(
+                                        key: const ValueKey('disabled_select'),
+                                        label: 'Tamaño bloqueado',
+                                        value: 2,
+                                        enabled: false,
+                                        items: const [
+                                          DropdownMenuItem<int?>(
+                                            value: 2,
+                                            child: Text('Mediana empresa'),
+                                          ),
+                                        ],
+                                        onChanged: (_) {},
+                                      ),
+                                      const SizedBox(height: AsgSpacing.md),
+                                      FilledButton(
+                                        onPressed:
+                                            () =>
+                                                formKey.currentState
+                                                    ?.validate(),
+                                        child: const Text('Validar selector'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                      ),
+                    ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Etiqueta externa visible y excluida de lectura duplicada; semántica asociada.
+          expect(find.text('Sector económico *'), findsOneWidget);
+          expect(find.bySemanticsLabel('Sector económico *'), findsNothing);
+          expect(
+            find.bySemanticsLabel(RegExp('Sector económico, obligatorio')),
+            findsAtLeastNWidgets(1),
+          );
+          expect(find.text('Sin especificar'), findsOneWidget);
+
+          // Objetivo táctil >= 48 dp.
+          final dropdownFinder = find.descendant(
+            of: find.byKey(const ValueKey('sector_select')),
+            matching: find.byType(DropdownButtonFormField<int?>),
+          );
+          expect(
+            tester.getSize(dropdownFinder).height,
+            greaterThanOrEqualTo(AsgInteraction.minTouchTarget),
+          );
+
+          // Validación con valor nulo.
+          await tester.ensureVisible(find.text('Validar selector'));
+          await tester.tap(find.text('Validar selector'));
+          await tester.pumpAndSettle();
+          expect(find.text('Selecciona un sector válido.'), findsOneWidget);
+
+          // Foco programático conservado.
+          focusNode.requestFocus();
+          await tester.pump();
+          expect(focusNode.hasFocus, isTrue);
+
+          // Seleccionar opción larga y validar nuevamente.
+          await tester.ensureVisible(dropdownFinder);
+          await tester.tap(dropdownFinder);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(longOptionLabel).last);
+          await tester.pumpAndSettle();
+          expect(selectedValue, 1);
+
+          await tester.ensureVisible(find.text('Validar selector'));
+          await tester.tap(find.text('Validar selector'));
+          await tester.pumpAndSettle();
+          expect(find.text('Selecciona un sector válido.'), findsNothing);
+
+          // Estado deshabilitado conserva valor seleccionado y bloquea interacción.
+          expect(find.text('Mediana empresa'), findsOneWidget);
+          final disabledDropdown = tester.widget<DropdownButtonFormField<int?>>(
+            find.descendant(
+              of: find.byKey(const ValueKey('disabled_select')),
+              matching: find.byType(DropdownButtonFormField<int?>),
+            ),
+          );
+          expect(disabledDropdown.onChanged, isNull);
+          expect(tester.takeException(), isNull);
+        } finally {
+          semanticsHandle.dispose();
+        }
+      },
+    );
   });
 }

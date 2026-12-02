@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/theme/asg_tokens.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/session/auth_state.dart';
 import '../../../core/session/company_context.dart';
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/asg_app_bar.dart';
@@ -23,6 +26,7 @@ class CompanyScreen extends ConsumerStatefulWidget {
 class _CompanyScreenState extends ConsumerState<CompanyScreen> {
   final _inviteController = TextEditingController();
   bool _acceptingInvite = false;
+  bool _openingCompanyDialog = false;
   String? _inviteError;
 
   @override
@@ -67,28 +71,84 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen> {
   }
 
   Future<void> _showCreateCompanyDialog() async {
-    final createdCompanyId = await showDialog<int>(
-      context: context,
-      builder: (_) => const CreateCompanyDialog(),
+    if (_openingCompanyDialog) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final companyNotifier = container.read(companyContextProvider.notifier);
+    final initialAuth = container.read(authStateProvider);
+    final scope = AsgModalOperationScope(
+      isAuthenticated: initialAuth.isAuthenticated,
+      userId: initialAuth.user?.id,
+      authGeneration: container.read(apiClientProvider).authGeneration,
     );
+    _openingCompanyDialog = true;
+    try {
+      final createdCompanyId = await showAppFormDialog<int>(
+        context: context,
+        onRouteDisposed: () => _openingCompanyDialog = false,
+        builder: (_) => const CreateCompanyDialog(),
+      );
 
-    if (createdCompanyId != null && mounted) {
-      await ref
-          .read(companyContextProvider.notifier)
-          .loadMemberships(preferredCompanyId: createdCompanyId);
+      if (createdCompanyId != null) {
+        try {
+          final currentAuth = container.read(authStateProvider);
+          final currentAuthGen =
+              container.read(apiClientProvider).authGeneration;
+          if (scope.matchesSession(
+            isAuthenticated: currentAuth.isAuthenticated,
+            userId: currentAuth.user?.id,
+            authGeneration: currentAuthGen,
+          )) {
+            await companyNotifier.loadMemberships(
+              preferredCompanyId: createdCompanyId,
+            );
+          }
+        } on StateError {
+          // Contenedor liberado antes de finalizar la reconciliación.
+        }
+      }
+    } finally {
+      _openingCompanyDialog = false;
     }
   }
 
   Future<void> _showAcceptInvitationDialog() async {
-    final joinedCompanyId = await showDialog<int>(
-      context: context,
-      builder: (_) => const AcceptInvitationDialog(),
+    if (_openingCompanyDialog) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final companyNotifier = container.read(companyContextProvider.notifier);
+    final initialAuth = container.read(authStateProvider);
+    final scope = AsgModalOperationScope(
+      isAuthenticated: initialAuth.isAuthenticated,
+      userId: initialAuth.user?.id,
+      authGeneration: container.read(apiClientProvider).authGeneration,
     );
+    _openingCompanyDialog = true;
+    try {
+      final joinedCompanyId = await showAppFormDialog<int>(
+        context: context,
+        onRouteDisposed: () => _openingCompanyDialog = false,
+        builder: (_) => const AcceptInvitationDialog(),
+      );
 
-    if (joinedCompanyId != null && mounted) {
-      await ref
-          .read(companyContextProvider.notifier)
-          .loadMemberships(preferredCompanyId: joinedCompanyId);
+      if (joinedCompanyId != null) {
+        try {
+          final currentAuth = container.read(authStateProvider);
+          final currentAuthGen =
+              container.read(apiClientProvider).authGeneration;
+          if (scope.matchesSession(
+            isAuthenticated: currentAuth.isAuthenticated,
+            userId: currentAuth.user?.id,
+            authGeneration: currentAuthGen,
+          )) {
+            await companyNotifier.loadMemberships(
+              preferredCompanyId: joinedCompanyId,
+            );
+          }
+        } on StateError {
+          // Contenedor liberado antes de finalizar la reconciliación.
+        }
+      }
+    } finally {
+      _openingCompanyDialog = false;
     }
   }
 
@@ -728,15 +788,41 @@ class CreateCompanyDialog extends ConsumerStatefulWidget {
       _CreateCompanyDialogState();
 }
 
-class _CreateCompanyDialogState extends ConsumerState<CreateCompanyDialog> {
+void _reconcileCompanyContextAfterRouteRemoval(
+  ProviderContainer container,
+  AsgModalOperationScope scope,
+  int companyId,
+) {
+  try {
+    final currentAuth = container.read(authStateProvider);
+    final currentAuthGen = container.read(apiClientProvider).authGeneration;
+    if (!scope.matchesSession(
+      isAuthenticated: currentAuth.isAuthenticated,
+      userId: currentAuth.user?.id,
+      authGeneration: currentAuthGen,
+    )) {
+      return;
+    }
+    unawaited(
+      container
+          .read(companyContextProvider.notifier)
+          .loadMemberships(preferredCompanyId: companyId),
+    );
+  } on StateError {
+    // Contenedor liberado externamente; no aplicar reconciliación huérfana.
+  }
+}
+
+class _CreateCompanyDialogState extends ConsumerState<CreateCompanyDialog>
+    with AsgModalRouteLifecycleMixin<CreateCompanyDialog, int> {
   final _nameController = TextEditingController();
+  final _nameFocusNode = FocusNode();
   List<CompanyCatalogOption> _sectors = const [];
   List<CompanyCatalogOption> _sizes = const [];
   bool _loadingCatalogs = true;
   int? _selectedSectorId;
   int? _selectedSizeId;
   String? _dialogError;
-  bool _creating = false;
 
   @override
   void initState() {
@@ -747,6 +833,7 @@ class _CreateCompanyDialogState extends ConsumerState<CreateCompanyDialog> {
   @override
   void dispose() {
     _nameController.dispose();
+    _nameFocusNode.dispose();
     super.dispose();
   }
 
@@ -769,17 +856,26 @@ class _CreateCompanyDialogState extends ConsumerState<CreateCompanyDialog> {
   }
 
   Future<void> _submit() async {
-    if (_creating) return;
+    if (!canStartModalWrite) return;
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       setState(() {
         _dialogError = 'El nombre es obligatorio.';
       });
+      _nameFocusNode.requestFocus();
       return;
     }
 
+    final container = ProviderScope.containerOf(context, listen: false);
+    final initialAuth = container.read(authStateProvider);
+    final scope = AsgModalOperationScope(
+      isAuthenticated: initialAuth.isAuthenticated,
+      userId: initialAuth.user?.id,
+      authGeneration: container.read(apiClientProvider).authGeneration,
+    );
+
+    if (!beginModalWrite()) return;
     setState(() {
-      _creating = true;
       _dialogError = null;
     });
 
@@ -791,19 +887,29 @@ class _CreateCompanyDialogState extends ConsumerState<CreateCompanyDialog> {
             sectorId: _selectedSectorId,
             sizeId: _selectedSizeId,
           );
-      if (mounted) {
-        Navigator.of(context).pop(id);
+      final status = completeOwnedModalRoute(
+        id,
+        onRouteUnavailable:
+            (createdId) => _reconcileCompanyContextAfterRouteRemoval(
+              container,
+              scope,
+              createdId,
+            ),
+      );
+      if (status == AsgModalRouteCompletionStatus.deferredUntilCurrent &&
+          mounted) {
+        setState(() {});
       }
     } on ApiException catch (e) {
+      markModalWriteRecoverableError();
       if (!mounted) return;
       setState(() {
-        _creating = false;
         _dialogError = e.message;
       });
     } catch (_) {
+      markModalWriteRecoverableError();
       if (!mounted) return;
       setState(() {
-        _creating = false;
         _dialogError = 'No fue posible crear la empresa.';
       });
     }
@@ -811,80 +917,121 @@ class _CreateCompanyDialogState extends ConsumerState<CreateCompanyDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final locked = isModalInteractionLocked;
+    final submitting = isModalSubmitting;
+    final primaryLabel =
+        submitting
+            ? 'Guardando...'
+            : (isModalDeferredCompletion ? 'Empresa creada' : 'Crear empresa');
+
     return AppFormDialog(
       title: 'Crear empresa',
+      subtitle:
+          'Registra una empresa para gestionar sus evaluaciones ASG. Serás su administrador empresarial.',
       icon: Icons.add_business_outlined,
+      showCloseButton: true,
+      onClose: locked ? null : () => cancelOwnedModalRoute(),
+      busy: shouldBlockModalDismissal,
       errorMessage: _dialogError,
+      footerLeading: const Text(
+        '* Campos obligatorios',
+        style: AsgTypography.metadata,
+      ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
+          AsgTextField(
+            label: 'Nombre de la empresa',
+            labelIcon: Icons.apartment_outlined,
+            requiredField: true,
             controller: _nameController,
-            enabled: !_creating,
-            decoration: const InputDecoration(
-              labelText: 'Nombre de la empresa *',
-            ),
+            focusNode: _nameFocusNode,
+            enabled: !locked,
+            hintText: 'Nombre de la empresa',
+            textInputAction: TextInputAction.done,
+            onFieldSubmitted: (_) => _submit(),
           ),
           if (_loadingCatalogs) ...[
             const SizedBox(height: AsgSpacing.md),
-            const LinearProgressIndicator(minHeight: 2),
+            Semantics(
+              liveRegion: true,
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Cargando sectores y tamaños empresariales...',
+                    style: AsgTypography.metadata,
+                  ),
+                  SizedBox(height: AsgSpacing.xs),
+                  LinearProgressIndicator(minHeight: 2),
+                ],
+              ),
+            ),
           ],
           if (_sectors.isNotEmpty) ...[
-            const SizedBox(height: AsgSpacing.md),
-            DropdownButtonFormField<int?>(
+            const SizedBox(height: AsgSpacing.lg),
+            AsgSelectField<int?>(
+              label: 'Sector económico',
+              labelIcon: Icons.account_tree_outlined,
               value: _selectedSectorId,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Sector'),
+              enabled: !locked,
               items: [
                 const DropdownMenuItem<int?>(
                   value: null,
-                  child: Text('Opcional'),
+                  child: Text('Sin especificar'),
                 ),
                 ..._sectors.map(
-                  (s) => DropdownMenuItem<int?>(
-                    value: s.id,
-                    child: Text(s.name, overflow: TextOverflow.ellipsis),
-                  ),
+                  (s) =>
+                      DropdownMenuItem<int?>(value: s.id, child: Text(s.name)),
                 ),
               ],
               onChanged:
-                  _creating
-                      ? null
-                      : (v) => setState(() => _selectedSectorId = v),
+                  locked ? null : (v) => setState(() => _selectedSectorId = v),
             ),
           ],
           if (_sizes.isNotEmpty) ...[
-            const SizedBox(height: AsgSpacing.md),
-            DropdownButtonFormField<int?>(
+            const SizedBox(height: AsgSpacing.lg),
+            AsgSelectField<int?>(
+              label: 'Tamaño de la empresa',
+              labelIcon: Icons.bar_chart_rounded,
               value: _selectedSizeId,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Tamaño'),
+              enabled: !locked,
               items: [
                 const DropdownMenuItem<int?>(
                   value: null,
-                  child: Text('Opcional'),
+                  child: Text('Sin especificar'),
                 ),
                 ..._sizes.map(
-                  (s) => DropdownMenuItem<int?>(
-                    value: s.id,
-                    child: Text(s.name, overflow: TextOverflow.ellipsis),
-                  ),
+                  (s) =>
+                      DropdownMenuItem<int?>(value: s.id, child: Text(s.name)),
                 ),
               ],
               onChanged:
-                  _creating ? null : (v) => setState(() => _selectedSizeId = v),
+                  locked ? null : (v) => setState(() => _selectedSizeId = v),
             ),
           ],
         ],
       ),
       actions: [
-        TextButton(
-          onPressed: _creating ? null : () => Navigator.of(context).pop(),
+        OutlinedButton(
+          onPressed: locked ? null : () => cancelOwnedModalRoute(),
           child: const Text('Cancelar'),
         ),
-        FilledButton(
-          onPressed: _creating ? null : _submit,
-          child: Text(_creating ? 'Creando...' : 'Crear'),
+        FilledButton.icon(
+          onPressed: locked ? null : _submit,
+          icon:
+              submitting
+                  ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AsgColors.textInverse,
+                    ),
+                  )
+                  : const Icon(Icons.check_rounded, size: 18),
+          label: Text(primaryLabel),
         ),
       ],
     );
@@ -899,28 +1046,38 @@ class AcceptInvitationDialog extends ConsumerStatefulWidget {
       _AcceptInvitationDialogState();
 }
 
-class _AcceptInvitationDialogState
-    extends ConsumerState<AcceptInvitationDialog> {
+class _AcceptInvitationDialogState extends ConsumerState<AcceptInvitationDialog>
+    with AsgModalRouteLifecycleMixin<AcceptInvitationDialog, int> {
   final _tokenController = TextEditingController();
-  bool _submitting = false;
+  final _tokenFocusNode = FocusNode();
   String? _error;
 
   @override
   void dispose() {
     _tokenController.dispose();
+    _tokenFocusNode.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
-    if (_submitting) return;
+    if (!canStartModalWrite) return;
     final token = _tokenController.text.trim();
     if (token.isEmpty) {
       setState(() => _error = 'Ingresa el código o token de invitación.');
+      _tokenFocusNode.requestFocus();
       return;
     }
 
+    final container = ProviderScope.containerOf(context, listen: false);
+    final initialAuth = container.read(authStateProvider);
+    final scope = AsgModalOperationScope(
+      isAuthenticated: initialAuth.isAuthenticated,
+      userId: initialAuth.user?.id,
+      authGeneration: container.read(apiClientProvider).authGeneration,
+    );
+
+    if (!beginModalWrite()) return;
     setState(() {
-      _submitting = true;
       _error = null;
     });
 
@@ -928,19 +1085,29 @@ class _AcceptInvitationDialogState
       final companyId = await ref
           .read(companyRepositoryProvider)
           .acceptInvitation(token);
-      if (mounted) {
-        Navigator.of(context).pop(companyId);
+      final status = completeOwnedModalRoute(
+        companyId,
+        onRouteUnavailable:
+            (joinedId) => _reconcileCompanyContextAfterRouteRemoval(
+              container,
+              scope,
+              joinedId,
+            ),
+      );
+      if (status == AsgModalRouteCompletionStatus.deferredUntilCurrent &&
+          mounted) {
+        setState(() {});
       }
     } on ApiException catch (e) {
+      markModalWriteRecoverableError();
       if (!mounted) return;
       setState(() {
-        _submitting = false;
         _error = e.message;
       });
     } catch (_) {
+      markModalWriteRecoverableError();
       if (!mounted) return;
       setState(() {
-        _submitting = false;
         _error = 'No fue posible aceptar la invitación.';
       });
     }
@@ -948,28 +1115,59 @@ class _AcceptInvitationDialogState
 
   @override
   Widget build(BuildContext context) {
+    final locked = isModalInteractionLocked;
+    final submitting = isModalSubmitting;
+    final primaryLabel =
+        submitting
+            ? 'Procesando...'
+            : (isModalDeferredCompletion
+                ? 'Invitación aceptada'
+                : 'Aceptar invitación');
+
     return AppFormDialog(
-      title: 'Ingresar invitación',
-      subtitle:
-          'Pega el token enviado por el administrador de la organización.',
-      icon: Icons.mark_email_read_outlined,
+      title: 'Introducir invitación',
+      subtitle: 'Incorpórate a una empresa mediante tu token de invitación.',
+      icon: Icons.confirmation_number_outlined,
+      showCloseButton: true,
+      onClose: locked ? null : () => cancelOwnedModalRoute(),
+      busy: shouldBlockModalDismissal,
       errorMessage: _error,
-      content: TextField(
+      footerLeading: const Text(
+        '* Campos obligatorios',
+        style: AsgTypography.metadata,
+      ),
+      content: AsgTextField(
+        label: 'Token de invitación',
+        labelIcon: Icons.vpn_key_outlined,
+        requiredField: true,
         controller: _tokenController,
-        enabled: !_submitting,
-        decoration: const InputDecoration(
-          labelText: 'Token de invitación *',
-          hintText: 'Ej. inv_xxxxxxxx',
-        ),
+        focusNode: _tokenFocusNode,
+        enabled: !locked,
+        hintText: 'Introduce tu token',
+        helperText:
+            'Utiliza el token que recibiste en tu invitación empresarial.',
+        textInputAction: TextInputAction.done,
+        onFieldSubmitted: (_) => _submit(),
       ),
       actions: [
-        TextButton(
-          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+        OutlinedButton(
+          onPressed: locked ? null : () => cancelOwnedModalRoute(),
           child: const Text('Cancelar'),
         ),
-        FilledButton(
-          onPressed: _submitting ? null : _submit,
-          child: Text(_submitting ? 'Aceptando...' : 'Aceptar invitación'),
+        FilledButton.icon(
+          onPressed: locked ? null : _submit,
+          icon:
+              submitting
+                  ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AsgColors.textInverse,
+                    ),
+                  )
+                  : const Icon(Icons.check_rounded, size: 18),
+          label: Text(primaryLabel),
         ),
       ],
     );

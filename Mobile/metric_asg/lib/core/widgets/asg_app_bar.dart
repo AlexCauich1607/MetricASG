@@ -56,7 +56,7 @@ AsgHeaderLayoutConfig resolveAsgHeaderLayout({
       brandWordmarkWidth +
       brandWidthSafetyBuffer;
 
-  const actionButtonsWidth = AsgShadows.minTouchTarget * 2 + AsgSpacing.xs;
+  const actionButtonsWidth = AsgInteraction.minTouchTarget * 2 + AsgSpacing.xs;
   const minFullSelectorWidth = 190.0;
   const compactSelectorMaxWidth = 72.0;
 
@@ -149,7 +149,16 @@ class AsgAppBar extends ConsumerWidget implements PreferredSizeWidget {
       maxLines: 1,
       textDirection: Directionality.of(context),
       textScaler: textScaler,
-    )..layout();
+    );
+    final double brandWordmarkWidth;
+    final double brandWordmarkHeight;
+    try {
+      brandPainter.layout();
+      brandWordmarkWidth = brandPainter.width;
+      brandWordmarkHeight = brandPainter.height;
+    } finally {
+      brandPainter.dispose();
+    }
 
     return Material(
       color: AsgColors.surfaceDefault,
@@ -178,8 +187,8 @@ class AsgAppBar extends ConsumerWidget implements PreferredSizeWidget {
                           ? constraints.maxHeight
                           : null,
                   textScale: textScale,
-                  brandWordmarkWidth: brandPainter.width,
-                  brandWordmarkHeight: brandPainter.height,
+                  brandWordmarkWidth: brandWordmarkWidth,
+                  brandWordmarkHeight: brandWordmarkHeight,
                 );
 
                 return Padding(
@@ -306,8 +315,8 @@ class _CompanyContextSelector extends StatelessWidget {
         excludeSemantics: true,
         child: Container(
           constraints: BoxConstraints(
-            minWidth: AsgShadows.minTouchTarget,
-            minHeight: AsgShadows.minTouchTarget,
+            minWidth: AsgInteraction.minTouchTarget,
+            minHeight: AsgInteraction.minTouchTarget,
             maxWidth:
                 useFullRepresentation
                     ? AsgBreakpoints.companySelectorMaxWidth
@@ -362,8 +371,8 @@ class _CompanyContextSelector extends StatelessWidget {
         label: 'No se pudieron cargar las empresas. Toca para reintentar.',
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            minWidth: AsgShadows.minTouchTarget,
-            minHeight: AsgShadows.minTouchTarget,
+            minWidth: AsgInteraction.minTouchTarget,
+            minHeight: AsgInteraction.minTouchTarget,
             maxWidth:
                 useFullRepresentation
                     ? AsgBreakpoints.companySelectorMaxWidth
@@ -470,8 +479,8 @@ class _CompanyContextSelector extends StatelessWidget {
         label: accessibleLabel,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            minWidth: AsgShadows.minTouchTarget,
-            minHeight: AsgShadows.minTouchTarget,
+            minWidth: AsgInteraction.minTouchTarget,
+            minHeight: AsgInteraction.minTouchTarget,
             maxWidth:
                 useFullRepresentation
                     ? AsgBreakpoints.companySelectorMaxWidth
@@ -603,8 +612,8 @@ class _NotificationsAction extends StatelessWidget {
             onTap: onPressed,
             child: ExcludeSemantics(
               child: SizedBox(
-                width: AsgShadows.minTouchTarget,
-                height: AsgShadows.minTouchTarget,
+                width: AsgInteraction.minTouchTarget,
+                height: AsgInteraction.minTouchTarget,
                 child: Center(
                   child: Badge(
                     isLabelVisible: unreadCount > 0,
@@ -675,8 +684,8 @@ class _ProfileAction extends StatelessWidget {
             onTap: onPressed,
             child: ExcludeSemantics(
               child: SizedBox(
-                width: AsgShadows.minTouchTarget,
-                height: AsgShadows.minTouchTarget,
+                width: AsgInteraction.minTouchTarget,
+                height: AsgInteraction.minTouchTarget,
                 child: Center(child: avatar),
               ),
             ),

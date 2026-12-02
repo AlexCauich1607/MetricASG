@@ -116,7 +116,7 @@ ThemeData buildAsgTheme() {
         borderRadius: BorderRadius.circular(AsgRadii.sm),
         borderSide: const BorderSide(
           color: AsgColors.focus,
-          width: AsgShadows.focusRingWidth,
+          width: AsgInteraction.focusRingWidth,
         ),
       ),
       errorBorder: OutlineInputBorder(
@@ -127,7 +127,7 @@ ThemeData buildAsgTheme() {
         borderRadius: BorderRadius.circular(AsgRadii.sm),
         borderSide: const BorderSide(
           color: AsgColors.error,
-          width: AsgShadows.focusRingWidth,
+          width: AsgInteraction.focusRingWidth,
         ),
       ),
       labelStyle: const TextStyle(
@@ -156,8 +156,8 @@ ThemeData buildAsgTheme() {
         disabledBackgroundColor: AsgColors.brandPrimary.withValues(alpha: 0.45),
         disabledForegroundColor: AsgColors.textInverse,
         minimumSize: const Size(
-          AsgShadows.minTouchTarget,
-          AsgShadows.minTouchTarget,
+          AsgInteraction.minTouchTarget,
+          AsgInteraction.minTouchTarget,
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AsgRadii.sm),
@@ -173,8 +173,8 @@ ThemeData buildAsgTheme() {
         foregroundColor: AsgColors.brandPrimary,
         side: const BorderSide(color: AsgColors.brandPrimary),
         minimumSize: const Size(
-          AsgShadows.minTouchTarget,
-          AsgShadows.minTouchTarget,
+          AsgInteraction.minTouchTarget,
+          AsgInteraction.minTouchTarget,
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AsgRadii.sm),
@@ -189,8 +189,8 @@ ThemeData buildAsgTheme() {
       style: TextButton.styleFrom(
         foregroundColor: AsgColors.brandPrimary,
         minimumSize: const Size(
-          AsgShadows.minTouchTarget,
-          AsgShadows.minTouchTarget,
+          AsgInteraction.minTouchTarget,
+          AsgInteraction.minTouchTarget,
         ),
         textStyle: const TextStyle(
           fontSize: AsgTypography.bodySecondarySize,
@@ -201,8 +201,8 @@ ThemeData buildAsgTheme() {
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
         minimumSize: const Size(
-          AsgShadows.minTouchTarget,
-          AsgShadows.minTouchTarget,
+          AsgInteraction.minTouchTarget,
+          AsgInteraction.minTouchTarget,
         ),
       ),
     ),

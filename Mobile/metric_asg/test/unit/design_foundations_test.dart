@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:metric_asg/app/router/app_router.dart';
 import 'package:metric_asg/app/theme/asg_theme.dart';
 import 'package:metric_asg/app/theme/asg_tokens.dart';
+import 'package:metric_asg/core/widgets/app_dialog.dart';
 import 'package:metric_asg/core/widgets/asg_design_system.dart';
 
 void main() {
@@ -391,6 +392,72 @@ void main() {
         );
         expect(insetReduced.useRail, isTrue);
         expect(insetReduced.extendRail, isFalse);
+      },
+    );
+  });
+
+  group('M12.09.3 Interaction tokens (DT-02) & dialog layout contract', () {
+    test(
+      'AsgInteraction exposes exact values and preserves AsgShadows aliases',
+      () {
+        expect(AsgInteraction.focusRingWidth, 2);
+        expect(AsgInteraction.minTouchTarget, 48);
+        expect(AsgShadows.focusRingWidth, AsgInteraction.focusRingWidth);
+        expect(AsgShadows.minTouchTarget, AsgInteraction.minTouchTarget);
+
+        final theme = buildAsgTheme();
+        final focusedBorder =
+            theme.inputDecorationTheme.focusedBorder! as OutlineInputBorder;
+        expect(focusedBorder.borderSide.width, AsgInteraction.focusRingWidth);
+      },
+    );
+
+    test(
+      'AppFormDialog width tiers and shouldUseIntegralDialogScroll behave deterministically',
+      () {
+        expect(AppFormDialog.confirmationMaxWidth, 480);
+        expect(AppFormDialog.standardMaxWidth, 520);
+        expect(AppFormDialog.wideMaxWidth, 760);
+
+        expect(
+          shouldUseIntegralDialogScroll(
+            maxWidth: 520,
+            maxHeight: 720,
+            textScale: 1.0,
+            title: 'Crear empresa',
+            subtitle: 'Descripción breve.',
+            actionCount: 2,
+            hasFooterLeading: true,
+          ),
+          isFalse,
+        );
+
+        expect(
+          shouldUseIntegralDialogScroll(
+            maxWidth: 520,
+            maxHeight: 240,
+            textScale: 1.0,
+            title: 'Crear empresa',
+            subtitle: 'Descripción breve.',
+            actionCount: 2,
+            hasFooterLeading: true,
+          ),
+          isTrue,
+        );
+
+        expect(
+          shouldUseIntegralDialogScroll(
+            maxWidth: 300,
+            maxHeight: 360,
+            textScale: 2.0,
+            title: 'Crear empresa',
+            subtitle:
+                'Registra una empresa para gestionar sus evaluaciones ASG.',
+            actionCount: 2,
+            hasFooterLeading: true,
+          ),
+          isTrue,
+        );
       },
     );
   });

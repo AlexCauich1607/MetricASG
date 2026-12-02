@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 
 import '../../../app/theme/asg_tokens.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/session/auth_state.dart';
+import '../../../core/session/company_context.dart';
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/asg_design_system.dart';
 import '../../../core/widgets/asg_ui_state.dart';
@@ -27,6 +29,7 @@ class RecommendationsTab extends ConsumerStatefulWidget {
 
 class _RecommendationsTabState extends ConsumerState<RecommendationsTab> {
   bool _generating = false;
+  bool _openingAcceptDialog = false;
   int? _reviewingId;
   String? _actionMessage;
 
@@ -60,25 +63,61 @@ class _RecommendationsTabState extends ConsumerState<RecommendationsTab> {
   }
 
   Future<void> _acceptRecommendation(AiRecommendationItem item) async {
-    if (_reviewingId != null) return;
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder:
-          (_) => _AcceptAiRecommendationDialog(
-            evaluationId: widget.evaluationId,
-            recommendation: item,
-          ),
+    if (_reviewingId != null || _openingAcceptDialog) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final initialAuth = container.read(authStateProvider);
+    final initialCompany = container.read(companyContextProvider);
+    final scope = AsgModalOperationScope(
+      isAuthenticated: initialAuth.isAuthenticated,
+      userId: initialAuth.user?.id,
+      authGeneration: container.read(apiClientProvider).authGeneration,
+      companyId: initialCompany.selectedCompanyId,
     );
-    if (accepted == true && mounted) {
-      ref.invalidate(aiRecommendationsProvider(widget.evaluationId));
-      ref.invalidate(improvementPlanBundleProvider(widget.evaluationId));
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Recomendación aceptada e integrada al plan de mejora.',
-          ),
-        ),
+    _openingAcceptDialog = true;
+    try {
+      final accepted = await showAppFormDialog<bool>(
+        context: context,
+        onRouteDisposed: () => _openingAcceptDialog = false,
+        builder:
+            (_) => _AcceptAiRecommendationDialog(
+              evaluationId: widget.evaluationId,
+              recommendation: item,
+            ),
       );
+      if (accepted == true) {
+        try {
+          final currentAuth = container.read(authStateProvider);
+          final currentAuthGen =
+              container.read(apiClientProvider).authGeneration;
+          final currentCompany = container.read(companyContextProvider);
+          if (scope.matchesSessionAndCompany(
+            isAuthenticated: currentAuth.isAuthenticated,
+            userId: currentAuth.user?.id,
+            authGeneration: currentAuthGen,
+            companyId: currentCompany.selectedCompanyId,
+          )) {
+            container.invalidate(
+              aiRecommendationsProvider(widget.evaluationId),
+            );
+            container.invalidate(
+              improvementPlanBundleProvider(widget.evaluationId),
+            );
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Recomendación aceptada e integrada al plan de mejora.',
+                  ),
+                ),
+              );
+            }
+          }
+        } on StateError {
+          // Contenedor liberado externamente.
+        }
+      }
+    } finally {
+      _openingAcceptDialog = false;
     }
   }
 
@@ -423,13 +462,37 @@ class _AcceptAiRecommendationDialog extends ConsumerStatefulWidget {
       _AcceptAiRecommendationDialogState();
 }
 
+void _reconcileAiRecommendationAfterRouteRemoval(
+  ProviderContainer container,
+  AsgModalOperationScope scope,
+  int evaluationId,
+) {
+  try {
+    final currentAuth = container.read(authStateProvider);
+    final currentAuthGen = container.read(apiClientProvider).authGeneration;
+    final currentCompany = container.read(companyContextProvider);
+    if (!scope.matchesSessionAndCompany(
+      isAuthenticated: currentAuth.isAuthenticated,
+      userId: currentAuth.user?.id,
+      authGeneration: currentAuthGen,
+      companyId: currentCompany.selectedCompanyId,
+    )) {
+      return;
+    }
+    container.invalidate(aiRecommendationsProvider(evaluationId));
+    container.invalidate(improvementPlanBundleProvider(evaluationId));
+  } on StateError {
+    // Contenedor liberado externamente; omitir invalidación.
+  }
+}
+
 class _AcceptAiRecommendationDialogState
-    extends ConsumerState<_AcceptAiRecommendationDialog> {
+    extends ConsumerState<_AcceptAiRecommendationDialog>
+    with AsgModalRouteLifecycleMixin<_AcceptAiRecommendationDialog, bool> {
   late final TextEditingController _descCtrl;
   final _respCtrl = TextEditingController();
   late ImprovementPriority _priority;
   DateTime _targetDate = DateTime.now().add(const Duration(days: 30));
-  bool _saving = false;
   String? _error;
 
   @override
@@ -447,15 +510,27 @@ class _AcceptAiRecommendationDialogState
   }
 
   Future<void> _submit() async {
-    if (_saving) return;
+    if (!canStartModalWrite) return;
     if (_descCtrl.text.trim().isEmpty || _respCtrl.text.trim().isEmpty) {
       setState(() => _error = 'Descripción y responsable son obligatorios.');
       return;
     }
+
+    final container = ProviderScope.containerOf(context, listen: false);
+    final initialAuth = container.read(authStateProvider);
+    final initialCompany = container.read(companyContextProvider);
+    final scope = AsgModalOperationScope(
+      isAuthenticated: initialAuth.isAuthenticated,
+      userId: initialAuth.user?.id,
+      authGeneration: container.read(apiClientProvider).authGeneration,
+      companyId: initialCompany.selectedCompanyId,
+    );
+
+    if (!beginModalWrite()) return;
     setState(() {
-      _saving = true;
       _error = null;
     });
+
     try {
       await ref
           .read(improvementRepositoryProvider)
@@ -468,19 +543,29 @@ class _AcceptAiRecommendationDialogState
             responsible: _respCtrl.text,
             targetDate: _targetDate,
           );
-      if (mounted) {
-        Navigator.of(context).pop(true);
+      final status = completeOwnedModalRoute(
+        true,
+        onRouteUnavailable:
+            (_) => _reconcileAiRecommendationAfterRouteRemoval(
+              container,
+              scope,
+              widget.evaluationId,
+            ),
+      );
+      if (status == AsgModalRouteCompletionStatus.deferredUntilCurrent &&
+          mounted) {
+        setState(() {});
       }
     } on ApiException catch (e) {
+      markModalWriteRecoverableError();
       if (!mounted) return;
       setState(() {
-        _saving = false;
         _error = e.message;
       });
     } catch (_) {
+      markModalWriteRecoverableError();
       if (!mounted) return;
       setState(() {
-        _saving = false;
         _error = 'No fue posible aceptar la recomendación.';
       });
     }
@@ -488,23 +573,30 @@ class _AcceptAiRecommendationDialogState
 
   @override
   Widget build(BuildContext context) {
+    final locked = isModalInteractionLocked;
+    final submitLabel =
+        isModalSubmitting
+            ? 'Guardando...'
+            : (isModalDeferredCompletion ? 'Agregada' : 'Agregar al plan');
+
     return AppFormDialog(
       title: 'Integrar al plan de mejora',
       subtitle: widget.recommendation.title,
       icon: Icons.playlist_add_check_rounded,
+      busy: shouldBlockModalDismissal,
       errorMessage: _error,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
             controller: _respCtrl,
-            enabled: !_saving,
+            enabled: !locked,
             decoration: const InputDecoration(labelText: 'Responsable *'),
           ),
           const SizedBox(height: AsgSpacing.sm),
           TextField(
             controller: _descCtrl,
-            enabled: !_saving,
+            enabled: !locked,
             maxLines: 3,
             decoration: const InputDecoration(labelText: 'Descripción *'),
           ),
@@ -519,7 +611,7 @@ class _AcceptAiRecommendationDialogState
                     )
                     .toList(),
             onChanged:
-                _saving
+                locked
                     ? null
                     : (v) {
                       if (v != null) setState(() => _priority = v);
@@ -532,7 +624,7 @@ class _AcceptAiRecommendationDialogState
             subtitle: Text(DateFormat('dd/MM/yyyy').format(_targetDate)),
             trailing: const Icon(Icons.calendar_today_outlined),
             onTap:
-                _saving
+                locked
                     ? null
                     : () async {
                       final picked = await showDatePicker(
@@ -550,12 +642,12 @@ class _AcceptAiRecommendationDialogState
       ),
       actions: [
         TextButton(
-          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+          onPressed: locked ? null : () => cancelOwnedModalRoute(false),
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: _saving ? null : _submit,
-          child: Text(_saving ? 'Guardando...' : 'Agregar al plan'),
+          onPressed: locked ? null : _submit,
+          child: Text(submitLabel),
         ),
       ],
     );

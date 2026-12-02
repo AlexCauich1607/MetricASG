@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -25,15 +26,30 @@ class ProfileScreen extends ConsumerWidget {
     WidgetRef ref,
     UserProfile profile,
   ) async {
-    final updated = await showDialog<UserProfile>(
+    final container = ProviderScope.containerOf(context, listen: false);
+    final authNotifier = container.read(authStateProvider.notifier);
+    final initialAuth = container.read(authStateProvider);
+    final scope = AsgModalOperationScope(
+      isAuthenticated: initialAuth.isAuthenticated,
+      userId: initialAuth.user?.id,
+      authGeneration: container.read(apiClientProvider).authGeneration,
+    );
+    final updated = await showAppFormDialog<UserProfile>(
       context: context,
       builder: (_) => _EditProfileDialog(profile: profile),
     );
 
     if (updated != null) {
-      await ref
-          .read(authStateProvider.notifier)
-          .updateUserSummary(
+      try {
+        final currentAuth = container.read(authStateProvider);
+        final currentAuthGen = container.read(apiClientProvider).authGeneration;
+        if (scope.matchesSession(
+              isAuthenticated: currentAuth.isAuthenticated,
+              userId: currentAuth.user?.id,
+              authGeneration: currentAuthGen,
+            ) &&
+            updated.id == scope.userId) {
+          await authNotifier.updateUserSummary(
             StoredUserSummary(
               id: updated.id,
               name: updated.name ?? updated.email,
@@ -42,12 +58,16 @@ class ProfileScreen extends ConsumerWidget {
               profilePhoto: updated.profilePhoto,
             ),
           );
-      ref.invalidate(userProfileProvider);
+          container.invalidate(userProfileProvider);
+        }
+      } on StateError {
+        // Contenedor liberado antes de completar la reconciliación.
+      }
     }
   }
 
   Future<void> _showChangePasswordDialog(BuildContext context) async {
-    final changed = await showDialog<bool>(
+    final changed = await showAppFormDialog<bool>(
       context: context,
       builder: (_) => const _ChangePasswordDialog(),
     );
@@ -537,13 +557,48 @@ class _EditProfileDialog extends ConsumerStatefulWidget {
   ConsumerState<_EditProfileDialog> createState() => _EditProfileDialogState();
 }
 
-class _EditProfileDialogState extends ConsumerState<_EditProfileDialog> {
+void _reconcileProfileAfterRouteRemoval(
+  ProviderContainer container,
+  AsgModalOperationScope scope,
+  UserProfile updated,
+) {
+  try {
+    final currentAuth = container.read(authStateProvider);
+    final currentAuthGen = container.read(apiClientProvider).authGeneration;
+    if (!scope.matchesSession(
+          isAuthenticated: currentAuth.isAuthenticated,
+          userId: currentAuth.user?.id,
+          authGeneration: currentAuthGen,
+        ) ||
+        updated.id != scope.userId) {
+      return;
+    }
+    unawaited(
+      container
+          .read(authStateProvider.notifier)
+          .updateUserSummary(
+            StoredUserSummary(
+              id: updated.id,
+              name: updated.name ?? updated.email,
+              email: updated.email,
+              role: updated.role,
+              profilePhoto: updated.profilePhoto,
+            ),
+          ),
+    );
+    container.invalidate(userProfileProvider);
+  } on StateError {
+    // Contenedor liberado externamente; omitir reconciliación.
+  }
+}
+
+class _EditProfileDialogState extends ConsumerState<_EditProfileDialog>
+    with AsgModalRouteLifecycleMixin<_EditProfileDialog, UserProfile> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _lastnameCtrl;
   late final TextEditingController _positionCtrl;
   late final TextEditingController _phoneCtrl;
   String? _errorMsg;
-  bool _saving = false;
 
   @override
   void initState() {
@@ -564,7 +619,7 @@ class _EditProfileDialogState extends ConsumerState<_EditProfileDialog> {
   }
 
   Future<void> _submit() async {
-    if (_saving) return;
+    if (!canStartModalWrite) return;
     if (_nameCtrl.text.trim().length < 2 ||
         _lastnameCtrl.text.trim().length < 2) {
       setState(() {
@@ -573,8 +628,16 @@ class _EditProfileDialogState extends ConsumerState<_EditProfileDialog> {
       return;
     }
 
+    final container = ProviderScope.containerOf(context, listen: false);
+    final initialAuth = container.read(authStateProvider);
+    final scope = AsgModalOperationScope(
+      isAuthenticated: initialAuth.isAuthenticated,
+      userId: initialAuth.user?.id,
+      authGeneration: container.read(apiClientProvider).authGeneration,
+    );
+
+    if (!beginModalWrite()) return;
     setState(() {
-      _saving = true;
       _errorMsg = null;
     });
 
@@ -588,19 +651,26 @@ class _EditProfileDialogState extends ConsumerState<_EditProfileDialog> {
                 _positionCtrl.text.trim().isEmpty ? null : _positionCtrl.text,
             phone: _phoneCtrl.text.trim().isEmpty ? null : _phoneCtrl.text,
           );
-      if (mounted) {
-        Navigator.of(context).pop(res);
+      final status = completeOwnedModalRoute(
+        res,
+        onRouteUnavailable:
+            (updated) =>
+                _reconcileProfileAfterRouteRemoval(container, scope, updated),
+      );
+      if (status == AsgModalRouteCompletionStatus.deferredUntilCurrent &&
+          mounted) {
+        setState(() {});
       }
     } on ApiException catch (e) {
+      markModalWriteRecoverableError();
       if (!mounted) return;
       setState(() {
-        _saving = false;
         _errorMsg = e.message;
       });
     } catch (_) {
+      markModalWriteRecoverableError();
       if (!mounted) return;
       setState(() {
-        _saving = false;
         _errorMsg = 'No pudimos actualizar tu perfil. Intenta nuevamente.';
       });
     }
@@ -608,34 +678,41 @@ class _EditProfileDialogState extends ConsumerState<_EditProfileDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final locked = isModalInteractionLocked;
+    final submitLabel =
+        isModalSubmitting
+            ? 'Guardando...'
+            : (isModalDeferredCompletion ? 'Guardado' : 'Guardar');
+
     return AppFormDialog(
       title: 'Editar perfil',
       icon: Icons.person_outline_rounded,
+      busy: shouldBlockModalDismissal,
       errorMessage: _errorMsg,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
             controller: _nameCtrl,
-            enabled: !_saving,
+            enabled: !locked,
             decoration: const InputDecoration(labelText: 'Nombre *'),
           ),
           const SizedBox(height: AsgSpacing.sm),
           TextField(
             controller: _lastnameCtrl,
-            enabled: !_saving,
+            enabled: !locked,
             decoration: const InputDecoration(labelText: 'Apellidos *'),
           ),
           const SizedBox(height: AsgSpacing.sm),
           TextField(
             controller: _positionCtrl,
-            enabled: !_saving,
+            enabled: !locked,
             decoration: const InputDecoration(labelText: 'Cargo'),
           ),
           const SizedBox(height: AsgSpacing.sm),
           TextField(
             controller: _phoneCtrl,
-            enabled: !_saving,
+            enabled: !locked,
             keyboardType: TextInputType.phone,
             decoration: const InputDecoration(labelText: 'Teléfono'),
           ),
@@ -643,12 +720,12 @@ class _EditProfileDialogState extends ConsumerState<_EditProfileDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          onPressed: locked ? null : () => cancelOwnedModalRoute(),
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: _saving ? null : _submit,
-          child: Text(_saving ? 'Guardando...' : 'Guardar'),
+          onPressed: locked ? null : _submit,
+          child: Text(submitLabel),
         ),
       ],
     );
@@ -663,11 +740,11 @@ class _ChangePasswordDialog extends ConsumerStatefulWidget {
       _ChangePasswordDialogState();
 }
 
-class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog> {
+class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog>
+    with AsgModalRouteLifecycleMixin<_ChangePasswordDialog, bool> {
   final _currentCtrl = TextEditingController();
   final _newCtrl = TextEditingController();
   final _confirmCtrl = TextEditingController();
-  bool _saving = false;
   String? _error;
 
   @override
@@ -679,7 +756,7 @@ class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog> {
   }
 
   Future<void> _submit() async {
-    if (_saving) return;
+    if (!canStartModalWrite) return;
     final current = _currentCtrl.text;
     final next = _newCtrl.text;
     if (current.isEmpty) {
@@ -704,8 +781,8 @@ class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog> {
       return;
     }
 
+    if (!beginModalWrite()) return;
     setState(() {
-      _saving = true;
       _error = null;
     });
 
@@ -713,19 +790,21 @@ class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog> {
       await ref
           .read(authRepositoryProvider)
           .changePassword(currentPassword: current, newPassword: next);
-      if (mounted) {
-        Navigator.of(context).pop(true);
+      final status = completeOwnedModalRoute(true);
+      if (status == AsgModalRouteCompletionStatus.deferredUntilCurrent &&
+          mounted) {
+        setState(() {});
       }
     } on ApiException catch (e) {
+      markModalWriteRecoverableError();
       if (!mounted) return;
       setState(() {
-        _saving = false;
         _error = e.message;
       });
     } catch (_) {
+      markModalWriteRecoverableError();
       if (!mounted) return;
       setState(() {
-        _saving = false;
         _error = 'No fue posible actualizar la contraseña.';
       });
     }
@@ -733,30 +812,37 @@ class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final locked = isModalInteractionLocked;
+    final submitLabel =
+        isModalSubmitting
+            ? 'Actualizando...'
+            : (isModalDeferredCompletion ? 'Actualizada' : 'Actualizar');
+
     return AppFormDialog(
       title: 'Cambiar contraseña',
       icon: Icons.lock_outline_rounded,
+      busy: shouldBlockModalDismissal,
       errorMessage: _error,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
             controller: _currentCtrl,
-            enabled: !_saving,
+            enabled: !locked,
             obscureText: true,
             decoration: const InputDecoration(labelText: 'Contraseña actual *'),
           ),
           const SizedBox(height: AsgSpacing.sm),
           TextField(
             controller: _newCtrl,
-            enabled: !_saving,
+            enabled: !locked,
             obscureText: true,
             decoration: const InputDecoration(labelText: 'Nueva contraseña *'),
           ),
           const SizedBox(height: AsgSpacing.sm),
           TextField(
             controller: _confirmCtrl,
-            enabled: !_saving,
+            enabled: !locked,
             obscureText: true,
             decoration: const InputDecoration(
               labelText: 'Confirmar contraseña *',
@@ -766,12 +852,12 @@ class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+          onPressed: locked ? null : () => cancelOwnedModalRoute(false),
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: _saving ? null : _submit,
-          child: Text(_saving ? 'Actualizando...' : 'Actualizar'),
+          onPressed: locked ? null : _submit,
+          child: Text(submitLabel),
         ),
       ],
     );

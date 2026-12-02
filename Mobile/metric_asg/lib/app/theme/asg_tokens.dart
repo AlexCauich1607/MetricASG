@@ -85,6 +85,14 @@ class AsgRadii {
   static const double pill = 9999;
 }
 
+/// Tokens institucionales de interacción, enfoque y accesibilidad táctil.
+class AsgInteraction {
+  const AsgInteraction._();
+
+  static const double focusRingWidth = 2;
+  static const double minTouchTarget = 48;
+}
+
 class AsgShadows {
   const AsgShadows._();
 
@@ -96,8 +104,13 @@ class AsgShadows {
     BoxShadow(color: Color(0x14000000), offset: Offset(0, 4), blurRadius: 16),
   ];
 
-  static const double focusRingWidth = 2;
-  static const double minTouchTarget = 48;
+  /// Alias compatible con consumidores no migrados; usar
+  /// [AsgInteraction.focusRingWidth].
+  static const double focusRingWidth = AsgInteraction.focusRingWidth;
+
+  /// Alias compatible con consumidores no migrados; usar
+  /// [AsgInteraction.minTouchTarget].
+  static const double minTouchTarget = AsgInteraction.minTouchTarget;
 }
 
 /// Escala tipográfica institucional alineada con Angular y escalado nativo.

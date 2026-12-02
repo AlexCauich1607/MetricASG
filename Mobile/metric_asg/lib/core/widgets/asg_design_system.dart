@@ -189,7 +189,7 @@ class AsgIconTile extends StatelessWidget {
 
     if (onTap != null) {
       _validateInteractiveLabel(semanticLabel);
-      final hitSize = math.max(containerSize, AsgShadows.minTouchTarget);
+      final hitSize = math.max(containerSize, AsgInteraction.minTouchTarget);
       return Semantics(
         button: true,
         enabled: true,
@@ -248,6 +248,7 @@ class AsgTextField extends StatelessWidget {
   const AsgTextField({
     super.key,
     required this.label,
+    this.labelIcon,
     this.controller,
     this.focusNode,
     this.initialValue,
@@ -272,6 +273,7 @@ class AsgTextField extends StatelessWidget {
   });
 
   final String label;
+  final IconData? labelIcon;
   final TextEditingController? controller;
   final FocusNode? focusNode;
   final String? initialValue;
@@ -303,15 +305,7 @@ class AsgTextField extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         ExcludeSemantics(
-          child: Text(
-            displayLabel,
-            style: const TextStyle(
-              color: AsgColors.textPrimary,
-              fontSize: AsgTypography.bodySecondarySize,
-              fontWeight: FontWeight.w600,
-              height: 1.4,
-            ),
-          ),
+          child: _AsgExternalFieldLabel(label: displayLabel, icon: labelIcon),
         ),
         const SizedBox(height: AsgSpacing.sm),
         Semantics(
@@ -338,9 +332,163 @@ class AsgTextField extends StatelessWidget {
               errorText: errorText,
               prefixIcon: prefixIcon,
               suffixIcon: suffixIcon,
+              fillColor: enabled ? null : AsgColors.surfaceMuted,
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// Selector institucional genérico con etiqueta externa persistente, soporte
+/// para valores nulos, opciones largas, tipografía ampliada y objetivo táctil
+/// mínimo de 48 dp.
+class AsgSelectField<T> extends StatelessWidget {
+  const AsgSelectField({
+    super.key,
+    required this.label,
+    required this.items,
+    this.value,
+    this.onChanged,
+    this.labelIcon,
+    this.requiredField = false,
+    this.hintText,
+    this.helperText,
+    this.errorText,
+    this.prefixIcon,
+    this.focusNode,
+    this.enabled = true,
+    this.validator,
+    this.autovalidateMode,
+    this.selectedItemBuilder,
+    this.menuMaxHeight,
+  });
+
+  final String label;
+  final List<DropdownMenuItem<T>> items;
+  final T? value;
+  final ValueChanged<T?>? onChanged;
+  final IconData? labelIcon;
+  final bool requiredField;
+  final String? hintText;
+  final String? helperText;
+  final String? errorText;
+  final Widget? prefixIcon;
+  final FocusNode? focusNode;
+  final bool enabled;
+  final FormFieldValidator<T>? validator;
+  final AutovalidateMode? autovalidateMode;
+  final DropdownButtonBuilder? selectedItemBuilder;
+  final double? menuMaxHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final effectiveEnabled = enabled && onChanged != null;
+    final displayLabel = requiredField ? '$label *' : label;
+    final accessibleLabel = requiredField ? '$label, obligatorio' : label;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ExcludeSemantics(
+          child: _AsgExternalFieldLabel(label: displayLabel, icon: labelIcon),
+        ),
+        const SizedBox(height: AsgSpacing.sm),
+        Semantics(
+          label: accessibleLabel,
+          enabled: effectiveEnabled,
+          child: DropdownButtonFormField<T>(
+            value: value,
+            items: items,
+            selectedItemBuilder: selectedItemBuilder,
+            onChanged: effectiveEnabled ? onChanged : null,
+            focusNode: focusNode,
+            validator: validator,
+            autovalidateMode: autovalidateMode,
+            isExpanded: true,
+            itemHeight: null,
+            menuMaxHeight: menuMaxHeight,
+            dropdownColor: AsgColors.surfaceDefault,
+            borderRadius: BorderRadius.circular(AsgRadii.sm),
+            icon: Icon(
+              Icons.keyboard_arrow_down_rounded,
+              color:
+                  effectiveEnabled
+                      ? AsgColors.iconMuted
+                      : AsgColors.placeholder,
+            ),
+            style: TextStyle(
+              color:
+                  effectiveEnabled
+                      ? AsgColors.textPrimary
+                      : AsgColors.textMuted,
+              fontSize: AsgTypography.bodyPrimarySize,
+              fontWeight: FontWeight.w400,
+              height: 1.4,
+            ),
+            hint:
+                hintText != null
+                    ? Text(
+                      hintText!,
+                      style: const TextStyle(
+                        color: AsgColors.placeholder,
+                        fontSize: AsgTypography.bodySecondarySize,
+                      ),
+                    )
+                    : null,
+            decoration: InputDecoration(
+              enabled: effectiveEnabled,
+              helperText: helperText,
+              helperMaxLines: 3,
+              errorText: errorText,
+              errorMaxLines: 3,
+              prefixIcon: prefixIcon,
+              fillColor:
+                  effectiveEnabled
+                      ? AsgColors.surfaceDefault
+                      : AsgColors.surfaceMuted,
+              constraints: const BoxConstraints(
+                minHeight: AsgInteraction.minTouchTarget,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AsgExternalFieldLabel extends StatelessWidget {
+  const _AsgExternalFieldLabel({required this.label, this.icon});
+
+  final String label;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(
+      label,
+      style: const TextStyle(
+        color: AsgColors.textPrimary,
+        fontSize: AsgTypography.bodySecondarySize,
+        fontWeight: FontWeight.w600,
+        height: 1.4,
+      ),
+    );
+    if (icon == null) {
+      return text;
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 16, color: AsgColors.iconMuted),
+        ),
+        const SizedBox(width: AsgSpacing.sm),
+        Expanded(child: text),
       ],
     );
   }

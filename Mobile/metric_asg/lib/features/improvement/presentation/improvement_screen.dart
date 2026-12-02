@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../../app/theme/asg_tokens.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/session/auth_state.dart';
 import '../../../core/session/company_context.dart';
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/asg_app_bar.dart';
@@ -29,6 +30,7 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
   ImprovementStatus? _statusFilter;
   String _searchQuery = '';
   int? _updatingActionId;
+  bool _openingActionDialog = false;
 
   @override
   void initState() {
@@ -73,13 +75,44 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
   }
 
   Future<void> _showCreateActionDialog(int evaluationId) async {
-    final created = await showDialog<bool>(
-      context: context,
-      builder: (_) => ImprovementActionFormDialog(evaluationId: evaluationId),
+    if (_openingActionDialog) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final initialAuth = container.read(authStateProvider);
+    final initialCompany = container.read(companyContextProvider);
+    final scope = AsgModalOperationScope(
+      isAuthenticated: initialAuth.isAuthenticated,
+      userId: initialAuth.user?.id,
+      authGeneration: container.read(apiClientProvider).authGeneration,
+      companyId: initialCompany.selectedCompanyId,
     );
+    _openingActionDialog = true;
+    try {
+      final created = await showAppFormDialog<bool>(
+        context: context,
+        onRouteDisposed: () => _openingActionDialog = false,
+        builder: (_) => ImprovementActionFormDialog(evaluationId: evaluationId),
+      );
 
-    if (created == true && mounted) {
-      ref.invalidate(improvementPlanBundleProvider(evaluationId));
+      if (created == true) {
+        try {
+          final currentAuth = container.read(authStateProvider);
+          final currentAuthGen =
+              container.read(apiClientProvider).authGeneration;
+          final currentCompany = container.read(companyContextProvider);
+          if (scope.matchesSessionAndCompany(
+            isAuthenticated: currentAuth.isAuthenticated,
+            userId: currentAuth.user?.id,
+            authGeneration: currentAuthGen,
+            companyId: currentCompany.selectedCompanyId,
+          )) {
+            container.invalidate(improvementPlanBundleProvider(evaluationId));
+          }
+        } on StateError {
+          // Contenedor liberado externamente.
+        }
+      }
+    } finally {
+      _openingActionDialog = false;
     }
   }
 
@@ -87,17 +120,48 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
     int evaluationId,
     ImprovementAction action,
   ) async {
-    final updated = await showDialog<bool>(
-      context: context,
-      builder:
-          (_) => ImprovementActionFormDialog(
-            evaluationId: evaluationId,
-            initialAction: action,
-          ),
+    if (_openingActionDialog) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final initialAuth = container.read(authStateProvider);
+    final initialCompany = container.read(companyContextProvider);
+    final scope = AsgModalOperationScope(
+      isAuthenticated: initialAuth.isAuthenticated,
+      userId: initialAuth.user?.id,
+      authGeneration: container.read(apiClientProvider).authGeneration,
+      companyId: initialCompany.selectedCompanyId,
     );
+    _openingActionDialog = true;
+    try {
+      final updated = await showAppFormDialog<bool>(
+        context: context,
+        onRouteDisposed: () => _openingActionDialog = false,
+        builder:
+            (_) => ImprovementActionFormDialog(
+              evaluationId: evaluationId,
+              initialAction: action,
+            ),
+      );
 
-    if (updated == true && mounted) {
-      ref.invalidate(improvementPlanBundleProvider(evaluationId));
+      if (updated == true) {
+        try {
+          final currentAuth = container.read(authStateProvider);
+          final currentAuthGen =
+              container.read(apiClientProvider).authGeneration;
+          final currentCompany = container.read(companyContextProvider);
+          if (scope.matchesSessionAndCompany(
+            isAuthenticated: currentAuth.isAuthenticated,
+            userId: currentAuth.user?.id,
+            authGeneration: currentAuthGen,
+            companyId: currentCompany.selectedCompanyId,
+          )) {
+            container.invalidate(improvementPlanBundleProvider(evaluationId));
+          }
+        } on StateError {
+          // Contenedor liberado externamente.
+        }
+      }
+    } finally {
+      _openingActionDialog = false;
     }
   }
 
@@ -106,8 +170,9 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
     ImprovementAction action,
     bool canManage,
   ) async {
-    await showDialog<void>(
+    await showAppFormDialog<void>(
       context: context,
+      barrierDismissible: true,
       builder:
           (dialogContext) => AppFormDialog(
             title: action.title,
@@ -152,13 +217,13 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
+                onPressed: () => popOwnedModalRouteSafely<void>(dialogContext),
                 child: const Text('Cerrar'),
               ),
               if (canManage)
                 FilledButton.icon(
                   onPressed: () {
-                    Navigator.of(dialogContext).pop();
+                    popOwnedModalRouteSafely<void>(dialogContext);
                     _showEditActionDialog(evaluationId, action);
                   },
                   icon: const Icon(Icons.edit_outlined, size: 18),
@@ -751,8 +816,32 @@ class ImprovementActionFormDialog extends ConsumerStatefulWidget {
       _ImprovementActionFormDialogState();
 }
 
+void _reconcileImprovementPlanAfterRouteRemoval(
+  ProviderContainer container,
+  AsgModalOperationScope scope,
+  int evaluationId,
+) {
+  try {
+    final currentAuth = container.read(authStateProvider);
+    final currentAuthGen = container.read(apiClientProvider).authGeneration;
+    final currentCompany = container.read(companyContextProvider);
+    if (!scope.matchesSessionAndCompany(
+      isAuthenticated: currentAuth.isAuthenticated,
+      userId: currentAuth.user?.id,
+      authGeneration: currentAuthGen,
+      companyId: currentCompany.selectedCompanyId,
+    )) {
+      return;
+    }
+    container.invalidate(improvementPlanBundleProvider(evaluationId));
+  } on StateError {
+    // Contenedor liberado externamente; omitir invalidación.
+  }
+}
+
 class _ImprovementActionFormDialogState
-    extends ConsumerState<ImprovementActionFormDialog> {
+    extends ConsumerState<ImprovementActionFormDialog>
+    with AsgModalRouteLifecycleMixin<ImprovementActionFormDialog, bool> {
   late final TextEditingController _titleCtrl;
   late final TextEditingController _gapCtrl;
   late final TextEditingController _descCtrl;
@@ -761,7 +850,6 @@ class _ImprovementActionFormDialogState
   late ImprovementStatus _status;
   late DateTime _targetDate;
   String? _errorMsg;
-  bool _saving = false;
 
   @override
   void initState() {
@@ -787,7 +875,7 @@ class _ImprovementActionFormDialogState
   }
 
   Future<void> _submit() async {
-    if (_saving) return;
+    if (!canStartModalWrite) return;
     if (_titleCtrl.text.trim().isEmpty ||
         _gapCtrl.text.trim().isEmpty ||
         _descCtrl.text.trim().isEmpty ||
@@ -798,8 +886,18 @@ class _ImprovementActionFormDialogState
       return;
     }
 
+    final container = ProviderScope.containerOf(context, listen: false);
+    final initialAuth = container.read(authStateProvider);
+    final initialCompany = container.read(companyContextProvider);
+    final scope = AsgModalOperationScope(
+      isAuthenticated: initialAuth.isAuthenticated,
+      userId: initialAuth.user?.id,
+      authGeneration: container.read(apiClientProvider).authGeneration,
+      companyId: initialCompany.selectedCompanyId,
+    );
+
+    if (!beginModalWrite()) return;
     setState(() {
-      _saving = true;
       _errorMsg = null;
     });
 
@@ -828,19 +926,29 @@ class _ImprovementActionFormDialogState
           targetDate: _targetDate,
         );
       }
-      if (mounted) {
-        Navigator.of(context).pop(true);
+      final status = completeOwnedModalRoute(
+        true,
+        onRouteUnavailable:
+            (_) => _reconcileImprovementPlanAfterRouteRemoval(
+              container,
+              scope,
+              widget.evaluationId,
+            ),
+      );
+      if (status == AsgModalRouteCompletionStatus.deferredUntilCurrent &&
+          mounted) {
+        setState(() {});
       }
     } on ApiException catch (e) {
+      markModalWriteRecoverableError();
       if (!mounted) return;
       setState(() {
-        _saving = false;
         _errorMsg = e.message;
       });
     } catch (_) {
+      markModalWriteRecoverableError();
       if (!mounted) return;
       setState(() {
-        _saving = false;
         _errorMsg = 'No fue posible guardar la acción de mejora.';
       });
     }
@@ -848,25 +956,34 @@ class _ImprovementActionFormDialogState
 
   @override
   Widget build(BuildContext context) {
+    final locked = isModalInteractionLocked;
+    final submitLabel =
+        isModalSubmitting
+            ? 'Guardando...'
+            : (isModalDeferredCompletion
+                ? 'Guardado'
+                : (widget.isEditing ? 'Guardar cambios' : 'Crear'));
+
     return AppFormDialog(
       title:
           widget.isEditing
               ? 'Editar acción de mejora'
               : 'Nueva acción de mejora',
       icon: widget.isEditing ? Icons.edit_note_rounded : Icons.add_task_rounded,
+      busy: shouldBlockModalDismissal,
       errorMessage: _errorMsg,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
             controller: _titleCtrl,
-            enabled: !_saving,
+            enabled: !locked,
             decoration: const InputDecoration(labelText: 'Título *'),
           ),
           const SizedBox(height: AsgSpacing.sm),
           TextField(
             controller: _gapCtrl,
-            enabled: !_saving,
+            enabled: !locked,
             maxLines: 2,
             decoration: const InputDecoration(
               labelText: 'Brecha identificada *',
@@ -875,14 +992,14 @@ class _ImprovementActionFormDialogState
           const SizedBox(height: AsgSpacing.sm),
           TextField(
             controller: _descCtrl,
-            enabled: !_saving,
+            enabled: !locked,
             maxLines: 2,
             decoration: const InputDecoration(labelText: 'Descripción *'),
           ),
           const SizedBox(height: AsgSpacing.sm),
           TextField(
             controller: _respCtrl,
-            enabled: !_saving,
+            enabled: !locked,
             decoration: const InputDecoration(labelText: 'Responsable *'),
           ),
           const SizedBox(height: AsgSpacing.sm),
@@ -896,7 +1013,7 @@ class _ImprovementActionFormDialogState
                     )
                     .toList(),
             onChanged:
-                _saving
+                locked
                     ? null
                     : (v) {
                       if (v != null) {
@@ -916,7 +1033,7 @@ class _ImprovementActionFormDialogState
                       )
                       .toList(),
               onChanged:
-                  _saving
+                  locked
                       ? null
                       : (v) {
                         if (v != null) {
@@ -932,7 +1049,7 @@ class _ImprovementActionFormDialogState
             subtitle: Text(DateFormat('dd/MM/yyyy').format(_targetDate)),
             trailing: const Icon(Icons.calendar_today_outlined),
             onTap:
-                _saving
+                locked
                     ? null
                     : () async {
                       final picked = await showDatePicker(
@@ -950,16 +1067,12 @@ class _ImprovementActionFormDialogState
       ),
       actions: [
         TextButton(
-          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+          onPressed: locked ? null : () => cancelOwnedModalRoute(false),
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: _saving ? null : _submit,
-          child: Text(
-            _saving
-                ? 'Guardando...'
-                : (widget.isEditing ? 'Guardar cambios' : 'Crear'),
-          ),
+          onPressed: locked ? null : _submit,
+          child: Text(submitLabel),
         ),
       ],
     );
