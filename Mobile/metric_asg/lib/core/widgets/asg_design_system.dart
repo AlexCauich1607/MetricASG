@@ -5,8 +5,9 @@ import 'package:flutter/material.dart';
 import '../../app/theme/asg_tokens.dart';
 import '../../features/analysis/models/evaluation_result.dart';
 
-/// Fondo institucional con gradiente sutil verde/azul y ancho máximo contenido
-/// en tabletas y pantallas horizontales.
+/// Fondo institucional sobre `#F4F7F3` con dos gradientes radiales
+/// equivalentes a Angular (`#5D9732` al 12% en esquina superior izquierda y
+/// `#150675` al 14% en esquina inferior derecha) y ancho máximo centrado.
 class AsgPageCanvas extends StatelessWidget {
   const AsgPageCanvas({
     super.key,
@@ -19,14 +20,290 @@ class AsgPageCanvas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(gradient: AsgGradients.pageCanvas),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxWidth),
-          child: child,
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        const Positioned.fill(
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              child: CustomPaint(painter: _AsgCanvasBackdropPainter()),
+            ),
+          ),
         ),
+        Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxWidth),
+            child: child,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AsgCanvasBackdropPainter extends CustomPainter {
+  const _AsgCanvasBackdropPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fullRect = Offset.zero & size;
+    canvas.drawRect(fullRect, Paint()..color = AsgColors.surfaceMuted);
+
+    if (size.isEmpty) return;
+
+    // Aproxima CSS: radial-gradient(ellipse at 0% 0%, rgb(93 151 50 / 12%), transparent 50%)
+    final topLeftRadius = math.max(size.width, size.height) * 0.55;
+    final topLeftRect = Rect.fromCircle(
+      center: Offset.zero,
+      radius: topLeftRadius,
+    );
+    final topLeftShader = const RadialGradient(
+      center: Alignment.center,
+      radius: 1.0,
+      colors: [AsgColors.canvasTopLeftRadial, Color(0x005D9732)],
+      stops: [0.0, 1.0],
+    ).createShader(topLeftRect);
+    canvas.drawRect(fullRect, Paint()..shader = topLeftShader);
+
+    // Aproxima CSS: radial-gradient(ellipse at 100% 100%, rgba(21, 6, 117, 0.14), transparent 75%)
+    final bottomRightRadius = math.max(size.width, size.height) * 0.78;
+    final bottomRightRect = Rect.fromCircle(
+      center: Offset(size.width, size.height),
+      radius: bottomRightRadius,
+    );
+    final bottomRightShader = const RadialGradient(
+      center: Alignment.center,
+      radius: 1.0,
+      colors: [AsgColors.canvasBottomRightRadial, Color(0x00150675)],
+      stops: [0.0, 1.0],
+    ).createShader(bottomRightRect);
+    canvas.drawRect(fullRect, Paint()..shader = bottomRightShader);
+  }
+
+  @override
+  bool shouldRepaint(covariant _AsgCanvasBackdropPainter oldDelegate) => false;
+}
+
+/// Superficie estándar institucional para contenedores tipo tarjeta.
+BoxDecoration buildAsgCardDecoration({
+  Color color = AsgColors.surfaceDefault,
+  Color borderColor = AsgColors.borderSubtle,
+  double radius = AsgRadii.card,
+  bool elevated = true,
+}) {
+  return BoxDecoration(
+    color: color,
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(color: borderColor),
+    boxShadow: elevated ? AsgShadows.card : null,
+  );
+}
+
+/// Contenedor reutilizable para iconos institucionales sobre superficies suaves.
+class AsgIconTile extends StatelessWidget {
+  const AsgIconTile({
+    super.key,
+    required this.icon,
+    this.color = AsgColors.brandPrimary,
+    this.backgroundColor,
+    this.surfaceColor = AsgColors.surfaceDefault,
+    this.minContrast = 4.5,
+    this.containerSize = 44,
+    this.iconSize = 22,
+    this.borderRadius = AsgRadii.sm,
+    this.semanticLabel,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final Color color;
+  final Color? backgroundColor;
+  final Color surfaceColor;
+  final double minContrast;
+  final double containerSize;
+  final double iconSize;
+  final double borderRadius;
+  final String? semanticLabel;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolvedBackground = backgroundColor ?? color.withValues(alpha: 0.12);
+    final effectiveSurface = compositeOver(resolvedBackground, surfaceColor);
+    final resolvedIconColor = resolveAccessibleForegroundColor(
+      preferred: color,
+      background: effectiveSurface,
+      minContrast: minContrast,
+      baseCanvas: surfaceColor,
+    );
+    final cleanLabel = semanticLabel?.trim();
+    final hasLabel = cleanLabel != null && cleanLabel.isNotEmpty;
+
+    final visualTile = Container(
+      width: containerSize,
+      height: containerSize,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: resolvedBackground,
+        borderRadius: BorderRadius.circular(borderRadius),
       ),
+      child: Icon(icon, color: resolvedIconColor, size: iconSize),
+    );
+
+    if (onTap != null) {
+      final hitSize = math.max(containerSize, AsgShadows.minTouchTarget);
+      return Semantics(
+        button: true,
+        enabled: true,
+        label: hasLabel ? cleanLabel : null,
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          widthFactor: 1,
+          heightFactor: 1,
+          child: SizedBox(
+            width: hitSize,
+            height: hitSize,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(borderRadius),
+                onTap: onTap,
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: ExcludeSemantics(child: visualTile),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (hasLabel) {
+      return Semantics(
+        label: cleanLabel,
+        excludeSemantics: true,
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          widthFactor: 1,
+          heightFactor: 1,
+          child: visualTile,
+        ),
+      );
+    }
+
+    return ExcludeSemantics(
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: visualTile,
+      ),
+    );
+  }
+}
+
+/// Campo de texto institucional reutilizable con etiqueta externa persistente,
+/// indicador de obligatoriedad, ayuda y validadores accesibles.
+class AsgTextField extends StatelessWidget {
+  const AsgTextField({
+    super.key,
+    required this.label,
+    this.controller,
+    this.focusNode,
+    this.initialValue,
+    this.requiredField = false,
+    this.hintText,
+    this.helperText,
+    this.errorText,
+    this.prefixIcon,
+    this.suffixIcon,
+    this.keyboardType,
+    this.textInputAction,
+    this.textCapitalization = TextCapitalization.none,
+    this.autofillHints,
+    this.obscureText = false,
+    this.enabled = true,
+    this.readOnly = false,
+    this.maxLines = 1,
+    this.minLines,
+    this.validator,
+    this.onChanged,
+    this.onFieldSubmitted,
+  });
+
+  final String label;
+  final TextEditingController? controller;
+  final FocusNode? focusNode;
+  final String? initialValue;
+  final bool requiredField;
+  final String? hintText;
+  final String? helperText;
+  final String? errorText;
+  final Widget? prefixIcon;
+  final Widget? suffixIcon;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final TextCapitalization textCapitalization;
+  final Iterable<String>? autofillHints;
+  final bool obscureText;
+  final bool enabled;
+  final bool readOnly;
+  final int maxLines;
+  final int? minLines;
+  final FormFieldValidator<String>? validator;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onFieldSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final displayLabel = requiredField ? '$label *' : label;
+    final accessibleLabel = requiredField ? '$label, obligatorio' : label;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ExcludeSemantics(
+          child: Text(
+            displayLabel,
+            style: const TextStyle(
+              color: AsgColors.textPrimary,
+              fontSize: AsgTypography.bodySecondarySize,
+              fontWeight: FontWeight.w600,
+              height: 1.4,
+            ),
+          ),
+        ),
+        const SizedBox(height: AsgSpacing.sm),
+        Semantics(
+          label: accessibleLabel,
+          child: TextFormField(
+            controller: controller,
+            focusNode: focusNode,
+            initialValue: controller == null ? initialValue : null,
+            keyboardType: keyboardType,
+            textInputAction: textInputAction,
+            textCapitalization: textCapitalization,
+            autofillHints: autofillHints,
+            obscureText: obscureText,
+            enabled: enabled,
+            readOnly: readOnly,
+            maxLines: maxLines,
+            minLines: minLines,
+            validator: validator,
+            onChanged: onChanged,
+            onFieldSubmitted: onFieldSubmitted,
+            decoration: InputDecoration(
+              hintText: hintText,
+              helperText: helperText,
+              errorText: errorText,
+              prefixIcon: prefixIcon,
+              suffixIcon: suffixIcon,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -36,12 +313,16 @@ class AsgPageHeader extends StatelessWidget {
   const AsgPageHeader({
     super.key,
     required this.title,
+    this.eyebrow,
+    this.eyebrowIcon,
     this.subtitle,
     this.icon,
     this.trailing,
   });
 
   final String title;
+  final String? eyebrow;
+  final IconData? eyebrowIcon;
   final String? subtitle;
   final IconData? icon;
   final Widget? trailing;
@@ -52,51 +333,76 @@ class AsgPageHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (icon != null) ...[
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: AsgColors.brandPrimary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(AsgRadii.card),
-            ),
-            child: Icon(icon, color: AsgColors.brandPrimary, size: 22),
-          ),
+          AsgIconTile(icon: icon!),
           const SizedBox(width: AsgSpacing.md),
         ],
         Expanded(
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: AsgSpacing.md,
-            runSpacing: AsgSpacing.sm,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final titleStyle =
+                  constraints.maxWidth >= AsgBreakpoints.compactMax
+                      ? AsgTypography.titleLarge
+                      : AsgTypography.titleCompact;
+
+              return Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AsgSpacing.md,
+                runSpacing: AsgSpacing.sm,
                 children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: AsgColors.brandPrimary,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.2,
-                    ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (eyebrow != null && eyebrow!.trim().isNotEmpty) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AsgSpacing.md,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AsgColors.eyebrowSurface,
+                            borderRadius: BorderRadius.circular(AsgRadii.sm),
+                            border: Border.all(color: AsgColors.eyebrowBorder),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (eyebrowIcon != null) ...[
+                                Icon(
+                                  eyebrowIcon,
+                                  size: 14,
+                                  color: AsgColors.actionSuccess,
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  eyebrow!.toUpperCase(),
+                                  style: const TextStyle(
+                                    color: AsgColors.actionSuccess,
+                                    fontSize: AsgTypography.metadataSize,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 0.4,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: AsgSpacing.md),
+                      ],
+                      Text(title, style: titleStyle),
+                      if (subtitle != null && subtitle!.isNotEmpty) ...[
+                        const SizedBox(height: AsgSpacing.xs),
+                        Text(subtitle!, style: AsgTypography.bodySecondary),
+                      ],
+                    ],
                   ),
-                  if (subtitle != null && subtitle!.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle!,
-                      style: const TextStyle(
-                        color: AsgColors.textMuted,
-                        fontSize: 13.5,
-                        height: 1.35,
-                      ),
-                    ),
-                  ],
+                  if (trailing != null) trailing!,
                 ],
-              ),
-              if (trailing != null) trailing!,
-            ],
+              );
+            },
           ),
         ),
       ],
@@ -104,7 +410,7 @@ class AsgPageHeader extends StatelessWidget {
   }
 }
 
-/// Título de sección con acción opcional a la derecha.
+/// Título de sección con jerarquía institucional y acciones adaptativas.
 class AsgSectionHeader extends StatelessWidget {
   const AsgSectionHeader({
     super.key,
@@ -119,36 +425,33 @@ class AsgSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  color: AsgColors.brandPrimary,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              if (subtitle != null && subtitle!.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                Text(
-                  subtitle!,
-                  style: const TextStyle(
-                    color: AsgColors.textMuted,
-                    fontSize: 12.5,
-                  ),
-                ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final hasBoundedWidth = constraints.hasBoundedWidth;
+        final content = Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AsgSpacing.md,
+          runSpacing: AsgSpacing.xs,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(title, style: AsgTypography.section),
+                if (subtitle != null && subtitle!.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(subtitle!, style: AsgTypography.bodySecondary),
+                ],
               ],
-            ],
-          ),
-        ),
-        if (trailing != null) trailing!,
-      ],
+            ),
+            if (trailing != null) trailing!,
+          ],
+        );
+
+        if (!hasBoundedWidth) return content;
+        return SizedBox(width: constraints.maxWidth, child: content);
+      },
     );
   }
 }
