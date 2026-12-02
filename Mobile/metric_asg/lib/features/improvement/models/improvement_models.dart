@@ -136,3 +136,71 @@ class ImprovementProgress {
     );
   }
 }
+
+enum AiRecommendationStatus {
+  pending('PENDING', 'Pendiente'),
+  accepted('ACCEPTED', 'Aceptada'),
+  rejected('REJECTED', 'Rechazada');
+
+  const AiRecommendationStatus(this.apiValue, this.label);
+  final String apiValue;
+  final String label;
+
+  static AiRecommendationStatus fromApi(String raw) {
+    return AiRecommendationStatus.values.firstWhere(
+      (v) => v.apiValue == raw,
+      orElse: () => AiRecommendationStatus.pending,
+    );
+  }
+}
+
+class AiRecommendationItem {
+  const AiRecommendationItem({
+    required this.id,
+    required this.gapDescription,
+    required this.title,
+    required this.description,
+    required this.priority,
+    required this.status,
+    this.indicatorId,
+    this.justification,
+    this.reviewedBy,
+    this.reviewedAt,
+    this.improvementActionId,
+  });
+
+  final int id;
+  final int? indicatorId;
+  final String gapDescription;
+  final String title;
+  final String description;
+  final String? justification;
+  final ImprovementPriority priority;
+  final AiRecommendationStatus status;
+  final int? reviewedBy;
+  final DateTime? reviewedAt;
+  final int? improvementActionId;
+
+  factory AiRecommendationItem.fromJson(Map<String, dynamic> json) {
+    return AiRecommendationItem(
+      id: (json['id'] as num).toInt(),
+      indicatorId: (json['indicator_id'] as num?)?.toInt(),
+      gapDescription: (json['gap_description'] as String?) ?? '',
+      title: (json['title'] as String?) ?? '',
+      description: (json['description'] as String?) ?? '',
+      justification: json['justification'] as String?,
+      priority: ImprovementPriority.fromApi(
+        (json['priority'] as String?) ?? 'MEDIUM',
+      ),
+      status: AiRecommendationStatus.fromApi(
+        (json['status'] as String?) ?? 'PENDING',
+      ),
+      reviewedBy: (json['reviewed_by'] as num?)?.toInt(),
+      reviewedAt:
+          json['reviewed_at'] != null
+              ? DateTime.tryParse(json['reviewed_at'] as String)
+              : null,
+      improvementActionId: (json['improvement_action_id'] as num?)?.toInt(),
+    );
+  }
+}

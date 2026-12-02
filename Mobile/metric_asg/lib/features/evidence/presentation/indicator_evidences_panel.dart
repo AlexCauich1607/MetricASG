@@ -8,6 +8,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/theme/asg_tokens.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/session/auth_state.dart';
+import '../../../core/session/company_context.dart';
+import '../data/camera_capture_service.dart';
 import '../data/evidence_repository.dart';
 import '../models/evaluation_evidence.dart';
 
@@ -18,12 +21,16 @@ class IndicatorEvidencesPanel extends ConsumerStatefulWidget {
     required this.indicatorId,
     required this.canEdit,
     required this.onOperationPendingChanged,
+    this.ambitIndex = 0,
+    this.questionIndex = 0,
   });
 
   final int? evaluationId;
   final int indicatorId;
   final bool canEdit;
   final ValueChanged<bool> onOperationPendingChanged;
+  final int ambitIndex;
+  final int questionIndex;
 
   @override
   ConsumerState<IndicatorEvidencesPanel> createState() =>
@@ -236,15 +243,42 @@ class _IndicatorEvidencesPanelState
       return;
     }
 
-    final image = await ImagePicker().pickImage(
+    final captureStore = ref.read(pendingCameraCaptureStoreProvider);
+    final picker = ref.read(imagePickerGatewayProvider);
+
+    if (source == ImageSource.camera) {
+      final userId = ref.read(authStateProvider).user?.id;
+      final companyId = ref.read(companyContextProvider).selectedCompanyId;
+      if (userId != null && companyId != null) {
+        await captureStore.save(
+          PendingCameraCapture(
+            userId: userId,
+            companyId: companyId,
+            evaluationId: evaluationId,
+            indicatorId: widget.indicatorId,
+            ambitIndex: widget.ambitIndex,
+            questionIndex: widget.questionIndex,
+            createdAt: DateTime.now().toUtc(),
+          ),
+        );
+      }
+    }
+
+    final image = await picker.pickImage(
       source: source,
       imageQuality: 85,
       maxWidth: 2400,
       maxHeight: 2400,
     );
-    if (image == null) return;
+
+    if (source == ImageSource.camera) {
+      await captureStore.clear();
+    }
+
+    if (image == null || !mounted) return;
 
     final bytesLength = await image.length();
+    if (!mounted) return;
     final validationError = EvidenceValidator.validateFileMetadata(
       filename: image.name,
       sizeBytes: bytesLength,
@@ -390,6 +424,15 @@ class _IndicatorEvidencesPanelState
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(recoveredEvidenceTickProvider(widget.indicatorId), (
+      previous,
+      next,
+    ) {
+      if (previous != next && mounted) {
+        _loadEvidences();
+      }
+    });
+
     final count = _evidences.length;
     final canAddMore =
         widget.canEdit &&
@@ -482,7 +525,16 @@ class _IndicatorEvidencesPanelState
                         fontSize: 13,
                       ),
                     )
-                  else
+                  else ...[
+                    const Text(
+                      'Evidencias adjuntas',
+                      style: TextStyle(
+                        color: AsgColors.brandPrimary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: AsgSpacing.xs),
                     ..._evidences.map(
                       (evidence) => ListTile(
                         contentPadding: EdgeInsets.zero,
@@ -547,6 +599,7 @@ class _IndicatorEvidencesPanelState
                         ),
                       ),
                     ),
+                  ],
                   if (_actionError != null) ...[
                     const SizedBox(height: AsgSpacing.sm),
                     Text(
@@ -574,6 +627,15 @@ class _IndicatorEvidencesPanelState
                     const SizedBox(height: AsgSpacing.md),
                     const Divider(),
                     const SizedBox(height: AsgSpacing.md),
+                    const Text(
+                      'Agregar nueva evidencia',
+                      style: TextStyle(
+                        color: AsgColors.brandPrimary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: AsgSpacing.sm),
                     SegmentedButton<EvidenceType>(
                       segments: const [
                         ButtonSegment(

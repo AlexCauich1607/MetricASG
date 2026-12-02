@@ -106,3 +106,145 @@ class BenchmarkResult {
     );
   }
 }
+
+class AiExplanationResult {
+  const AiExplanationResult({
+    required this.evaluationId,
+    required this.explanation,
+    required this.generatedByAi,
+  });
+
+  final int evaluationId;
+  final String explanation;
+  final bool generatedByAi;
+
+  factory AiExplanationResult.fromJson(Map<String, dynamic> json) {
+    return AiExplanationResult(
+      evaluationId: (json['evaluation_id'] as num?)?.toInt() ?? 0,
+      explanation: (json['explanation'] as String?) ?? '',
+      generatedByAi: (json['generated_by_ai'] as bool?) ?? false,
+    );
+  }
+}
+
+class ComparisonAmbitItem {
+  const ComparisonAmbitItem({
+    required this.ambitId,
+    required this.ambitName,
+    required this.score,
+  });
+
+  final int ambitId;
+  final String ambitName;
+  final double score;
+
+  factory ComparisonAmbitItem.fromJson(Map<String, dynamic> json) {
+    return ComparisonAmbitItem(
+      ambitId: (json['ambit_id'] as num).toInt(),
+      ambitName: (json['ambit_name'] as String?) ?? '',
+      score: (json['score'] as num?)?.toDouble() ?? 0,
+    );
+  }
+}
+
+class ComparisonEvaluationSummary {
+  const ComparisonEvaluationSummary({
+    required this.evaluationId,
+    required this.date,
+    required this.methodologyId,
+    required this.methodologyVersion,
+    required this.globalScore,
+    required this.ambits,
+  });
+
+  final int evaluationId;
+  final DateTime date;
+  final int methodologyId;
+  final String methodologyVersion;
+  final double globalScore;
+  final List<ComparisonAmbitItem> ambits;
+
+  factory ComparisonEvaluationSummary.fromJson(Map<String, dynamic> json) {
+    return ComparisonEvaluationSummary(
+      evaluationId: (json['evaluation_id'] as num).toInt(),
+      date: DateTime.parse(json['date'] as String),
+      methodologyId: (json['methodology_id'] as num?)?.toInt() ?? 0,
+      methodologyVersion: (json['methodology_version'] as String?) ?? '',
+      globalScore: (json['global_score'] as num?)?.toDouble() ?? 0,
+      ambits:
+          (json['ambits'] as List<dynamic>? ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .map(ComparisonAmbitItem.fromJson)
+              .toList(),
+    );
+  }
+}
+
+class ComparisonAmbitDelta {
+  const ComparisonAmbitDelta({
+    required this.ambitId,
+    required this.ambitName,
+    required this.delta,
+  });
+
+  final int ambitId;
+  final String ambitName;
+  final double delta;
+
+  factory ComparisonAmbitDelta.fromJson(Map<String, dynamic> json) {
+    return ComparisonAmbitDelta(
+      ambitId: (json['ambit_id'] as num).toInt(),
+      ambitName: (json['ambit_name'] as String?) ?? '',
+      delta: (json['delta'] as num?)?.toDouble() ?? 0,
+    );
+  }
+}
+
+class ComparisonDifferences {
+  const ComparisonDifferences({
+    required this.globalScoreDelta,
+    required this.ambits,
+  });
+
+  final double globalScoreDelta;
+  final List<ComparisonAmbitDelta> ambits;
+
+  factory ComparisonDifferences.fromJson(Map<String, dynamic> json) {
+    return ComparisonDifferences(
+      globalScoreDelta: (json['global_score'] as num?)?.toDouble() ?? 0,
+      ambits:
+          (json['ambits'] as List<dynamic>? ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .map(ComparisonAmbitDelta.fromJson)
+              .toList(),
+    );
+  }
+}
+
+class EvaluationComparisonResult {
+  const EvaluationComparisonResult({
+    required this.comparable,
+    this.warning,
+    required this.evaluations,
+    this.differences,
+  });
+
+  final bool comparable;
+  final String? warning;
+  final List<ComparisonEvaluationSummary> evaluations;
+  final ComparisonDifferences? differences;
+
+  factory EvaluationComparisonResult.fromJson(Map<String, dynamic> json) {
+    final diffs = json['differences'] as Map<String, dynamic>?;
+    return EvaluationComparisonResult(
+      comparable: (json['comparable'] as bool?) ?? false,
+      warning: json['warning'] as String?,
+      evaluations:
+          (json['evaluations'] as List<dynamic>? ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .map(ComparisonEvaluationSummary.fromJson)
+              .toList(),
+      differences: diffs == null ? null : ComparisonDifferences.fromJson(diffs),
+    );
+  }
+}

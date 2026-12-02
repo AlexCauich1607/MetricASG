@@ -84,6 +84,7 @@ class EvaluationState {
 
   int get totalQuestions => structure?.totalIndicators ?? 0;
   int get answeredCount => responses.length;
+  int get savedCount => savedResponses.length;
 
   int get currentQuestionNumber {
     final s = structure;
@@ -257,6 +258,11 @@ class EvaluationController extends StateNotifier<EvaluationState> {
     required int? companyId,
     required CompanyRole? role,
     this.debounceDuration = const Duration(milliseconds: 800),
+    this.recoveryDelays = const [
+      Duration(seconds: 2),
+      Duration(seconds: 4),
+      Duration(seconds: 8),
+    ],
     this.onLockCompanySwitch,
   }) : _gateway = gateway,
        _role = role,
@@ -264,10 +270,13 @@ class EvaluationController extends StateNotifier<EvaluationState> {
 
   final EvaluationGateway _gateway;
   final Duration debounceDuration;
+  final List<Duration> recoveryDelays;
   final void Function(bool locked)? onLockCompanySwitch;
 
   CompanyRole? _role;
   Timer? _debounceTimer;
+  Timer? _recoveryTimer;
+  int _autoRecoveryAttempts = 0;
   bool _savingDraft = false;
   bool _saveQueued = false;
   bool _submitLock = false;
@@ -352,6 +361,7 @@ class EvaluationController extends StateNotifier<EvaluationState> {
     _role = newRole;
     if (state.companyId != null && newCompanyId != state.companyId) {
       _debounceTimer?.cancel();
+      _recoveryTimer?.cancel();
       _saveQueued = false;
       state = state.copyWith(
         companyContextInvalidated: true,
@@ -383,6 +393,8 @@ class EvaluationController extends StateNotifier<EvaluationState> {
     final updated = Map<int, int>.from(state.responses);
     updated[indicatorId] = answerId;
     final nextRevision = state.localRevision + 1;
+    _recoveryTimer?.cancel();
+    _autoRecoveryAttempts = 0;
 
     state = state.copyWith(
       responses: Map.unmodifiable(updated),
@@ -462,6 +474,8 @@ class EvaluationController extends StateNotifier<EvaluationState> {
       );
 
       _savingDraft = false;
+      _autoRecoveryAttempts = 0;
+      _recoveryTimer?.cancel();
       if (hasNewerChanges) {
         return _performSerializedSave();
       }
@@ -475,6 +489,7 @@ class EvaluationController extends StateNotifier<EvaluationState> {
         autosaveStatus: AutosaveStatus.error,
         autosaveErrorMessage: e.message,
       );
+      _scheduleAutoRecovery();
       return false;
     } catch (_) {
       _savingDraft = false;
@@ -485,11 +500,59 @@ class EvaluationController extends StateNotifier<EvaluationState> {
         autosaveStatus: AutosaveStatus.error,
         autosaveErrorMessage: 'No fue posible guardar el borrador.',
       );
+      _scheduleAutoRecovery();
       return false;
     }
   }
 
-  Future<bool> retrySaveDraft() => flushSaveDraft();
+  void _scheduleAutoRecovery() {
+    if (_disposed ||
+        state.companyContextInvalidated ||
+        !(_role?.canEditDraft ?? false) ||
+        _autoRecoveryAttempts >= recoveryDelays.length) {
+      return;
+    }
+    _recoveryTimer?.cancel();
+    final delay = recoveryDelays[_autoRecoveryAttempts];
+    _autoRecoveryAttempts++;
+    _recoveryTimer = Timer(delay, () {
+      if (_disposed || state.companyContextInvalidated) return;
+      if (state.hasUnsavedChanges ||
+          state.autosaveStatus == AutosaveStatus.error) {
+        unawaited(flushSaveDraft());
+      }
+    });
+  }
+
+  Future<bool> retrySaveDraft() {
+    _recoveryTimer?.cancel();
+    _autoRecoveryAttempts = 0;
+    return flushSaveDraft();
+  }
+
+  Future<void> onAppResumed() async {
+    if (_disposed ||
+        state.companyContextInvalidated ||
+        !(_role?.canEditDraft ?? false)) {
+      return;
+    }
+    if (state.hasUnsavedChanges ||
+        state.autosaveStatus == AutosaveStatus.error) {
+      _recoveryTimer?.cancel();
+      _autoRecoveryAttempts = 0;
+      await flushSaveDraft();
+    }
+  }
+
+  void _flushPendingOnNavigation() {
+    if (!(_role?.canEditDraft ?? false) || state.companyContextInvalidated) {
+      return;
+    }
+    if (state.hasUnsavedChanges ||
+        state.autosaveStatus == AutosaveStatus.error) {
+      unawaited(flushSaveDraft());
+    }
+  }
 
   void nextQuestion() {
     if (state.evidenceOperationPending || state.submitting) return;
@@ -503,6 +566,7 @@ class EvaluationController extends StateNotifier<EvaluationState> {
     );
     if (target != null) {
       state = state.copyWith(ambitIndex: target.$1, questionIndex: target.$2);
+      _flushPendingOnNavigation();
     }
   }
 
@@ -518,6 +582,7 @@ class EvaluationController extends StateNotifier<EvaluationState> {
     );
     if (target != null) {
       state = state.copyWith(ambitIndex: target.$1, questionIndex: target.$2);
+      _flushPendingOnNavigation();
     }
   }
 
@@ -527,6 +592,18 @@ class EvaluationController extends StateNotifier<EvaluationState> {
     if (s == null || ambitIndex < 0 || ambitIndex >= s.ambits.length) return;
     if (s.ambits[ambitIndex].indicators.isEmpty) return;
     state = state.copyWith(ambitIndex: ambitIndex, questionIndex: 0);
+    _flushPendingOnNavigation();
+  }
+
+  void goToQuestion(int ambitIndex, int questionIndex) {
+    if (state.evidenceOperationPending || state.submitting) return;
+    final s = state.structure;
+    if (s == null || ambitIndex < 0 || ambitIndex >= s.ambits.length) return;
+    final indicators = s.ambits[ambitIndex].indicators;
+    if (indicators.isEmpty) return;
+    final safeQuestion = questionIndex.clamp(0, indicators.length - 1);
+    state = state.copyWith(ambitIndex: ambitIndex, questionIndex: safeQuestion);
+    _flushPendingOnNavigation();
   }
 
   Future<EvaluationSubmitResult?> submit() async {
@@ -616,6 +693,7 @@ class EvaluationController extends StateNotifier<EvaluationState> {
   void dispose() {
     _disposed = true;
     _debounceTimer?.cancel();
+    _recoveryTimer?.cancel();
     onLockCompanySwitch?.call(false);
     super.dispose();
   }

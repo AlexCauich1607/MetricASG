@@ -43,7 +43,7 @@ void main() {
     await initializeDateFormatting('es');
   });
 
-  const widths = [320.0, 360.0, 390.0, 430.0];
+  const widths = [320.0, 360.0, 390.0, 430.0, 600.0, 753.0, 1205.0];
 
   final membership = UserCompanyMembership(
     membershipId: 1,
@@ -119,7 +119,10 @@ void main() {
                 ),
               ),
               companyMembersProvider.overrideWith((ref) async => const []),
+              companySectorsProvider.overrideWith((ref) async => const []),
+              companySizesProvider.overrideWith((ref) async => const []),
               latestAnalysisResultProvider.overrideWith((ref) async => result),
+              historicalDashboardProvider.overrideWith((ref) async => const []),
               evaluationEvidencesReadOnlyProvider(
                 42,
               ).overrideWith((ref) async => const []),

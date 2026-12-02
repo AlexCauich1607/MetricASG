@@ -58,6 +58,16 @@ final companyMembersProvider = FutureProvider.autoDispose<List<CompanyMember>>((
       .listMembers(companyId, cancelToken: cancelToken);
 });
 
+final companySectorsProvider =
+    FutureProvider.autoDispose<List<CompanyCatalogOption>>((ref) async {
+      return ref.read(companyRepositoryProvider).listSectors();
+    });
+
+final companySizesProvider =
+    FutureProvider.autoDispose<List<CompanyCatalogOption>>((ref) async {
+      return ref.read(companyRepositoryProvider).listSizes();
+    });
+
 class CompanyRepository {
   CompanyRepository(this._client);
 

@@ -6,16 +6,20 @@ class AsgColors {
 
   static const Color brandPrimary = Color(0xFF00245D);
   static const Color brandPrimaryHover = Color(0xFF003580);
+  static const Color brandNavyLight = Color(0xFF123D73);
   static const Color brandAccent = Color(0xFF5D9732);
   static const Color actionSuccess = Color(0xFF467326);
+  static const Color gaugeAccent = Color(0xFFA6D47D);
 
   static const Color textPrimary = Color(0xFF13243D);
+  static const Color textSecondary = Color(0xFF3A4B5C);
   static const Color textMuted = Color(0xFF595959);
   static const Color textInverse = Color(0xFFFFFFFF);
 
   static const Color surfaceDefault = Color(0xFFFFFFFF);
   static const Color surfaceMuted = Color(0xFFF4F7F3);
   static const Color surfaceBlue = Color(0xFFE0ECF7);
+  static const Color surfaceBlueSoft = Color(0xFFD8E6F7);
   static const Color inputMuted = Color(0xFFECEFE6);
   static const Color borderSubtle = Color(0xFFD9E1E8);
   static const Color borderInput = Color(0xFF8695A8);
@@ -50,9 +54,46 @@ class AsgRadii {
   const AsgRadii._();
 
   static const double sm = 8;
+  static const double md = 10;
   static const double card = 12;
   static const double dialog = 16;
   static const double pill = 9999;
+}
+
+class AsgBreakpoints {
+  const AsgBreakpoints._();
+
+  static const double compactMax = 600;
+  static const double mediumMax = 900;
+  static const double railMin = 840;
+  static const double maxContentWidth = 1140;
+
+  static bool isCompact(double width) => width < compactMax;
+  static bool isExpanded(double width) => width >= mediumMax;
+}
+
+class AsgGradients {
+  const AsgGradients._();
+
+  static const LinearGradient heroCard = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [AsgColors.brandPrimary, AsgColors.brandNavyLight],
+  );
+
+  static const LinearGradient pageCanvas = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFFEEF5EA), AsgColors.surfaceMuted, Color(0xFFE8EEF7)],
+    stops: [0.0, 0.55, 1.0],
+  );
+}
+
+/// Oscurece un color de ámbito o madurez para garantizar contraste legible
+/// sobre fondos suaves (WCAG AA).
+Color darkenAsgColor(Color base, [double amount = 0.45]) {
+  return Color.lerp(base, AsgColors.textPrimary, amount) ??
+      AsgColors.textPrimary;
 }
 
 /// Convierte un color hexadecimal `#RGB`, `#RRGGBB` o `#RRGGBBAA` de la API a [Color].

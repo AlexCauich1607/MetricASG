@@ -78,6 +78,28 @@ final improvementPlanBundleProvider = FutureProvider.autoDispose
       );
     });
 
+final aiRecommendationsProvider = FutureProvider.autoDispose
+    .family<List<AiRecommendationItem>, int>((ref, evaluationId) async {
+      final companyState = ref.watch(companyContextProvider);
+      final revision = companyState.contextRevision;
+      if (companyState.selectedCompanyId == null) return const [];
+
+      final apiClient = ref.watch(apiClientProvider);
+      final cancelToken = apiClient.createCancelToken();
+      ref.onDispose(() {
+        cancelToken.cancel('AI recommendations disposed');
+        apiClient.releaseCancelToken(cancelToken);
+      });
+
+      final items = await ref
+          .read(improvementRepositoryProvider)
+          .listAiRecommendations(evaluationId, cancelToken: cancelToken);
+      if (ref.read(companyContextProvider).contextRevision != revision) {
+        return const [];
+      }
+      return items;
+    });
+
 class ImprovementRepository {
   ImprovementRepository(this._client);
 
@@ -132,6 +154,7 @@ class ImprovementRepository {
     required ImprovementPriority priority,
     required String responsible,
     required DateTime targetDate,
+    int? indicatorId,
   }) async {
     final response = await _client.post<Map<String, dynamic>>(
       '/api/evaluations/$evaluationId/improvement-actions',
@@ -142,10 +165,100 @@ class ImprovementRepository {
         'priority': priority.apiValue,
         'responsible': responsible.trim(),
         'target_date': DateFormat('yyyy-MM-dd').format(targetDate),
+        if (indicatorId != null) 'indicator_id': indicatorId,
       },
     );
     return ImprovementAction.fromJson(
       response.data ?? const <String, dynamic>{},
+    );
+  }
+
+  Future<ImprovementAction> updateAction({
+    required int evaluationId,
+    required int actionId,
+    String? title,
+    String? gapDescription,
+    String? description,
+    ImprovementPriority? priority,
+    String? responsible,
+    DateTime? targetDate,
+    ImprovementStatus? status,
+    int? indicatorId,
+  }) async {
+    final payload = <String, dynamic>{
+      if (title != null) 'title': title.trim(),
+      if (gapDescription != null) 'gap_description': gapDescription.trim(),
+      if (description != null) 'description': description.trim(),
+      if (priority != null) 'priority': priority.apiValue,
+      if (responsible != null) 'responsible': responsible.trim(),
+      if (targetDate != null)
+        'target_date': DateFormat('yyyy-MM-dd').format(targetDate),
+      if (status != null) 'status': status.apiValue,
+      if (indicatorId != null) 'indicator_id': indicatorId,
+    };
+    final response = await _client.patch<Map<String, dynamic>>(
+      '/api/evaluations/$evaluationId/improvement-actions/$actionId',
+      data: payload,
+    );
+    return ImprovementAction.fromJson(
+      response.data ?? const <String, dynamic>{},
+    );
+  }
+
+  Future<List<AiRecommendationItem>> listAiRecommendations(
+    int evaluationId, {
+    CancelToken? cancelToken,
+  }) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      '/api/evaluations/$evaluationId/ai-recommendations',
+      cancelToken: cancelToken,
+    );
+    final raw =
+        (response.data?['recommendations'] as List<dynamic>?) ?? const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(AiRecommendationItem.fromJson)
+        .toList();
+  }
+
+  Future<List<AiRecommendationItem>> generateAiRecommendations(
+    int evaluationId,
+  ) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/api/evaluations/$evaluationId/ai-recommendations',
+    );
+    final raw =
+        (response.data?['recommendations'] as List<dynamic>?) ?? const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(AiRecommendationItem.fromJson)
+        .toList();
+  }
+
+  Future<void> reviewAiRecommendation({
+    required int evaluationId,
+    required int recommendationId,
+    required String decision,
+    String? description,
+    ImprovementPriority? priority,
+    String? responsible,
+    DateTime? targetDate,
+  }) async {
+    final payload = <String, dynamic>{
+      'decision': decision,
+      'recommendation_id': recommendationId,
+      if (decision == 'ACCEPT') ...{
+        if (description != null && description.trim().isNotEmpty)
+          'description': description.trim(),
+        if (priority != null) 'priority': priority.apiValue,
+        if (responsible != null) 'responsible': responsible.trim(),
+        if (targetDate != null)
+          'target_date': DateFormat('yyyy-MM-dd').format(targetDate),
+      },
+    };
+    await _client.post<Map<String, dynamic>>(
+      '/api/evaluations/$evaluationId/ai-recommendations/review',
+      data: payload,
     );
   }
 }

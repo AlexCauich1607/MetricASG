@@ -106,6 +106,61 @@ final benchmarkProvider = FutureProvider.autoDispose
       return result;
     });
 
+final evaluationResultByIdProvider = FutureProvider.autoDispose
+    .family<EvaluationResult?, int>((ref, evaluationId) async {
+      final companyState = ref.watch(companyContextProvider);
+      final companyId = companyState.selectedCompanyId;
+      final revision = companyState.contextRevision;
+      if (companyId == null) return null;
+
+      final apiClient = ref.watch(apiClientProvider);
+      final cancelToken = apiClient.createCancelToken();
+      ref.onDispose(() {
+        cancelToken.cancel('Evaluation result disposed');
+        apiClient.releaseCancelToken(cancelToken);
+      });
+
+      final result = await ref
+          .read(analysisRepositoryProvider)
+          .getEvaluationResults(
+            evaluationId: evaluationId,
+            companyId: companyId,
+            cancelToken: cancelToken,
+          );
+      if (ref.read(companyContextProvider).contextRevision != revision) {
+        return null;
+      }
+      return result;
+    });
+
+final evaluationComparisonProvider = FutureProvider.autoDispose
+    .family<EvaluationComparisonResult?, (int, int)>((ref, ids) async {
+      final companyState = ref.watch(companyContextProvider);
+      final companyId = companyState.selectedCompanyId;
+      final revision = companyState.contextRevision;
+      if (companyId == null || ids.$1 == ids.$2) return null;
+
+      final apiClient = ref.watch(apiClientProvider);
+      final cancelToken = apiClient.createCancelToken();
+      ref.onDispose(() {
+        cancelToken.cancel('Comparison disposed');
+        apiClient.releaseCancelToken(cancelToken);
+      });
+
+      final result = await ref
+          .read(analysisRepositoryProvider)
+          .compareEvaluations(
+            companyId: companyId,
+            evaluationId1: ids.$1,
+            evaluationId2: ids.$2,
+            cancelToken: cancelToken,
+          );
+      if (ref.read(companyContextProvider).contextRevision != revision) {
+        return null;
+      }
+      return result;
+    });
+
 class AnalysisRepository {
   AnalysisRepository(this._client, this._evidenceRepo);
 
@@ -130,6 +185,49 @@ class AnalysisRepository {
       }
       rethrow;
     }
+  }
+
+  Future<EvaluationResult?> getEvaluationResults({
+    required int evaluationId,
+    required int companyId,
+    CancelToken? cancelToken,
+  }) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      '/api/evaluations/$evaluationId/results',
+      queryParameters: {'company_id': companyId},
+      cancelToken: cancelToken,
+    );
+    if (response.data == null) return null;
+    return EvaluationResult.fromJson(response.data!);
+  }
+
+  Future<EvaluationComparisonResult> compareEvaluations({
+    required int companyId,
+    required int evaluationId1,
+    required int evaluationId2,
+    CancelToken? cancelToken,
+  }) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      '/api/evaluations/compare',
+      queryParameters: {
+        'company_id': companyId,
+        'evaluation_id_1': evaluationId1,
+        'evaluation_id_2': evaluationId2,
+      },
+      cancelToken: cancelToken,
+    );
+    return EvaluationComparisonResult.fromJson(
+      response.data ?? const <String, dynamic>{},
+    );
+  }
+
+  Future<AiExplanationResult> generateAiExplanation(int evaluationId) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/api/evaluations/$evaluationId/ai-explanation',
+    );
+    return AiExplanationResult.fromJson(
+      response.data ?? const <String, dynamic>{},
+    );
   }
 
   Future<List<HistoryEvaluationItem>> getHistory(

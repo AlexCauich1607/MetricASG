@@ -235,5 +235,62 @@ void main() {
 
       controller.dispose();
     });
+
+    test(
+      'BUG-MOB-003: automatically recovers failed offline draft via bounded retry, navigation, and app resume without re-answering',
+      () async {
+        final gateway = _FakeEvaluationGateway();
+        final controller = EvaluationController(
+          gateway: gateway,
+          companyId: 10,
+          role: CompanyRole.asgManager,
+          debounceDuration: Duration.zero,
+          recoveryDelays: const [Duration(milliseconds: 25)],
+        );
+        await controller.load();
+
+        gateway.failNextSave = true;
+        controller.selectAnswer(101, 1001);
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        expect(controller.state.autosaveStatus, AutosaveStatus.error);
+        expect(controller.state.savedCount, 0);
+        expect(controller.state.answeredCount, 1);
+
+        // El reintento acotado automático guarda sin requerir tocar respuesta otra vez.
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(controller.state.autosaveStatus, AutosaveStatus.saved);
+        expect(controller.state.savedCount, 1);
+
+        // Ahora falla y se agota reintento automático; volver a primer plano recupera.
+        final exhaustedController = EvaluationController(
+          gateway: gateway,
+          companyId: 10,
+          role: CompanyRole.asgManager,
+          debounceDuration: const Duration(hours: 1),
+          recoveryDelays: const [],
+        );
+        await exhaustedController.load();
+
+        gateway.failNextSave = true;
+        exhaustedController.selectAnswer(101, 1001);
+        expect(await exhaustedController.flushSaveDraft(), isFalse);
+        expect(exhaustedController.state.autosaveStatus, AutosaveStatus.error);
+
+        await exhaustedController.onAppResumed();
+        expect(exhaustedController.state.autosaveStatus, AutosaveStatus.saved);
+        expect(exhaustedController.state.hasUnsavedChanges, isFalse);
+
+        // Navegar entre preguntas también dispara recuperación si quedó pendiente/error.
+        gateway.failNextSave = true;
+        exhaustedController.selectAnswer(102, 1003);
+        expect(await exhaustedController.flushSaveDraft(), isFalse);
+        exhaustedController.nextQuestion();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(exhaustedController.state.autosaveStatus, AutosaveStatus.saved);
+
+        exhaustedController.dispose();
+        controller.dispose();
+      },
+    );
   });
 }

@@ -122,26 +122,39 @@ class CompanyContextState {
 
 final companyContextProvider =
     StateNotifierProvider<CompanyContextNotifier, CompanyContextState>((ref) {
-      final notifier = CompanyContextNotifier(ref);
+      final initialAuth = ref.read(authStateProvider);
+      final notifier = CompanyContextNotifier(
+        ref,
+        initialState: CompanyContextState(loading: initialAuth.isAuthenticated),
+      );
 
       ref.listen<AuthState>(authStateProvider, (previous, next) {
         if (!next.isAuthenticated) {
           notifier.clear();
-        } else if (previous?.isAuthenticated != true && next.isAuthenticated) {
+        } else if (previous?.isAuthenticated != true ||
+            (next.user?.id != null && previous?.user?.id != next.user?.id)) {
           notifier.loadMemberships();
         }
       });
+
+      if (initialAuth.isAuthenticated) {
+        Future.microtask(notifier.loadMemberships);
+      }
 
       return notifier;
     });
 
 class CompanyContextNotifier extends StateNotifier<CompanyContextState> {
-  CompanyContextNotifier(this._ref) : super(const CompanyContextState());
+  CompanyContextNotifier(
+    this._ref, {
+    CompanyContextState initialState = const CompanyContextState(),
+  }) : super(initialState);
 
   static const _storageKey = 'metricasg_selected_company_id';
 
   final Ref _ref;
   CancelToken? _activeCancelToken;
+  int _loadGeneration = 0;
 
   Future<void> loadMemberships({int? preferredCompanyId}) async {
     final auth = _ref.read(authStateProvider);
@@ -154,6 +167,7 @@ class CompanyContextNotifier extends StateNotifier<CompanyContextState> {
     final cancelToken = apiClient.createCancelToken();
     _activeCancelToken = cancelToken;
 
+    final loadGen = ++_loadGeneration;
     final authGen = apiClient.authGeneration;
     final currentRevision = state.contextRevision;
 
@@ -165,7 +179,9 @@ class CompanyContextNotifier extends StateNotifier<CompanyContextState> {
         cancelToken: cancelToken,
       );
 
-      if (apiClient.authGeneration != authGen ||
+      if (!mounted ||
+          loadGen != _loadGeneration ||
+          apiClient.authGeneration != authGen ||
           state.contextRevision != currentRevision ||
           !_ref.read(authStateProvider).isAuthenticated) {
         return;
@@ -192,6 +208,12 @@ class CompanyContextNotifier extends StateNotifier<CompanyContextState> {
       }
 
       await _persistSelectedCompanyId(nextSelectedId);
+      if (!mounted ||
+          loadGen != _loadGeneration ||
+          apiClient.authGeneration != authGen ||
+          !_ref.read(authStateProvider).isAuthenticated) {
+        return;
+      }
 
       state = state.copyWith(
         memberships: memberships,
@@ -202,14 +224,24 @@ class CompanyContextNotifier extends StateNotifier<CompanyContextState> {
         contextRevision: state.contextRevision + 1,
       );
     } on ApiException catch (e) {
-      if (e.isCancelled) {
+      if (e.isCancelled ||
+          !mounted ||
+          loadGen != _loadGeneration ||
+          apiClient.authGeneration != authGen ||
+          !_ref.read(authStateProvider).isAuthenticated) {
+        return;
+      }
+      state = state.copyWith(loading: false, errorMessage: e.message);
+    } catch (_) {
+      if (!mounted ||
+          loadGen != _loadGeneration ||
+          apiClient.authGeneration != authGen ||
+          !_ref.read(authStateProvider).isAuthenticated) {
         return;
       }
       state = state.copyWith(
-        memberships: const [],
-        clearSelectedCompanyId: true,
         loading: false,
-        errorMessage: e.message,
+        errorMessage: 'No se pudieron cargar tus empresas.',
       );
     } finally {
       apiClient.releaseCancelToken(cancelToken);

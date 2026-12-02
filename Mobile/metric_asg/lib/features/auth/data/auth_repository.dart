@@ -53,6 +53,38 @@ class AuthRepository {
     );
   }
 
+  Future<UserProfile> register({
+    required String name,
+    required String lastname,
+    required String position,
+    required String email,
+    required String phone,
+    required String password,
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/api/auth/register',
+      data: {
+        'name': name.trim(),
+        'lastname': lastname.trim(),
+        'position': position.trim(),
+        'email': email.trim(),
+        'phone': phone.trim(),
+        'password': password,
+      },
+    );
+    return UserProfile.fromJson(response.data ?? const <String, dynamic>{});
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _client.post<Map<String, dynamic>>(
+      '/api/auth/change-password',
+      data: {'bf_password': currentPassword, 'new_password': newPassword},
+    );
+  }
+
   Future<UserProfile> getProfile({CancelToken? cancelToken}) async {
     final response = await _client.get<Map<String, dynamic>>(
       '/api/users/profile/me',
@@ -66,12 +98,14 @@ class AuthRepository {
     required String lastname,
     String? position,
     String? phone,
+    String? profilePhoto,
   }) async {
     final payload = <String, dynamic>{
       'name': name.trim(),
       'lastname': lastname.trim(),
       if (position != null) 'position': position.trim(),
       if (phone != null) 'phone': phone.trim(),
+      if (profilePhoto != null) 'profile_photo': profilePhoto,
     };
     final response = await _client.put<Map<String, dynamic>>(
       '/api/users/profile/me',
