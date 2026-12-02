@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:metric_asg/app/router/app_router.dart';
 import 'package:metric_asg/app/theme/asg_theme.dart';
 import 'package:metric_asg/app/theme/asg_tokens.dart';
+import 'package:metric_asg/core/widgets/asg_design_system.dart';
 
 void main() {
   group('M12.04 Institutional design tokens', () {
@@ -246,6 +248,149 @@ void main() {
           calculateContrastRatio(resolvedAlpha, AsgColors.surfaceMuted),
           greaterThanOrEqualTo(4.5),
         );
+      },
+    );
+
+    test(
+      'validates minContrast bounds and handles mathematically impossible contrast requests explicitly',
+      () {
+        expect(
+          () => resolveAccessibleForegroundColor(
+            preferred: AsgColors.brandPrimary,
+            background: AsgColors.surfaceDefault,
+            minContrast: 0.9,
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => resolveAccessibleForegroundColor(
+            preferred: AsgColors.brandPrimary,
+            background: AsgColors.surfaceDefault,
+            minContrast: 21.5,
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => resolveAccessibleForegroundColor(
+            preferred: AsgColors.brandPrimary,
+            background: AsgColors.surfaceDefault,
+            minContrast: double.nan,
+          ),
+          throwsArgumentError,
+        );
+
+        // Sobre gris medio (#808080) ningún color sRGB alcanza >= 15:1; retorna
+        // de forma determinista el candidato con mayor contraste alcanzable.
+        const midGray = Color(0xFF808080);
+        final bestAchievable = resolveAccessibleForegroundColor(
+          preferred: const Color(0xFF7A7A7A),
+          background: midGray,
+          minContrast: 15.0,
+        );
+        final blackContrast = calculateContrastRatio(Colors.black, midGray);
+        final whiteContrast = calculateContrastRatio(Colors.white, midGray);
+        expect(
+          calculateContrastRatio(bestAchievable, midGray),
+          closeTo(
+            blackContrast >= whiteContrast ? blackContrast : whiteContrast,
+            0.01,
+          ),
+        );
+      },
+    );
+  });
+
+  group('M12.05 Foundations contract & shell config tests', () {
+    test(
+      'AsgIconTile.interactive rejects empty or whitespace semantic labels in any mode',
+      () {
+        expect(
+          () => AsgIconTile.interactive(
+            icon: Icons.open_in_new,
+            semanticLabel: '',
+            onTap: () {},
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => AsgIconTile.interactive(
+            icon: Icons.open_in_new,
+            semanticLabel: '   \t ',
+            onTap: () {},
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => AsgIconTile(
+            icon: Icons.open_in_new,
+            semanticLabel: null,
+            onTap: () {},
+          ),
+          throwsAssertionError,
+        );
+        expect(
+          () => AsgIconTile(
+            icon: Icons.open_in_new,
+            semanticLabel: '',
+            onTap: () {},
+          ),
+          throwsAssertionError,
+        );
+      },
+    );
+
+    test(
+      'resolveShellNavigationConfig follows official breakpoints and guards large extended rail',
+      () {
+        for (final w in [320.0, 390.0, 599.0, 600.0, 753.0, 839.0]) {
+          final cfg = resolveShellNavigationConfig(
+            viewportWidth: w,
+            horizontalInsets: 0,
+            textScale: 1.0,
+          );
+          expect(cfg.useRail, isFalse, reason: 'width=$w should use bar');
+          expect(cfg.extendRail, isFalse);
+        }
+
+        for (final w in [840.0, 899.0, 900.0, 1199.0]) {
+          final cfg = resolveShellNavigationConfig(
+            viewportWidth: w,
+            horizontalInsets: 0,
+            textScale: 1.0,
+          );
+          expect(cfg.useRail, isTrue, reason: 'width=$w should use rail');
+          expect(
+            cfg.extendRail,
+            isFalse,
+            reason: 'width=$w should stay compact rail',
+          );
+        }
+
+        final largeNormal = resolveShellNavigationConfig(
+          viewportWidth: 1200,
+          horizontalInsets: 0,
+          textScale: 1.0,
+        );
+        expect(largeNormal.screenSize, AsgScreenSize.large);
+        expect(largeNormal.useRail, isTrue);
+        expect(largeNormal.extendRail, isTrue);
+
+        // Escala tipográfica alta (2.0x) o insets laterales impiden forzar rail 200 dp.
+        final largeScaled2x = resolveShellNavigationConfig(
+          viewportWidth: 1205,
+          horizontalInsets: 0,
+          textScale: 2.0,
+        );
+        expect(largeScaled2x.useRail, isTrue);
+        expect(largeScaled2x.extendRail, isFalse);
+
+        final insetReduced = resolveShellNavigationConfig(
+          viewportWidth: 1205,
+          horizontalInsets: 48,
+          textScale: 1.0,
+        );
+        expect(insetReduced.useRail, isTrue);
+        expect(insetReduced.extendRail, isFalse);
       },
     );
   });

@@ -100,6 +100,10 @@ BoxDecoration buildAsgCardDecoration({
 }
 
 /// Contenedor reutilizable para iconos institucionales sobre superficies suaves.
+///
+/// Cuando es interactivo ([onTap] != null), exige siempre un [semanticLabel]
+/// no vacío tras `trim()`, validado en compilación/instanciación mediante
+/// [AsgIconTile.interactive] y en ejecución tanto en debug como en release.
 class AsgIconTile extends StatelessWidget {
   const AsgIconTile({
     super.key,
@@ -113,7 +117,40 @@ class AsgIconTile extends StatelessWidget {
     this.borderRadius = AsgRadii.sm,
     this.semanticLabel,
     this.onTap,
-  });
+  }) : assert(
+         onTap == null || (semanticLabel != null && semanticLabel != ''),
+         'AsgIconTile interactivo requiere un semanticLabel no vacío.',
+       );
+
+  /// Constructor explícito para controles interactivos de icono.
+  ///
+  /// Garantiza en debug y release que el nombre accesible no sea vacío ni
+  /// compuesto únicamente por espacios.
+  AsgIconTile.interactive({
+    super.key,
+    required this.icon,
+    required String this.semanticLabel,
+    required VoidCallback this.onTap,
+    this.color = AsgColors.brandPrimary,
+    this.backgroundColor,
+    this.surfaceColor = AsgColors.surfaceDefault,
+    this.minContrast = 4.5,
+    this.containerSize = 44,
+    this.iconSize = 22,
+    this.borderRadius = AsgRadii.sm,
+  }) {
+    _validateInteractiveLabel(semanticLabel);
+  }
+
+  static void _validateInteractiveLabel(String? label) {
+    if (label == null || label.trim().isEmpty) {
+      throw ArgumentError.value(
+        label,
+        'semanticLabel',
+        'Todo AsgIconTile interactivo requiere un nombre accesible no vacío.',
+      );
+    }
+  }
 
   final IconData icon;
   final Color color;
@@ -151,11 +188,12 @@ class AsgIconTile extends StatelessWidget {
     );
 
     if (onTap != null) {
+      _validateInteractiveLabel(semanticLabel);
       final hitSize = math.max(containerSize, AsgShadows.minTouchTarget);
       return Semantics(
         button: true,
         enabled: true,
-        label: hasLabel ? cleanLabel : null,
+        label: cleanLabel,
         child: Align(
           alignment: AlignmentDirectional.centerStart,
           widthFactor: 1,

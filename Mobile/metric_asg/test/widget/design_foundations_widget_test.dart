@@ -469,5 +469,50 @@ void main() {
         }
       },
     );
+
+    testWidgets(
+      'AsgIconTile rejects null, empty, and whitespace labels on build when interactive and supports explicit interactive constructor',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAsgTheme(),
+            home: Scaffold(
+              body: AsgIconTile(
+                icon: Icons.settings,
+                semanticLabel: '   ',
+                onTap: () {},
+              ),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isArgumentError);
+
+        var count = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAsgTheme(),
+            home: Scaffold(
+              body: AsgIconTile.interactive(
+                key: const ValueKey('explicit_interactive_tile'),
+                icon: Icons.notifications_outlined,
+                semanticLabel: 'Abrir alertas',
+                onTap: () => count++,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final size = tester.getSize(
+          find.byKey(const ValueKey('explicit_interactive_tile')),
+        );
+        expect(size.width, greaterThanOrEqualTo(48));
+        expect(size.height, greaterThanOrEqualTo(48));
+        await tester.tap(find.bySemanticsLabel('Abrir alertas'));
+        await tester.pump();
+        expect(count, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

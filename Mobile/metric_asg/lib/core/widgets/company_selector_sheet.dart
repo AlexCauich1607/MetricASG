@@ -93,7 +93,72 @@ class _CompanySelectorSheet extends ConsumerWidget {
                 ),
               )
             else ...[
-              if (companyState.memberships.isEmpty)
+              if (companyState.errorMessage != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(AsgSpacing.md),
+                  decoration: BoxDecoration(
+                    color: AsgColors.errorSurface,
+                    borderRadius: BorderRadius.circular(AsgRadii.sm),
+                    border: Border.all(color: AsgColors.error),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        color: AsgColors.error,
+                        size: 20,
+                      ),
+                      const SizedBox(width: AsgSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          companyState.errorMessage!,
+                          style: const TextStyle(
+                            color: AsgColors.error,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed:
+                            companyState.loading
+                                ? null
+                                : () =>
+                                    ref
+                                        .read(companyContextProvider.notifier)
+                                        .loadMemberships(),
+                        child: const Text('Reintentar'),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AsgSpacing.md),
+              ],
+              if (companyState.loading && companyState.memberships.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: AsgSpacing.md),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AsgColors.brandPrimary,
+                        ),
+                      ),
+                      SizedBox(width: AsgSpacing.md),
+                      Expanded(
+                        child: Text(
+                          'Cargando empresas...',
+                          style: TextStyle(color: AsgColors.textMuted),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else if (companyState.memberships.isEmpty &&
+                  companyState.errorMessage == null)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: AsgSpacing.md),
                   child: Text(
@@ -101,7 +166,7 @@ class _CompanySelectorSheet extends ConsumerWidget {
                     style: TextStyle(color: AsgColors.textMuted),
                   ),
                 )
-              else
+              else if (companyState.memberships.isNotEmpty)
                 Flexible(
                   child: ListView.separated(
                     shrinkWrap: true,

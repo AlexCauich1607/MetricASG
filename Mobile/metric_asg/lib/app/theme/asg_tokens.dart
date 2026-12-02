@@ -191,6 +191,13 @@ class AsgBreakpoints {
   static const double maxCompanyWidth = 1120;
   static const double maxEvaluationWidth = 960;
 
+  // Dimensiones orientativas del shell adaptativo M12.05
+  static const double headerBaseHeight = 64;
+  static const double navBarBaseHeight = 64;
+  static const double navRailCompactWidth = 80;
+  static const double navRailExtendedWidth = 200;
+  static const double companySelectorMaxWidth = 280;
+
   static AsgScreenSize classify(double width) {
     if (width < compactMax) {
       return AsgScreenSize.compact;
@@ -312,6 +319,13 @@ double calculateContrastRatio(
 /// conservando el matiz de [preferred] cuando ya cumple [minContrast] o
 /// adaptando únicamente su renderizado hacia [darkFallback] / [lightFallback]
 /// hasta alcanzar el ratio mínimo objetivo.
+///
+/// Lanza [ArgumentError] si [minContrast] está fuera del rango WCAG `1.0..21.0`.
+/// Un ratio solicitado puede ser matemáticamente inalcanzable sobre ciertos
+/// fondos intermedios en sRGB (por ejemplo, `>= 7.0:1` sobre un gris medio tiene
+/// un techo teórico cercano a `5.2:1`); cuando ningún candidato ni extremo
+/// (`Colors.black` / `Colors.white`) alcanza [minContrast], retorna el candidato
+/// de máximo contraste disponible sobre [background].
 Color resolveAccessibleForegroundColor({
   required Color preferred,
   required Color background,
@@ -320,6 +334,14 @@ Color resolveAccessibleForegroundColor({
   Color lightFallback = AsgColors.textInverse,
   Color baseCanvas = AsgColors.surfaceDefault,
 }) {
+  if (minContrast.isNaN || minContrast < 1.0 || minContrast > 21.0) {
+    throw ArgumentError.value(
+      minContrast,
+      'minContrast',
+      'El ratio de contraste WCAG válido debe estar entre 1.0 y 21.0.',
+    );
+  }
+
   final effectiveBackground = compositeOver(background, baseCanvas);
   final effectivePreferred = compositeOver(
     preferred,
@@ -331,25 +353,40 @@ Color resolveAccessibleForegroundColor({
     return effectivePreferred;
   }
 
-  final darkContrast = calculateContrastRatio(
+  final candidates = <Color>[
     darkFallback,
-    effectiveBackground,
-  );
-  final lightContrast = calculateContrastRatio(
     lightFallback,
-    effectiveBackground,
-  );
-  var targetPole = darkContrast >= lightContrast ? darkFallback : lightFallback;
-  if (calculateContrastRatio(targetPole, effectiveBackground) < minContrast) {
-    final blackContrast = calculateContrastRatio(
-      Colors.black,
-      effectiveBackground,
-    );
-    final whiteContrast = calculateContrastRatio(
-      Colors.white,
-      effectiveBackground,
-    );
-    targetPole = blackContrast >= whiteContrast ? Colors.black : Colors.white;
+    Colors.black,
+    Colors.white,
+  ];
+
+  // Prioriza fallbacks institucionales si alcanzan el objetivo; si es imposible,
+  // selecciona el candidato con mayor contraste alcanzable sobre el fondo real.
+  Color? targetPole;
+  Color bestOverall = darkFallback;
+  var bestOverallContrast = -1.0;
+
+  for (var i = 0; i < candidates.length; i++) {
+    final candidate = candidates[i];
+    final contrast = calculateContrastRatio(candidate, effectiveBackground);
+    if (contrast > bestOverallContrast) {
+      bestOverallContrast = contrast;
+      bestOverall = candidate;
+    }
+    if (i < 2 && contrast >= minContrast) {
+      if (targetPole == null ||
+          contrast > calculateContrastRatio(targetPole, effectiveBackground)) {
+        targetPole = candidate;
+      }
+    }
+  }
+
+  if (targetPole == null) {
+    if (bestOverallContrast >= minContrast) {
+      targetPole = bestOverall;
+    } else {
+      return bestOverall;
+    }
   }
 
   var low = 0.0;

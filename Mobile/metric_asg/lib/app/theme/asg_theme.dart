@@ -73,8 +73,9 @@ ThemeData buildAsgTheme() {
       backgroundColor: AsgColors.surfaceDefault,
       foregroundColor: AsgColors.textPrimary,
       elevation: 0,
-      scrolledUnderElevation: 1,
-      surfaceTintColor: AsgColors.surfaceDefault,
+      scrolledUnderElevation: 0,
+      surfaceTintColor: Colors.transparent,
+      toolbarHeight: AsgBreakpoints.headerBaseHeight,
       titleTextStyle: TextStyle(
         color: AsgColors.brandPrimary,
         fontSize: AsgTypography.sectionSize,
@@ -207,7 +208,10 @@ ThemeData buildAsgTheme() {
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: AsgColors.surfaceDefault,
+      surfaceTintColor: Colors.transparent,
       indicatorColor: AsgColors.surfaceBlue,
+      height: AsgBreakpoints.navBarBaseHeight,
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return TextStyle(
@@ -222,6 +226,25 @@ ThemeData buildAsgTheme() {
           color: selected ? AsgColors.brandPrimary : AsgColors.textMuted,
         );
       }),
+    ),
+    navigationRailTheme: const NavigationRailThemeData(
+      backgroundColor: AsgColors.surfaceDefault,
+      indicatorColor: AsgColors.surfaceBlue,
+      useIndicator: true,
+      minWidth: AsgBreakpoints.navRailCompactWidth,
+      minExtendedWidth: AsgBreakpoints.navRailExtendedWidth,
+      selectedIconTheme: IconThemeData(color: AsgColors.brandPrimary),
+      unselectedIconTheme: IconThemeData(color: AsgColors.textMuted),
+      selectedLabelTextStyle: TextStyle(
+        color: AsgColors.brandPrimary,
+        fontSize: AsgTypography.metadataSize,
+        fontWeight: FontWeight.w700,
+      ),
+      unselectedLabelTextStyle: TextStyle(
+        color: AsgColors.textMuted,
+        fontSize: AsgTypography.metadataSize,
+        fontWeight: FontWeight.w500,
+      ),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: AsgColors.surfaceDefault,
