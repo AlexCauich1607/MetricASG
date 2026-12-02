@@ -26,8 +26,14 @@ class CompanyScreen extends ConsumerStatefulWidget {
 class _CompanyScreenState extends ConsumerState<CompanyScreen> {
   final _inviteController = TextEditingController();
   bool _acceptingInvite = false;
-  bool _openingCompanyDialog = false;
+  int _companyDialogSeq = 0;
+  int? _activeCompanyDialogOpId;
+  bool _childWritePending = false;
+  bool _hostReloadPending = false;
+  bool _childRouteDisposed = false;
   String? _inviteError;
+
+  bool get _isCompanyDialogBusy => _activeCompanyDialogOpId != null;
 
   @override
   void dispose() {
@@ -70,49 +76,44 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen> {
     }
   }
 
-  Future<void> _showCreateCompanyDialog() async {
-    if (_openingCompanyDialog) return;
-    final container = ProviderScope.containerOf(context, listen: false);
-    final companyNotifier = container.read(companyContextProvider.notifier);
-    final initialAuth = container.read(authStateProvider);
-    final scope = AsgModalOperationScope(
-      isAuthenticated: initialAuth.isAuthenticated,
-      userId: initialAuth.user?.id,
-      authGeneration: container.read(apiClientProvider).authGeneration,
+  Future<void> _showCreateCompanyDialog() {
+    return _openCompanyDialogFlow(
+      ({
+        required onWriteStarted,
+        required onWriteFailed,
+        required onReconcileFinished,
+      }) => CreateCompanyDialog(
+        onWriteStarted: onWriteStarted,
+        onWriteFailed: onWriteFailed,
+        onReconcileFinished: onReconcileFinished,
+      ),
     );
-    _openingCompanyDialog = true;
-    try {
-      final createdCompanyId = await showAppFormDialog<int>(
-        context: context,
-        onRouteDisposed: () => _openingCompanyDialog = false,
-        builder: (_) => const CreateCompanyDialog(),
-      );
-
-      if (createdCompanyId != null) {
-        try {
-          final currentAuth = container.read(authStateProvider);
-          final currentAuthGen =
-              container.read(apiClientProvider).authGeneration;
-          if (scope.matchesSession(
-            isAuthenticated: currentAuth.isAuthenticated,
-            userId: currentAuth.user?.id,
-            authGeneration: currentAuthGen,
-          )) {
-            await companyNotifier.loadMemberships(
-              preferredCompanyId: createdCompanyId,
-            );
-          }
-        } on StateError {
-          // Contenedor liberado antes de finalizar la reconciliación.
-        }
-      }
-    } finally {
-      _openingCompanyDialog = false;
-    }
   }
 
-  Future<void> _showAcceptInvitationDialog() async {
-    if (_openingCompanyDialog) return;
+  Future<void> _showAcceptInvitationDialog() {
+    return _openCompanyDialogFlow(
+      ({
+        required onWriteStarted,
+        required onWriteFailed,
+        required onReconcileFinished,
+      }) => AcceptInvitationDialog(
+        onWriteStarted: onWriteStarted,
+        onWriteFailed: onWriteFailed,
+        onReconcileFinished: onReconcileFinished,
+      ),
+    );
+  }
+
+  Future<void> _openCompanyDialogFlow(
+    Widget Function({
+      required VoidCallback onWriteStarted,
+      required VoidCallback onWriteFailed,
+      required VoidCallback onReconcileFinished,
+    })
+    dialogBuilder,
+  ) async {
+    if (_isCompanyDialogBusy) return;
+    final opId = ++_companyDialogSeq;
     final container = ProviderScope.containerOf(context, listen: false);
     final companyNotifier = container.read(companyContextProvider.notifier);
     final initialAuth = container.read(authStateProvider);
@@ -121,15 +122,49 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen> {
       userId: initialAuth.user?.id,
       authGeneration: container.read(apiClientProvider).authGeneration,
     );
-    _openingCompanyDialog = true;
+
+    _activeCompanyDialogOpId = opId;
+    _childWritePending = false;
+    _hostReloadPending = false;
+    _childRouteDisposed = false;
+
     try {
-      final joinedCompanyId = await showAppFormDialog<int>(
+      final targetCompanyId = await showAppFormDialog<int>(
         context: context,
-        onRouteDisposed: () => _openingCompanyDialog = false,
-        builder: (_) => const AcceptInvitationDialog(),
+        onRouteDisposed: () {
+          if (opId != _activeCompanyDialogOpId) return;
+          _childRouteDisposed = true;
+          if (!_childWritePending && !_hostReloadPending) {
+            _activeCompanyDialogOpId = null;
+          }
+        },
+        builder:
+            (_) => dialogBuilder(
+              onWriteStarted: () {
+                if (opId != _activeCompanyDialogOpId) return;
+                _childWritePending = true;
+              },
+              onWriteFailed: () {
+                if (opId != _activeCompanyDialogOpId) return;
+                _childWritePending = false;
+                if (_childRouteDisposed && !_hostReloadPending) {
+                  _activeCompanyDialogOpId = null;
+                }
+              },
+              onReconcileFinished: () {
+                if (opId != _activeCompanyDialogOpId) return;
+                _childWritePending = false;
+                _hostReloadPending = false;
+                _activeCompanyDialogOpId = null;
+              },
+            ),
       );
 
-      if (joinedCompanyId != null) {
+      if (opId != _activeCompanyDialogOpId) return;
+      // El diálogo cerró normalmente: la escritura remota ya finalizó y ahora
+      // el anfitrión mantiene el bloqueo durante la recarga normal.
+      _childWritePending = false;
+      if (targetCompanyId != null) {
         try {
           final currentAuth = container.read(authStateProvider);
           final currentAuthGen =
@@ -139,16 +174,25 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen> {
             userId: currentAuth.user?.id,
             authGeneration: currentAuthGen,
           )) {
+            _hostReloadPending = true;
             await companyNotifier.loadMemberships(
-              preferredCompanyId: joinedCompanyId,
+              preferredCompanyId: targetCompanyId,
             );
           }
         } on StateError {
           // Contenedor liberado antes de finalizar la reconciliación.
+        } finally {
+          if (opId == _activeCompanyDialogOpId) {
+            _hostReloadPending = false;
+          }
         }
       }
     } finally {
-      _openingCompanyDialog = false;
+      if (opId == _activeCompanyDialogOpId &&
+          !_childWritePending &&
+          !_hostReloadPending) {
+        _activeCompanyDialogOpId = null;
+      }
     }
   }
 
@@ -781,7 +825,18 @@ class _NoCompaniesOnboarding extends StatelessWidget {
 }
 
 class CreateCompanyDialog extends ConsumerStatefulWidget {
-  const CreateCompanyDialog({super.key});
+  const CreateCompanyDialog({
+    super.key,
+    this.onWriteStarted,
+    this.onWriteFailed,
+    this.onWriteSucceeded,
+    this.onReconcileFinished,
+  });
+
+  final VoidCallback? onWriteStarted;
+  final VoidCallback? onWriteFailed;
+  final ValueChanged<int>? onWriteSucceeded;
+  final VoidCallback? onReconcileFinished;
 
   @override
   ConsumerState<CreateCompanyDialog> createState() =>
@@ -791,8 +846,25 @@ class CreateCompanyDialog extends ConsumerStatefulWidget {
 void _reconcileCompanyContextAfterRouteRemoval(
   ProviderContainer container,
   AsgModalOperationScope scope,
-  int companyId,
-) {
+  int companyId, {
+  VoidCallback? onReconcileFinished,
+}) {
+  unawaited(
+    _reconcileCompanyContextAfterRouteRemovalAsync(
+      container,
+      scope,
+      companyId,
+      onReconcileFinished: onReconcileFinished,
+    ),
+  );
+}
+
+Future<void> _reconcileCompanyContextAfterRouteRemovalAsync(
+  ProviderContainer container,
+  AsgModalOperationScope scope,
+  int companyId, {
+  VoidCallback? onReconcileFinished,
+}) async {
   try {
     final currentAuth = container.read(authStateProvider);
     final currentAuthGen = container.read(apiClientProvider).authGeneration;
@@ -803,13 +875,13 @@ void _reconcileCompanyContextAfterRouteRemoval(
     )) {
       return;
     }
-    unawaited(
-      container
-          .read(companyContextProvider.notifier)
-          .loadMemberships(preferredCompanyId: companyId),
-    );
+    await container
+        .read(companyContextProvider.notifier)
+        .loadMemberships(preferredCompanyId: companyId);
   } on StateError {
     // Contenedor liberado externamente; no aplicar reconciliación huérfana.
+  } finally {
+    onReconcileFinished?.call();
   }
 }
 
@@ -875,6 +947,7 @@ class _CreateCompanyDialogState extends ConsumerState<CreateCompanyDialog>
     );
 
     if (!beginModalWrite()) return;
+    widget.onWriteStarted?.call();
     setState(() {
       _dialogError = null;
     });
@@ -887,6 +960,7 @@ class _CreateCompanyDialogState extends ConsumerState<CreateCompanyDialog>
             sectorId: _selectedSectorId,
             sizeId: _selectedSizeId,
           );
+      widget.onWriteSucceeded?.call(id);
       final status = completeOwnedModalRoute(
         id,
         onRouteUnavailable:
@@ -894,6 +968,7 @@ class _CreateCompanyDialogState extends ConsumerState<CreateCompanyDialog>
               container,
               scope,
               createdId,
+              onReconcileFinished: widget.onReconcileFinished,
             ),
       );
       if (status == AsgModalRouteCompletionStatus.deferredUntilCurrent &&
@@ -902,12 +977,14 @@ class _CreateCompanyDialogState extends ConsumerState<CreateCompanyDialog>
       }
     } on ApiException catch (e) {
       markModalWriteRecoverableError();
+      widget.onWriteFailed?.call();
       if (!mounted) return;
       setState(() {
         _dialogError = e.message;
       });
     } catch (_) {
       markModalWriteRecoverableError();
+      widget.onWriteFailed?.call();
       if (!mounted) return;
       setState(() {
         _dialogError = 'No fue posible crear la empresa.';
@@ -1039,7 +1116,18 @@ class _CreateCompanyDialogState extends ConsumerState<CreateCompanyDialog>
 }
 
 class AcceptInvitationDialog extends ConsumerStatefulWidget {
-  const AcceptInvitationDialog({super.key});
+  const AcceptInvitationDialog({
+    super.key,
+    this.onWriteStarted,
+    this.onWriteFailed,
+    this.onWriteSucceeded,
+    this.onReconcileFinished,
+  });
+
+  final VoidCallback? onWriteStarted;
+  final VoidCallback? onWriteFailed;
+  final ValueChanged<int>? onWriteSucceeded;
+  final VoidCallback? onReconcileFinished;
 
   @override
   ConsumerState<AcceptInvitationDialog> createState() =>
@@ -1077,6 +1165,7 @@ class _AcceptInvitationDialogState extends ConsumerState<AcceptInvitationDialog>
     );
 
     if (!beginModalWrite()) return;
+    widget.onWriteStarted?.call();
     setState(() {
       _error = null;
     });
@@ -1085,6 +1174,7 @@ class _AcceptInvitationDialogState extends ConsumerState<AcceptInvitationDialog>
       final companyId = await ref
           .read(companyRepositoryProvider)
           .acceptInvitation(token);
+      widget.onWriteSucceeded?.call(companyId);
       final status = completeOwnedModalRoute(
         companyId,
         onRouteUnavailable:
@@ -1092,6 +1182,7 @@ class _AcceptInvitationDialogState extends ConsumerState<AcceptInvitationDialog>
               container,
               scope,
               joinedId,
+              onReconcileFinished: widget.onReconcileFinished,
             ),
       );
       if (status == AsgModalRouteCompletionStatus.deferredUntilCurrent &&
@@ -1100,12 +1191,14 @@ class _AcceptInvitationDialogState extends ConsumerState<AcceptInvitationDialog>
       }
     } on ApiException catch (e) {
       markModalWriteRecoverableError();
+      widget.onWriteFailed?.call();
       if (!mounted) return;
       setState(() {
         _error = e.message;
       });
     } catch (_) {
       markModalWriteRecoverableError();
+      widget.onWriteFailed?.call();
       if (!mounted) return;
       setState(() {
         _error = 'No fue posible aceptar la invitación.';

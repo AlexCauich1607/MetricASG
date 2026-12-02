@@ -3396,6 +3396,974 @@ void main() {
       },
     );
   });
+
+  group('M12.10.3 DT-M09-01 external route removal during pending write', () {
+    testWidgets(
+      'DT-M09-01 CreateCompanyDialog: keeps CompanySelectorSheet locked after external route removal while createCompany is pending, then reconciles once',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final createCompleter = Completer<int>();
+        final companyRepo = _FakeCompanyRepo(dummyClient())
+          ..createCompleter = createCompleter;
+        final navigatorKey = GlobalKey<NavigatorState>();
+        late _TestCompanyNotifier companyNotifier;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionStoreProvider.overrideWithValue(InMemorySessionStore()),
+              authStateProvider.overrideWith((ref) => _TestAuthNotifier(ref)),
+              companyContextProvider.overrideWith((ref) {
+                companyNotifier = _TestCompanyNotifier(ref);
+                return companyNotifier;
+              }),
+              companyRepositoryProvider.overrideWithValue(companyRepo),
+            ],
+            child: MaterialApp(
+              navigatorKey: navigatorKey,
+              theme: buildAsgTheme(),
+              home: Builder(
+                builder:
+                    (context) => Scaffold(
+                      body: TextButton(
+                        onPressed: () => showCompanySelectorSheet(context),
+                        child: const Text('Abrir selector'),
+                      ),
+                    ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 1. Abrir CompanySelectorSheet y CreateCompanyDialog.
+        await tester.tap(find.text('Abrir selector'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Crear empresa'));
+        await tester.pumpAndSettle();
+        expect(find.byType(CreateCompanyDialog), findsOneWidget);
+
+        // 2. Introducir datos válidos e iniciar escritura pendiente.
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(CreateCompanyDialog),
+            matching: find.byType(EditableText),
+          ),
+          'Empresa DT-M09-01',
+        );
+        await tester.tap(
+          find.descendant(
+            of: find.byType(CreateCompanyDialog),
+            matching: find.byWidgetPredicate((w) => w is FilledButton),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(companyRepo.createCalls, 1);
+
+        // 3. Eliminar externamente la ruta de CreateCompanyDialog mientras la escritura sigue pendiente.
+        final dialogRoute =
+            ModalRoute.of(tester.element(find.byType(CreateCompanyDialog)))!;
+        navigatorKey.currentState!.removeRoute(dialogRoute);
+        await tester.pumpAndSettle();
+        expect(find.byType(CreateCompanyDialog), findsNothing);
+        expect(find.text('Seleccionar empresa'), findsOneWidget);
+
+        // 4. Intentar abrir otro formulario (no debe abrirse).
+        await tester.tap(find.text('Ingresar invitación'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(AcceptInvitationDialog),
+          findsNothing,
+          reason:
+              'CompanySelectorSheet must stay locked against opening AcceptInvitationDialog while pending createCompany is in flight',
+        );
+
+        // 5. Intentar seleccionar otra empresa (no debe ejecutarse).
+        await tester.tap(find.text('EcoNorte S.A.'));
+        await tester.pumpAndSettle();
+        expect(
+          companyNotifier.selectedCompanyCalls,
+          isEmpty,
+          reason:
+              'CompanySelectorSheet must block selectCompany while pending createCompany is in flight',
+        );
+
+        // 6. Intentar cerrar mediante barrera, Atrás y arrastre (no debe cerrarse).
+        await tester.tapAt(const Offset(195, 60));
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.text('Seleccionar empresa'), findsOneWidget);
+
+        await navigatorKey.currentState!.maybePop();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.text('Seleccionar empresa'), findsOneWidget);
+
+        await tester.fling(
+          find.text('Seleccionar empresa'),
+          const Offset(0, 420),
+          1200,
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(
+          find.text('Seleccionar empresa'),
+          findsOneWidget,
+          reason:
+              'CompanySelectorSheet must block dismissal while pending createCompany is in flight',
+        );
+
+        // 7. Completar escritura original y verificar reconciliación única.
+        createCompleter.complete(88);
+        await tester.pumpAndSettle();
+
+        expect(companyRepo.createCalls, 1);
+        expect(companyNotifier.loadedPreferredCompanyIds, [88]);
+        expect(companyNotifier.selectedCompanyCalls, isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'DT-M09-01 AcceptInvitationDialog: keeps CompanySelectorSheet locked after external route removal while acceptInvitation is pending, then reconciles once',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final inviteCompleter = Completer<int>();
+        final companyRepo = _FakeCompanyRepo(dummyClient())
+          ..inviteCompleter = inviteCompleter;
+        final navigatorKey = GlobalKey<NavigatorState>();
+        late _TestCompanyNotifier companyNotifier;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionStoreProvider.overrideWithValue(InMemorySessionStore()),
+              authStateProvider.overrideWith((ref) => _TestAuthNotifier(ref)),
+              companyContextProvider.overrideWith((ref) {
+                companyNotifier = _TestCompanyNotifier(ref);
+                return companyNotifier;
+              }),
+              companyRepositoryProvider.overrideWithValue(companyRepo),
+            ],
+            child: MaterialApp(
+              navigatorKey: navigatorKey,
+              theme: buildAsgTheme(),
+              home: Builder(
+                builder:
+                    (context) => Scaffold(
+                      body: TextButton(
+                        onPressed: () => showCompanySelectorSheet(context),
+                        child: const Text('Abrir selector'),
+                      ),
+                    ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Abrir selector'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ingresar invitación'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AcceptInvitationDialog), findsOneWidget);
+
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(AcceptInvitationDialog),
+            matching: find.byType(EditableText),
+          ),
+          'INV-DT-M09-01',
+        );
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AcceptInvitationDialog),
+            matching: find.byWidgetPredicate((w) => w is FilledButton),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(companyRepo.inviteCalls, 1);
+
+        final dialogRoute =
+            ModalRoute.of(tester.element(find.byType(AcceptInvitationDialog)))!;
+        navigatorKey.currentState!.removeRoute(dialogRoute);
+        await tester.pumpAndSettle();
+        expect(find.byType(AcceptInvitationDialog), findsNothing);
+        expect(find.text('Seleccionar empresa'), findsOneWidget);
+
+        // Intentar abrir otro formulario, seleccionar empresa y cerrar.
+        await tester.tap(find.text('Crear empresa'));
+        await tester.pumpAndSettle();
+        expect(find.byType(CreateCompanyDialog), findsNothing);
+
+        await tester.tap(find.text('EcoNorte S.A.'));
+        await tester.pumpAndSettle();
+        expect(companyNotifier.selectedCompanyCalls, isEmpty);
+
+        await tester.tapAt(const Offset(195, 60));
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.text('Seleccionar empresa'), findsOneWidget);
+
+        inviteCompleter.complete(99);
+        await tester.pumpAndSettle();
+
+        expect(companyRepo.inviteCalls, 1);
+        expect(companyNotifier.loadedPreferredCompanyIds, [99]);
+        expect(companyNotifier.selectedCompanyCalls, isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'DT-M09-01 CompanyScreen: keeps _openingCompanyDialog locked after external route removal while createCompany is pending, then releases after reconciliation',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final createCompleter = Completer<int>();
+        final companyRepo = _FakeCompanyRepo(dummyClient())
+          ..createCompleter = createCompleter;
+        final navigatorKey = GlobalKey<NavigatorState>();
+        late _TestCompanyNotifier companyNotifier;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionStoreProvider.overrideWithValue(InMemorySessionStore()),
+              authStateProvider.overrideWith((ref) => _TestAuthNotifier(ref)),
+              companyContextProvider.overrideWith((ref) {
+                companyNotifier = _TestCompanyNotifier(ref);
+                return companyNotifier;
+              }),
+              companyRepositoryProvider.overrideWithValue(companyRepo),
+            ],
+            child: MaterialApp(
+              navigatorKey: navigatorKey,
+              theme: buildAsgTheme(),
+              home: const CompanyScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Crear empresa'));
+        await tester.pumpAndSettle();
+        expect(find.byType(CreateCompanyDialog), findsOneWidget);
+
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(CreateCompanyDialog),
+            matching: find.byType(EditableText),
+          ),
+          'Empresa Screen DT-M09-01',
+        );
+        await tester.tap(
+          find.descendant(
+            of: find.byType(CreateCompanyDialog),
+            matching: find.byWidgetPredicate((w) => w is FilledButton),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(companyRepo.createCalls, 1);
+
+        final dialogRoute =
+            ModalRoute.of(tester.element(find.byType(CreateCompanyDialog)))!;
+        navigatorKey.currentState!.removeRoute(dialogRoute);
+        await tester.pumpAndSettle();
+        expect(find.byType(CreateCompanyDialog), findsNothing);
+
+        // Intentar abrir otro diálogo mientras la escritura sigue pendiente.
+        await tester.tap(find.text('Ingresar invitación'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(AcceptInvitationDialog),
+          findsNothing,
+          reason:
+              'CompanyScreen must block opening another company dialog while pending write is in flight',
+        );
+
+        createCompleter.complete(77);
+        await tester.pumpAndSettle();
+
+        expect(companyRepo.createCalls, 1);
+        expect(companyNotifier.loadedPreferredCompanyIds, [77]);
+
+        // Después de finalizar la reconciliación, CompanyScreen debe recuperar la interacción.
+        await tester.tap(find.text('Ingresar invitación'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AcceptInvitationDialog), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'DT-M09-01 E: releases CompanySelectorSheet guards when pending write fails after external route removal',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final createCompleter = Completer<int>();
+        final companyRepo = _FakeCompanyRepo(dummyClient())
+          ..createCompleter = createCompleter;
+        final navigatorKey = GlobalKey<NavigatorState>();
+        late _TestCompanyNotifier companyNotifier;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionStoreProvider.overrideWithValue(InMemorySessionStore()),
+              authStateProvider.overrideWith((ref) => _TestAuthNotifier(ref)),
+              companyContextProvider.overrideWith((ref) {
+                companyNotifier = _TestCompanyNotifier(ref);
+                return companyNotifier;
+              }),
+              companyRepositoryProvider.overrideWithValue(companyRepo),
+            ],
+            child: MaterialApp(
+              navigatorKey: navigatorKey,
+              theme: buildAsgTheme(),
+              home: Builder(
+                builder:
+                    (context) => Scaffold(
+                      body: TextButton(
+                        onPressed: () => showCompanySelectorSheet(context),
+                        child: const Text('Abrir selector'),
+                      ),
+                    ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Abrir selector'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Crear empresa'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(CreateCompanyDialog),
+            matching: find.byType(EditableText),
+          ),
+          'Empresa Fallida',
+        );
+        await tester.tap(
+          find.descendant(
+            of: find.byType(CreateCompanyDialog),
+            matching: find.byWidgetPredicate((w) => w is FilledButton),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+
+        final dialogRoute =
+            ModalRoute.of(tester.element(find.byType(CreateCompanyDialog)))!;
+        navigatorKey.currentState!.removeRoute(dialogRoute);
+        await tester.pumpAndSettle();
+
+        // Mientras la escritura está pendiente, el selector permanece bloqueado.
+        await tester.tap(find.text('EcoNorte S.A.'));
+        await tester.pumpAndSettle();
+        expect(companyNotifier.selectedCompanyCalls, isEmpty);
+
+        // Al fallar definitivamente la escritura, las guardas se liberan sin bloqueo permanente.
+        createCompleter.completeError(
+          ApiException(statusCode: 500, message: 'Error de servidor'),
+        );
+        await tester.pumpAndSettle();
+
+        expect(companyNotifier.loadedPreferredCompanyIds, isEmpty);
+        await tester.tap(find.text('EcoNorte S.A.'));
+        await tester.pumpAndSettle();
+        expect(companyNotifier.selectedCompanyCalls, [20]);
+        expect(find.text('Seleccionar empresa'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'DT-M09-01 F: preserves preferredCompanyId for retry-only reload when post-removal reconciliation fails',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final createCompleter = Completer<int>();
+        final companyRepo = _FakeCompanyRepo(dummyClient())
+          ..createCompleter = createCompleter;
+        final navigatorKey = GlobalKey<NavigatorState>();
+        late _TestCompanyNotifier companyNotifier;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionStoreProvider.overrideWithValue(InMemorySessionStore()),
+              authStateProvider.overrideWith((ref) => _TestAuthNotifier(ref)),
+              companyContextProvider.overrideWith((ref) {
+                companyNotifier = _TestCompanyNotifier(
+                  ref,
+                  loadMembershipsErrorMessage: 'Error temporal de recarga',
+                );
+                return companyNotifier;
+              }),
+              companyRepositoryProvider.overrideWithValue(companyRepo),
+            ],
+            child: MaterialApp(
+              navigatorKey: navigatorKey,
+              theme: buildAsgTheme(),
+              home: Builder(
+                builder:
+                    (context) => Scaffold(
+                      body: TextButton(
+                        onPressed: () => showCompanySelectorSheet(context),
+                        child: const Text('Abrir selector'),
+                      ),
+                    ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Abrir selector'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Crear empresa'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(CreateCompanyDialog),
+            matching: find.byType(EditableText),
+          ),
+          'Empresa Recarga Fallida',
+        );
+        await tester.tap(
+          find.descendant(
+            of: find.byType(CreateCompanyDialog),
+            matching: find.byWidgetPredicate((w) => w is FilledButton),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+
+        final dialogRoute =
+            ModalRoute.of(tester.element(find.byType(CreateCompanyDialog)))!;
+        navigatorKey.currentState!.removeRoute(dialogRoute);
+        await tester.pumpAndSettle();
+
+        createCompleter.complete(88);
+        await tester.pumpAndSettle();
+
+        expect(companyRepo.createCalls, 1);
+        expect(companyNotifier.loadedPreferredCompanyIds, [88]);
+        expect(find.text('Reintentar'), findsOneWidget);
+
+        // Reintentar recarga: conserva preferredCompanyId=88 y NO repite createCompany.
+        companyNotifier.loadMembershipsErrorMessage = null;
+        await tester.tap(find.text('Reintentar'));
+        await tester.pumpAndSettle();
+
+        expect(companyRepo.createCalls, 1);
+        expect(companyNotifier.loadedPreferredCompanyIds, [88, 88]);
+        expect(find.text('Seleccionar empresa'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'DT-M09-01 G & H: blocks reconciliation on user change and authGeneration change after external route removal, and releases guards',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        for (final sameUserReauth in [false, true]) {
+          final createCompleter = Completer<int>();
+          final companyRepo = _FakeCompanyRepo(dummyClient())
+            ..createCompleter = createCompleter;
+          final navigatorKey = GlobalKey<NavigatorState>();
+          late _TestAuthNotifier authNotifier;
+          late _TestCompanyNotifier companyNotifier;
+          late ProviderContainer container;
+
+          await tester.pumpWidget(
+            ProviderScope(
+              key: ValueKey(sameUserReauth),
+              overrides: [
+                sessionStoreProvider.overrideWithValue(InMemorySessionStore()),
+                authStateProvider.overrideWith((ref) {
+                  authNotifier = _TestAuthNotifier(ref);
+                  return authNotifier;
+                }),
+                companyContextProvider.overrideWith((ref) {
+                  companyNotifier = _TestCompanyNotifier(ref);
+                  return companyNotifier;
+                }),
+                companyRepositoryProvider.overrideWithValue(companyRepo),
+              ],
+              child: Consumer(
+                builder: (context, ref, _) {
+                  container = ProviderScope.containerOf(context, listen: false);
+                  return MaterialApp(
+                    navigatorKey: navigatorKey,
+                    theme: buildAsgTheme(),
+                    home: Builder(
+                      builder:
+                          (ctx) => Scaffold(
+                            body: TextButton(
+                              onPressed: () => showCompanySelectorSheet(ctx),
+                              child: const Text('Abrir selector'),
+                            ),
+                          ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.text('Abrir selector'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Crear empresa'));
+          await tester.pumpAndSettle();
+
+          await tester.enterText(
+            find.descendant(
+              of: find.byType(CreateCompanyDialog),
+              matching: find.byType(EditableText),
+            ),
+            'Empresa Sesion',
+          );
+          await tester.tap(
+            find.descendant(
+              of: find.byType(CreateCompanyDialog),
+              matching: find.byWidgetPredicate((w) => w is FilledButton),
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+
+          final dialogRoute =
+              ModalRoute.of(tester.element(find.byType(CreateCompanyDialog)))!;
+          navigatorKey.currentState!.removeRoute(dialogRoute);
+          await tester.pumpAndSettle();
+
+          // Cambio de sesión (G) o logout+reauth mismo usuario (H).
+          container.read(apiClientProvider).beginLogout();
+          authNotifier.setTestState(
+            const AuthState(status: AuthStatus.unauthenticated),
+          );
+          container.read(apiClientProvider).finishLogout();
+          container.read(apiClientProvider).bumpGeneration();
+          authNotifier.setTestState(
+            AuthState(
+              status: AuthStatus.authenticated,
+              user: StoredUserSummary(
+                id: sameUserReauth ? 7 : 99,
+                name: sameUserReauth ? 'Alex' : 'Otro Usuario',
+                email: sameUserReauth ? 'alex@empresa.com' : 'otro@empresa.com',
+                role: 'USER',
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          createCompleter.complete(88);
+          await tester.pumpAndSettle();
+
+          expect(
+            companyNotifier.loadedPreferredCompanyIds,
+            isEmpty,
+            reason:
+                'Must not reconcile against a different session or authGeneration',
+          );
+
+          // Guardas liberadas: el selector vuelve a responder.
+          await tester.tap(find.text('EcoNorte S.A.'));
+          await tester.pumpAndSettle();
+          expect(companyNotifier.selectedCompanyCalls, [20]);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets(
+      'DT-M09-01 I: sequential operation recovery after idle route removal preserves guard isolation for subsequent operation',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final companyRepo = _FakeCompanyRepo(dummyClient());
+        final navigatorKey = GlobalKey<NavigatorState>();
+        late _TestCompanyNotifier companyNotifier;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionStoreProvider.overrideWithValue(InMemorySessionStore()),
+              authStateProvider.overrideWith((ref) => _TestAuthNotifier(ref)),
+              companyContextProvider.overrideWith((ref) {
+                companyNotifier = _TestCompanyNotifier(ref);
+                return companyNotifier;
+              }),
+              companyRepositoryProvider.overrideWithValue(companyRepo),
+            ],
+            child: MaterialApp(
+              navigatorKey: navigatorKey,
+              theme: buildAsgTheme(),
+              home: Builder(
+                builder:
+                    (context) => Scaffold(
+                      body: TextButton(
+                        onPressed: () => showCompanySelectorSheet(context),
+                        child: const Text('Abrir selector'),
+                      ),
+                    ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Abrir selector'));
+        await tester.pumpAndSettle();
+
+        // Operación 1: abrir CreateCompanyDialog y removerla externamente en reposo.
+        await tester.tap(find.text('Crear empresa'));
+        await tester.pumpAndSettle();
+        final firstRoute =
+            ModalRoute.of(tester.element(find.byType(CreateCompanyDialog)))!;
+        navigatorKey.currentState!.removeRoute(firstRoute);
+        await tester.pumpAndSettle();
+
+        // Operación 2: abrir AcceptInvitationDialog inmediatamente.
+        await tester.tap(find.text('Ingresar invitación'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AcceptInvitationDialog), findsOneWidget);
+
+        // El selector debe permanecer bloqueado mientras la operación 2 está abierta.
+        await navigatorKey.currentState!.maybePop();
+        await tester.pumpAndSettle();
+        expect(find.byType(AcceptInvitationDialog), findsNothing);
+        expect(find.text('Seleccionar empresa'), findsOneWidget);
+
+        // Tras cerrar la operación 2 en reposo, el selector recupera interacción.
+        await tester.tap(find.text('EcoNorte S.A.'));
+        await tester.pumpAndSettle();
+        expect(companyNotifier.selectedCompanyCalls, [20]);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
+  group('M12.10.3A.1 AUD-M10-01 CompanyScreen normal flow & error recovery', () {
+    testWidgets(
+      'AUD-M10-01 Escenario A: normal createCompany from CompanyScreen locks during pending reload, completes once, and allows opening AcceptInvitationDialog afterwards',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final createCompleter = Completer<int>();
+        final loadCompleter = Completer<void>();
+        final companyRepo = _FakeCompanyRepo(dummyClient())
+          ..createCompleter = createCompleter;
+        late _TestCompanyNotifier companyNotifier;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionStoreProvider.overrideWithValue(InMemorySessionStore()),
+              authStateProvider.overrideWith((ref) => _TestAuthNotifier(ref)),
+              companyContextProvider.overrideWith((ref) {
+                companyNotifier = _TestCompanyNotifier(
+                  ref,
+                  loadMembershipsCompleter: loadCompleter,
+                );
+                return companyNotifier;
+              }),
+              companyRepositoryProvider.overrideWithValue(companyRepo),
+            ],
+            child: MaterialApp(
+              theme: buildAsgTheme(),
+              home: const CompanyScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 1. Abrir CreateCompanyDialog desde CompanyScreen.
+        await tester.tap(find.text('Crear empresa'));
+        await tester.pumpAndSettle();
+        expect(find.byType(CreateCompanyDialog), findsOneWidget);
+
+        // 2-3. Introducir datos válidos e iniciar createCompany.
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(CreateCompanyDialog),
+            matching: find.byType(EditableText),
+          ),
+          'Empresa Normal A',
+        );
+        await tester.tap(
+          find.descendant(
+            of: find.byType(CreateCompanyDialog),
+            matching: find.byWidgetPredicate((w) => w is FilledButton),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(companyRepo.createCalls, 1);
+
+        // 4-5. Completar escritura mientras loadMemberships permanece pendiente.
+        createCompleter.complete(101);
+        await tester.pumpAndSettle();
+        expect(find.byType(CreateCompanyDialog), findsNothing);
+        expect(companyNotifier.loadedPreferredCompanyIds, [101]);
+
+        // 6. Durante recarga pendiente, no puede abrirse un segundo formulario.
+        await tester.tap(find.text('Ingresar invitación'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(AcceptInvitationDialog),
+          findsNothing,
+          reason:
+              'CompanyScreen must stay locked while normal post-create loadMemberships is pending',
+        );
+
+        // 7-8. Completar recarga y verificar creación única y recarga única.
+        loadCompleter.complete();
+        await tester.pumpAndSettle();
+        expect(companyRepo.createCalls, 1);
+        expect(companyNotifier.loadedPreferredCompanyIds, [101]);
+
+        // 9-10. Ahora debe poder abrirse AcceptInvitationDialog normalmente.
+        await tester.tap(find.text('Ingresar invitación'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(AcceptInvitationDialog),
+          findsOneWidget,
+          reason:
+              'CompanyScreen must release its dialog guard after normal createCompany + reload completes',
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'AUD-M10-01 Escenario B: normal acceptInvitation from CompanyScreen locks during pending reload, completes once, and allows opening CreateCompanyDialog afterwards',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final inviteCompleter = Completer<int>();
+        final loadCompleter = Completer<void>();
+        final companyRepo = _FakeCompanyRepo(dummyClient())
+          ..inviteCompleter = inviteCompleter;
+        late _TestCompanyNotifier companyNotifier;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionStoreProvider.overrideWithValue(InMemorySessionStore()),
+              authStateProvider.overrideWith((ref) => _TestAuthNotifier(ref)),
+              companyContextProvider.overrideWith((ref) {
+                companyNotifier = _TestCompanyNotifier(
+                  ref,
+                  loadMembershipsCompleter: loadCompleter,
+                );
+                return companyNotifier;
+              }),
+              companyRepositoryProvider.overrideWithValue(companyRepo),
+            ],
+            child: MaterialApp(
+              theme: buildAsgTheme(),
+              home: const CompanyScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Ingresar invitación'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AcceptInvitationDialog), findsOneWidget);
+
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(AcceptInvitationDialog),
+            matching: find.byType(EditableText),
+          ),
+          'INV-NORMAL-B',
+        );
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AcceptInvitationDialog),
+            matching: find.byWidgetPredicate((w) => w is FilledButton),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(companyRepo.inviteCalls, 1);
+
+        inviteCompleter.complete(202);
+        await tester.pumpAndSettle();
+        expect(find.byType(AcceptInvitationDialog), findsNothing);
+        expect(companyNotifier.loadedPreferredCompanyIds, [202]);
+
+        await tester.tap(find.text('Crear empresa'));
+        await tester.pumpAndSettle();
+        expect(find.byType(CreateCompanyDialog), findsNothing);
+
+        loadCompleter.complete();
+        await tester.pumpAndSettle();
+        expect(companyRepo.inviteCalls, 1);
+        expect(companyNotifier.loadedPreferredCompanyIds, [202]);
+
+        await tester.tap(find.text('Crear empresa'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(CreateCompanyDialog),
+          findsOneWidget,
+          reason:
+              'CompanyScreen must release its dialog guard after normal acceptInvitation + reload completes',
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'AUD-M10-01 Escenario C: CompanyScreen releases guard on ApiException after external route removal without reloading memberships',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final createCompleter = Completer<int>();
+        final companyRepo = _FakeCompanyRepo(dummyClient())
+          ..createCompleter = createCompleter;
+        final navigatorKey = GlobalKey<NavigatorState>();
+        late _TestCompanyNotifier companyNotifier;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionStoreProvider.overrideWithValue(InMemorySessionStore()),
+              authStateProvider.overrideWith((ref) => _TestAuthNotifier(ref)),
+              companyContextProvider.overrideWith((ref) {
+                companyNotifier = _TestCompanyNotifier(ref);
+                return companyNotifier;
+              }),
+              companyRepositoryProvider.overrideWithValue(companyRepo),
+            ],
+            child: MaterialApp(
+              navigatorKey: navigatorKey,
+              theme: buildAsgTheme(),
+              home: const CompanyScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Crear empresa'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(CreateCompanyDialog),
+            matching: find.byType(EditableText),
+          ),
+          'Empresa Error Screen',
+        );
+        await tester.tap(
+          find.descendant(
+            of: find.byType(CreateCompanyDialog),
+            matching: find.byWidgetPredicate((w) => w is FilledButton),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+
+        final dialogRoute =
+            ModalRoute.of(tester.element(find.byType(CreateCompanyDialog)))!;
+        navigatorKey.currentState!.removeRoute(dialogRoute);
+        await tester.pumpAndSettle();
+
+        // Mientras la escritura está pendiente, no puede abrir otro formulario.
+        await tester.tap(find.text('Ingresar invitación'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AcceptInvitationDialog), findsNothing);
+
+        // Falla la escritura con ApiException: no recarga membresías y libera la guarda.
+        createCompleter.completeError(
+          ApiException(statusCode: 500, message: 'Error de servidor'),
+        );
+        await tester.pumpAndSettle();
+
+        expect(companyNotifier.loadedPreferredCompanyIds, isEmpty);
+        await tester.tap(find.text('Ingresar invitación'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AcceptInvitationDialog), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'AUD-M10-01 normal reload failure: CompanyScreen releases guard without repeating write when loadMemberships fails after normal createCompany',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final createCompleter = Completer<int>();
+        final companyRepo = _FakeCompanyRepo(dummyClient())
+          ..createCompleter = createCompleter;
+        late _TestCompanyNotifier companyNotifier;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionStoreProvider.overrideWithValue(InMemorySessionStore()),
+              authStateProvider.overrideWith((ref) => _TestAuthNotifier(ref)),
+              companyContextProvider.overrideWith((ref) {
+                companyNotifier = _TestCompanyNotifier(
+                  ref,
+                  loadMembershipsErrorMessage: 'Fallo de recarga normal',
+                );
+                return companyNotifier;
+              }),
+              companyRepositoryProvider.overrideWithValue(companyRepo),
+            ],
+            child: MaterialApp(
+              theme: buildAsgTheme(),
+              home: const CompanyScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Crear empresa'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(CreateCompanyDialog),
+            matching: find.byType(EditableText),
+          ),
+          'Empresa Recarga Normal Fallida',
+        );
+        await tester.tap(
+          find.descendant(
+            of: find.byType(CreateCompanyDialog),
+            matching: find.byWidgetPredicate((w) => w is FilledButton),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+
+        createCompleter.complete(303);
+        await tester.pumpAndSettle();
+
+        expect(companyRepo.createCalls, 1);
+        expect(companyNotifier.loadedPreferredCompanyIds, [303]);
+
+        // Tras fallar la recarga normal, la guarda se libera sin bloqueo permanente.
+        await tester.tap(find.text('Ingresar invitación'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AcceptInvitationDialog), findsOneWidget);
+        expect(companyRepo.createCalls, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
 }
 
 class _LifecycleProbeDialog extends StatefulWidget {

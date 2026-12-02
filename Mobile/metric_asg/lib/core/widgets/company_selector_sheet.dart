@@ -205,16 +205,29 @@ class _CompanySelectorSheet extends ConsumerStatefulWidget {
       _CompanySelectorSheetState();
 }
 
+enum _ChildDialogPhase {
+  idle,
+  routeOpen,
+  writePending,
+  reconcilingAfterRouteRemoval,
+}
+
 class _CompanySelectorSheetState extends ConsumerState<_CompanySelectorSheet>
     with AsgModalRouteLifecycleMixin<_CompanySelectorSheet, void> {
-  bool _dialogOpen = false;
+  int _childOperationSeq = 0;
+  int? _activeChildOperationId;
+  _ChildDialogPhase _childPhase = _ChildDialogPhase.idle;
+  bool _childRouteDisposed = false;
+  int? _pendingPostRemoveCompanyId;
   String? _actionError;
   int? _pendingPreferredCompanyId;
   AsgModalOperationScope? _pendingReloadScope;
 
+  bool get _hasActiveChildOperation => _childPhase != _ChildDialogPhase.idle;
   bool get _hasPendingPostWriteReload => _pendingPreferredCompanyId != null;
-  bool get _isLocked => _dialogOpen || isModalInteractionLocked;
-  bool get _shouldBlockDismissal => _dialogOpen || shouldBlockModalDismissal;
+  bool get _isLocked => _hasActiveChildOperation || isModalInteractionLocked;
+  bool get _shouldBlockDismissal =>
+      _hasActiveChildOperation || shouldBlockModalDismissal;
 
   void _syncDismissalLock() {
     final nextLocked = _shouldBlockDismissal;
@@ -236,7 +249,9 @@ class _CompanySelectorSheetState extends ConsumerState<_CompanySelectorSheet>
   }
 
   Future<void> _selectCompany(int companyId) async {
-    if (_dialogOpen || _hasPendingPostWriteReload || !beginModalWrite()) {
+    if (_hasActiveChildOperation ||
+        _hasPendingPostWriteReload ||
+        !beginModalWrite()) {
       return;
     }
     final companyNotifier = ref.read(companyContextProvider.notifier);
@@ -290,57 +305,208 @@ class _CompanySelectorSheetState extends ConsumerState<_CompanySelectorSheet>
     }
   }
 
-  void _handleChildDialogDisposed() {
-    if (!_dialogOpen) return;
+  void _handleChildDialogDisposed(int operationId) {
+    if (operationId != _activeChildOperationId) return;
+    _childRouteDisposed = true;
+    // Si ya inició una escritura remota o una reconciliación tras remover la
+    // ruta, mantener bloqueado el selector hasta que finalice definitivamente.
+    if (_childPhase != _ChildDialogPhase.routeOpen) {
+      return;
+    }
     Future.microtask(() {
-      if (!mounted || !_dialogOpen) return;
+      if (!mounted ||
+          operationId != _activeChildOperationId ||
+          _childPhase != _ChildDialogPhase.routeOpen) {
+        return;
+      }
       setState(() {
-        _dialogOpen = false;
+        _activeChildOperationId = null;
+        _childPhase = _ChildDialogPhase.idle;
       });
       _syncDismissalLock();
     });
   }
 
+  void _handleChildWriteStarted(int operationId) {
+    if (operationId != _activeChildOperationId) return;
+    if (mounted) {
+      setState(() {
+        _childPhase = _ChildDialogPhase.writePending;
+        _actionError = null;
+      });
+    } else {
+      _childPhase = _ChildDialogPhase.writePending;
+    }
+    _syncDismissalLock();
+  }
+
+  void _handleChildWriteFailed(int operationId) {
+    if (operationId != _activeChildOperationId) return;
+    if (_childRouteDisposed) {
+      if (mounted) {
+        setState(() {
+          _activeChildOperationId = null;
+          _childPhase = _ChildDialogPhase.idle;
+          _actionError = 'La operación empresarial no pudo completarse.';
+        });
+        _syncDismissalLock();
+      } else {
+        _activeChildOperationId = null;
+        _childPhase = _ChildDialogPhase.idle;
+      }
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        _childPhase = _ChildDialogPhase.routeOpen;
+      });
+      _syncDismissalLock();
+    } else {
+      _childPhase = _ChildDialogPhase.routeOpen;
+    }
+  }
+
+  void _handleChildWriteSucceeded(int operationId, int targetCompanyId) {
+    if (operationId != _activeChildOperationId) return;
+    _pendingPostRemoveCompanyId = targetCompanyId;
+    if (_childRouteDisposed) {
+      if (mounted) {
+        setState(() {
+          _childPhase = _ChildDialogPhase.reconcilingAfterRouteRemoval;
+        });
+      } else {
+        _childPhase = _ChildDialogPhase.reconcilingAfterRouteRemoval;
+      }
+      _syncDismissalLock();
+    }
+  }
+
+  void _handleChildReconcileFinished(
+    int operationId,
+    ProviderContainer container,
+    AsgModalOperationScope scope,
+  ) {
+    if (operationId != _activeChildOperationId) return;
+    final reconciledId = _pendingPostRemoveCompanyId;
+    _pendingPostRemoveCompanyId = null;
+    try {
+      final currentAuth = container.read(authStateProvider);
+      final currentAuthGen = container.read(apiClientProvider).authGeneration;
+      final sameSession = scope.matchesSession(
+        isAuthenticated: currentAuth.isAuthenticated,
+        userId: currentAuth.user?.id,
+        authGeneration: currentAuthGen,
+      );
+      if (sameSession) {
+        final reloadError = container.read(companyContextProvider).errorMessage;
+        if (reloadError != null && reconciledId != null) {
+          _pendingPreferredCompanyId = reconciledId;
+          _pendingReloadScope = scope;
+        }
+      } else {
+        _pendingPreferredCompanyId = null;
+        _pendingReloadScope = null;
+      }
+    } on StateError {
+      // Contenedor liberado externamente.
+    }
+    if (mounted) {
+      setState(() {
+        _activeChildOperationId = null;
+        _childPhase = _ChildDialogPhase.idle;
+      });
+      _syncDismissalLock();
+    } else {
+      _activeChildOperationId = null;
+      _childPhase = _ChildDialogPhase.idle;
+    }
+  }
+
   Future<void> _openCreateCompany() async {
     await _runCompanyCreationOrInviteFlow(
-      () => showAppFormDialog<int>(
+      ({
+        required onRouteDisposed,
+        required onWriteStarted,
+        required onWriteFailed,
+        required onWriteSucceeded,
+        required onReconcileFinished,
+      }) => showAppFormDialog<int>(
         context: context,
-        onRouteDisposed: _handleChildDialogDisposed,
-        builder: (_) => const CreateCompanyDialog(),
+        onRouteDisposed: onRouteDisposed,
+        builder:
+            (_) => CreateCompanyDialog(
+              onWriteStarted: onWriteStarted,
+              onWriteFailed: onWriteFailed,
+              onWriteSucceeded: onWriteSucceeded,
+              onReconcileFinished: onReconcileFinished,
+            ),
       ),
     );
   }
 
   Future<void> _openAcceptInvitation() async {
     await _runCompanyCreationOrInviteFlow(
-      () => showAppFormDialog<int>(
+      ({
+        required onRouteDisposed,
+        required onWriteStarted,
+        required onWriteFailed,
+        required onWriteSucceeded,
+        required onReconcileFinished,
+      }) => showAppFormDialog<int>(
         context: context,
-        onRouteDisposed: _handleChildDialogDisposed,
-        builder: (_) => const AcceptInvitationDialog(),
+        onRouteDisposed: onRouteDisposed,
+        builder:
+            (_) => AcceptInvitationDialog(
+              onWriteStarted: onWriteStarted,
+              onWriteFailed: onWriteFailed,
+              onWriteSucceeded: onWriteSucceeded,
+              onReconcileFinished: onReconcileFinished,
+            ),
       ),
     );
   }
 
   Future<void> _runCompanyCreationOrInviteFlow(
-    Future<int?> Function() openDialog,
+    Future<int?> Function({
+      required VoidCallback onRouteDisposed,
+      required VoidCallback onWriteStarted,
+      required VoidCallback onWriteFailed,
+      required ValueChanged<int> onWriteSucceeded,
+      required VoidCallback onReconcileFinished,
+    })
+    openDialog,
   ) async {
     if (_isLocked || _hasPendingPostWriteReload) return;
+    final operationId = ++_childOperationSeq;
     final container = ProviderScope.containerOf(context, listen: false);
     final scope = _captureScope(container);
 
     setState(() {
-      _dialogOpen = true;
+      _activeChildOperationId = operationId;
+      _childPhase = _ChildDialogPhase.routeOpen;
+      _childRouteDisposed = false;
+      _pendingPostRemoveCompanyId = null;
       _actionError = null;
     });
     _syncDismissalLock();
 
     int? targetCompanyId;
     try {
-      targetCompanyId = await openDialog();
+      targetCompanyId = await openDialog(
+        onRouteDisposed: () => _handleChildDialogDisposed(operationId),
+        onWriteStarted: () => _handleChildWriteStarted(operationId),
+        onWriteFailed: () => _handleChildWriteFailed(operationId),
+        onWriteSucceeded: (id) => _handleChildWriteSucceeded(operationId, id),
+        onReconcileFinished:
+            () => _handleChildReconcileFinished(operationId, container, scope),
+      );
     } catch (_) {
+      if (operationId != _activeChildOperationId) return;
+      _pendingPostRemoveCompanyId = null;
       if (mounted) {
         setState(() {
-          _dialogOpen = false;
+          _activeChildOperationId = null;
+          _childPhase = _ChildDialogPhase.idle;
           _actionError = 'No fue posible abrir el formulario empresarial.';
         });
         _syncDismissalLock();
@@ -348,23 +514,36 @@ class _CompanySelectorSheetState extends ConsumerState<_CompanySelectorSheet>
       return;
     }
 
+    if (operationId != _activeChildOperationId) return;
+
     if (targetCompanyId == null) {
-      if (mounted) {
-        setState(() {
-          _dialogOpen = false;
-        });
-        _syncDismissalLock();
+      if (_childPhase == _ChildDialogPhase.routeOpen) {
+        if (mounted) {
+          setState(() {
+            _activeChildOperationId = null;
+            _childPhase = _ChildDialogPhase.idle;
+          });
+          _syncDismissalLock();
+        } else {
+          _activeChildOperationId = null;
+          _childPhase = _ChildDialogPhase.idle;
+        }
       }
       return;
     }
 
+    _pendingPostRemoveCompanyId = null;
     _pendingPreferredCompanyId = targetCompanyId;
     _pendingReloadScope = scope;
 
     if (mounted) {
       setState(() {
-        _dialogOpen = false;
+        _activeChildOperationId = null;
+        _childPhase = _ChildDialogPhase.idle;
       });
+    } else {
+      _activeChildOperationId = null;
+      _childPhase = _ChildDialogPhase.idle;
     }
 
     await _executePostWriteReload(
@@ -377,7 +556,7 @@ class _CompanySelectorSheetState extends ConsumerState<_CompanySelectorSheet>
   Future<void> _retryPendingPostWriteReload() async {
     final preferredId = _pendingPreferredCompanyId;
     final scope = _pendingReloadScope;
-    if (_dialogOpen || preferredId == null || scope == null) {
+    if (_hasActiveChildOperation || preferredId == null || scope == null) {
       return;
     }
     final container = ProviderScope.containerOf(context, listen: false);
