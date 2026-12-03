@@ -1103,4 +1103,279 @@ void main() {
       },
     );
   });
+
+  group('M12.10.9C VIS-M10-04 ambit-based answer selection colors', () {
+    void expectAnswerStyle(
+      WidgetTester tester,
+      String answerText, {
+      required bool selected,
+      required Color expectedBg,
+      required Color expectedAccent,
+    }) {
+      final materialFinder = find.ancestor(
+        of: find.text(answerText),
+        matching: find.byWidgetPredicate(
+          (w) => w is Material && w.shape is RoundedRectangleBorder,
+        ),
+      );
+      final material = tester.widget<Material>(materialFinder);
+      final border = (material.shape as RoundedRectangleBorder).side;
+      final icon = tester.widget<Icon>(
+        find.descendant(of: materialFinder, matching: find.byType(Icon)),
+      );
+      final textWidget = tester.widget<Text>(find.text(answerText));
+      final textColor = textWidget.style?.color ?? AsgColors.textPrimary;
+
+      if (selected) {
+        expect(material.color, expectedBg);
+        expect(border.color, expectedAccent);
+        expect(border.width, 2);
+        expect(icon.icon, Icons.radio_button_checked_rounded);
+        expect(icon.color, expectedAccent);
+        expect(
+          calculateContrastRatio(textColor, material.color!),
+          greaterThanOrEqualTo(4.5),
+        );
+      } else {
+        expect(material.color, AsgColors.surfaceMuted);
+        expect(border.color, AsgColors.borderSubtle);
+        expect(border.width, 1);
+        expect(icon.icon, Icons.radio_button_unchecked_rounded);
+        expect(icon.color, AsgColors.textMuted);
+      }
+    }
+
+    (Color bg, Color accent) expectedColorsFor(Color ambitColor) {
+      final bg = compositeOver(
+        ambitColor.withValues(alpha: 0.10),
+        AsgColors.surfaceDefault,
+      );
+      final accent = resolveAccessibleForegroundColor(
+        preferred: darkenAsgColor(ambitColor),
+        background: bg,
+        minContrast: 3.0,
+        baseCanvas: AsgColors.surfaceDefault,
+      );
+      return (bg, accent);
+    }
+
+    testWidgets(
+      'A, B, D, F & G: applies Ambiental/Social colors regardless of maturity/value and keeps unselected neutral',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final gateway = _TestEvalGateway();
+        await _pumpEvaluationScreen(
+          tester,
+          gateway: gateway,
+          debounceDuration: const Duration(hours: 1),
+        );
+        await tester.pumpAndSettle();
+
+        final (envBg, envAccent) = expectedColorsFor(parseAsgColor('#37AB48'));
+        final (socBg, socAccent) = expectedColorsFor(parseAsgColor('#1565C0'));
+        expect(envAccent, isNot(socAccent));
+
+        // A, F & G: Selecciona respuesta Básico (valor 6) en Ambiental -> verde; Avanzado queda neutro.
+        await tester.ensureVisible(find.text('No se mide regularmente'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('No se mide regularmente'));
+        await tester.pump();
+        expectAnswerStyle(
+          tester,
+          'No se mide regularmente',
+          selected: true,
+          expectedBg: envBg,
+          expectedAccent: envAccent,
+        );
+        expectAnswerStyle(
+          tester,
+          'Se mide y audita mensualmente',
+          selected: false,
+          expectedBg: envBg,
+          expectedAccent: envAccent,
+        );
+
+        // F: Cambia a Avanzado (valor 10) dentro del mismo ámbito -> conserva el mismo color de ámbito.
+        await tester.tap(find.text('Se mide y audita mensualmente'));
+        await tester.pump();
+        expectAnswerStyle(
+          tester,
+          'Se mide y audita mensualmente',
+          selected: true,
+          expectedBg: envBg,
+          expectedAccent: envAccent,
+        );
+        expectAnswerStyle(
+          tester,
+          'No se mide regularmente',
+          selected: false,
+          expectedBg: envBg,
+          expectedAccent: envAccent,
+        );
+
+        // B & D: Cambia a ámbito Social y selecciona respuesta -> azul (#1565C0).
+        await tester.ensureVisible(find.text('Siguiente'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Siguiente'));
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.text('Protocolo documentado'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Protocolo documentado'));
+        await tester.pump();
+        expectAnswerStyle(
+          tester,
+          'Protocolo documentado',
+          selected: true,
+          expectedBg: socBg,
+          expectedAccent: socAccent,
+        );
+      },
+    );
+
+    testWidgets(
+      'C & E: applies Gobernanza purple, respects custom valid backend hex, and falls back on invalid color',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final customStructure = EvaluationStructure(
+          ambits: [
+            const EvaluationAmbit(
+              id: 3,
+              name: 'Gobernanza',
+              letter: 'G',
+              color: '#4527A0',
+              components: [],
+              indicators: [
+                EvaluationIndicator(
+                  id: 301,
+                  title: 'Comité de ética',
+                  question: '¿Existe comité de ética?',
+                  answers: [
+                    EvaluationIndicatorAnswer(
+                      id: 3001,
+                      maturityLevelId: 2,
+                      maturityName: 'Intermedio',
+                      text: 'Comité activo',
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const EvaluationAmbit(
+              id: 4,
+              name: 'Personalizado',
+              letter: 'P',
+              color: '#C62828',
+              components: [],
+              indicators: [
+                EvaluationIndicator(
+                  id: 401,
+                  title: 'Indicador personalizado',
+                  question: '¿Cumple criterio personalizado?',
+                  answers: [
+                    EvaluationIndicatorAnswer(
+                      id: 4001,
+                      maturityLevelId: 3,
+                      maturityName: 'Avanzado',
+                      text: 'Criterio cumplido',
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const EvaluationAmbit(
+              id: 5,
+              name: 'Respaldo',
+              letter: 'R',
+              color: 'not-a-color',
+              components: [],
+              indicators: [
+                EvaluationIndicator(
+                  id: 501,
+                  title: 'Indicador fallback',
+                  question: '¿Aplica fallback?',
+                  answers: [
+                    EvaluationIndicatorAnswer(
+                      id: 5001,
+                      maturityLevelId: 1,
+                      maturityName: 'Básico',
+                      text: 'Fallback aplicado',
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+
+        final gateway = _TestEvalGateway()..customStructure = customStructure;
+        await _pumpEvaluationScreen(
+          tester,
+          gateway: gateway,
+          debounceDuration: const Duration(hours: 1),
+        );
+        await tester.pumpAndSettle();
+
+        // C: Gobernanza (#4527A0).
+        final (govBg, govAccent) = expectedColorsFor(parseAsgColor('#4527A0'));
+        await tester.ensureVisible(find.text('Comité activo'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Comité activo'));
+        await tester.pump();
+        expectAnswerStyle(
+          tester,
+          'Comité activo',
+          selected: true,
+          expectedBg: govBg,
+          expectedAccent: govAccent,
+        );
+
+        // E: Color dinámico válido distinto del fallback (#C62828).
+        await tester.ensureVisible(find.text('Siguiente'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Siguiente'));
+        await tester.pumpAndSettle();
+
+        final (customBg, customAccent) = expectedColorsFor(
+          parseAsgColor('#C62828'),
+        );
+        await tester.ensureVisible(find.text('Criterio cumplido'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Criterio cumplido'));
+        await tester.pump();
+        expectAnswerStyle(
+          tester,
+          'Criterio cumplido',
+          selected: true,
+          expectedBg: customBg,
+          expectedAccent: customAccent,
+        );
+
+        // Fallback ante color inválido ('not-a-color' -> AsgColors.brandPrimary).
+        await tester.ensureVisible(find.text('Siguiente'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Siguiente'));
+        await tester.pumpAndSettle();
+
+        final (fallbackBg, fallbackAccent) = expectedColorsFor(
+          AsgColors.brandPrimary,
+        );
+        await tester.ensureVisible(find.text('Fallback aplicado'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Fallback aplicado'));
+        await tester.pump();
+        expectAnswerStyle(
+          tester,
+          'Fallback aplicado',
+          selected: true,
+          expectedBg: fallbackBg,
+          expectedAccent: fallbackAccent,
+        );
+      },
+    );
+  });
 }

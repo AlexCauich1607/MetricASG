@@ -655,6 +655,22 @@ class _EvaluationBody extends ConsumerWidget {
     final progress = total > 0 ? state.answeredCount / total : 0.0;
     final ambitColor = parseAsgColor(ambit.color);
     final ambitDarkColor = darkenAsgColor(ambitColor);
+    final selectedAnswerBackground = compositeOver(
+      ambitColor.withValues(alpha: 0.10),
+      AsgColors.surfaceDefault,
+    );
+    final selectedAnswerAccent = resolveAccessibleForegroundColor(
+      preferred: ambitDarkColor,
+      background: selectedAnswerBackground,
+      minContrast: 3.0,
+      baseCanvas: AsgColors.surfaceDefault,
+    );
+    final selectedAnswerTextColor = resolveAccessibleForegroundColor(
+      preferred: AsgColors.textPrimary,
+      background: selectedAnswerBackground,
+      minContrast: 4.5,
+      baseCanvas: AsgColors.surfaceDefault,
+    );
     final selectedAnswerId = state.responses[indicator.id];
     final controller = ref.read(evaluationControllerProvider.notifier);
 
@@ -906,7 +922,7 @@ class _EvaluationBody extends ConsumerWidget {
                             child: Material(
                               color:
                                   isSelected
-                                      ? AsgColors.successSurface
+                                      ? selectedAnswerBackground
                                       : AsgColors.surfaceMuted,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(
@@ -915,7 +931,7 @@ class _EvaluationBody extends ConsumerWidget {
                                 side: BorderSide(
                                   color:
                                       isSelected
-                                          ? AsgColors.actionSuccess
+                                          ? selectedAnswerAccent
                                           : AsgColors.borderSubtle,
                                   width: isSelected ? 2 : 1,
                                 ),
@@ -945,7 +961,7 @@ class _EvaluationBody extends ConsumerWidget {
                                                 .radio_button_unchecked_rounded,
                                         color:
                                             isSelected
-                                                ? AsgColors.actionSuccess
+                                                ? selectedAnswerAccent
                                                 : AsgColors.textMuted,
                                       ),
                                       const SizedBox(width: AsgSpacing.md),
@@ -954,6 +970,10 @@ class _EvaluationBody extends ConsumerWidget {
                                           answer.text,
                                           style: AsgTypography.bodyPrimary
                                               .copyWith(
+                                                color:
+                                                    isSelected
+                                                        ? selectedAnswerTextColor
+                                                        : AsgColors.textPrimary,
                                                 fontWeight:
                                                     isSelected
                                                         ? FontWeight.w600
