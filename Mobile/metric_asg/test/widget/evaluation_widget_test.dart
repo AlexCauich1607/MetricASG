@@ -114,6 +114,8 @@ void main() {
         findsOneWidget,
       );
 
+      await tester.ensureVisible(find.text('Se mide y audita mensualmente'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Se mide y audita mensualmente'));
       await tester.pump();
 

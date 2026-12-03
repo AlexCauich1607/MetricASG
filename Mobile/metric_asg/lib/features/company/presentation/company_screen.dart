@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,9 +42,36 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen> {
     super.dispose();
   }
 
+  bool _matchesCapturedSession(
+    ProviderContainer container,
+    AsgModalOperationScope scope,
+  ) {
+    try {
+      final currentAuth = container.read(authStateProvider);
+      final currentAuthGen = container.read(apiClientProvider).authGeneration;
+      return scope.matchesSession(
+        isAuthenticated: currentAuth.isAuthenticated,
+        userId: currentAuth.user?.id,
+        authGeneration: currentAuthGen,
+      );
+    } on StateError {
+      return false;
+    }
+  }
+
   Future<void> _acceptInvitation() async {
     final token = _inviteController.text.trim();
-    if (token.isEmpty || _acceptingInvite) return;
+    if (token.isEmpty || _acceptingInvite || _isCompanyDialogBusy) return;
+
+    final container = ProviderScope.containerOf(context, listen: false);
+    final companyRepo = container.read(companyRepositoryProvider);
+    final companyNotifier = container.read(companyContextProvider.notifier);
+    final initialAuth = container.read(authStateProvider);
+    final scope = AsgModalOperationScope(
+      isAuthenticated: initialAuth.isAuthenticated,
+      userId: initialAuth.user?.id,
+      authGeneration: container.read(apiClientProvider).authGeneration,
+    );
 
     setState(() {
       _acceptingInvite = true;
@@ -51,21 +79,32 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen> {
     });
 
     try {
-      final companyId = await ref
-          .read(companyRepositoryProvider)
-          .acceptInvitation(token);
-      _inviteController.clear();
-      await ref
-          .read(companyContextProvider.notifier)
-          .loadMemberships(preferredCompanyId: companyId);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invitación aceptada correctamente.')),
-      );
+      final companyId = await companyRepo.acceptInvitation(token);
+      if (!_matchesCapturedSession(container, scope)) return;
+      if (mounted) {
+        _inviteController.clear();
+      }
+      try {
+        await companyNotifier.loadMemberships(preferredCompanyId: companyId);
+        if (!_matchesCapturedSession(container, scope)) return;
+        final reloadError = container.read(companyContextProvider).errorMessage;
+        if (reloadError == null && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Invitación aceptada correctamente.')),
+          );
+        }
+      } on StateError {
+        // Contenedor liberado antes de finalizar la reconciliación.
+      }
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || !_matchesCapturedSession(container, scope)) return;
       setState(() {
         _inviteError = e.message;
+      });
+    } catch (_) {
+      if (!mounted || !_matchesCapturedSession(container, scope)) return;
+      setState(() {
+        _inviteError = 'No fue posible aceptar la invitación.';
       });
     } finally {
       if (mounted) {
@@ -112,7 +151,7 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen> {
     })
     dialogBuilder,
   ) async {
-    if (_isCompanyDialogBusy) return;
+    if (_isCompanyDialogBusy || _acceptingInvite) return;
     final opId = ++_companyDialogSeq;
     final container = ProviderScope.containerOf(context, listen: false);
     final companyNotifier = container.read(companyContextProvider.notifier);
@@ -220,10 +259,16 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen> {
     final sizes = ref.watch(companySizesProvider).valueOrNull;
     final canAddCompanyContext =
         !companyState.loading && !companyState.lockedByEvaluation;
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final horizontalPadding =
+        viewportWidth < AsgBreakpoints.compactMax
+            ? AsgSpacing.lg
+            : AsgSpacing.xl;
 
     return Scaffold(
       appBar: const AsgAppBar(),
       body: AsgPageCanvas(
+        maxWidth: 1120,
         child: SafeArea(
           child: RefreshIndicator(
             onRefresh: () async {
@@ -231,140 +276,191 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen> {
               ref.invalidate(selectedCompanyDetailProvider);
               ref.invalidate(companyMembersProvider);
             },
-            child: ListView(
-              padding: const EdgeInsets.all(AsgSpacing.lg),
-              children: [
-                AsgPageHeader(
-                  icon: Icons.apartment_rounded,
-                  title: 'Empresa',
-                  subtitle:
-                      'Gestiona tu contexto empresarial, sector, tamaño e integrantes.',
-                  trailing:
-                      canAddCompanyContext &&
-                              companyState.memberships.isNotEmpty
-                          ? Wrap(
-                            spacing: AsgSpacing.sm,
-                            runSpacing: AsgSpacing.sm,
-                            children: [
-                              OutlinedButton.icon(
-                                onPressed: _showCreateCompanyDialog,
-                                icon: const Icon(
-                                  Icons.add_business_outlined,
-                                  size: 18,
-                                ),
-                                label: const Text('Crear empresa'),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: _showAcceptInvitationDialog,
-                                icon: const Icon(
-                                  Icons.mark_email_read_outlined,
-                                  size: 18,
-                                ),
-                                label: const Text('Ingresar invitación'),
-                              ),
-                            ],
-                          )
-                          : null,
-                ),
-                const SizedBox(height: AsgSpacing.lg),
-                if (companyState.loading)
-                  const AsgSkeletonList(itemCount: 3)
-                else if (companyState.errorMessage != null)
-                  AsgUiState(
-                    type: AsgUiStateType.error,
-                    title: 'No se pudieron cargar tus empresas',
-                    message: companyState.errorMessage,
-                    actionLabel: 'Reintentar',
-                    onAction:
-                        () =>
-                            ref
-                                .read(companyContextProvider.notifier)
-                                .loadMemberships(),
-                  )
-                else if (companyState.memberships.isEmpty)
-                  _NoCompaniesOnboarding(
-                    inviteController: _inviteController,
-                    acceptingInvite: _acceptingInvite,
-                    inviteError: _inviteError,
-                    onAcceptInvite: _acceptInvitation,
-                    onCreateCompany: _showCreateCompanyDialog,
-                  )
-                else if (membership == null)
-                  AsgUiState(
-                    type: AsgUiStateType.empty,
-                    title: 'Selecciona una empresa',
-                    message:
-                        'Elige una organización para consultar su información.',
-                    actionLabel: 'Seleccionar empresa',
-                    onAction: () => showCompanySelectorSheet(context),
-                  )
-                else
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final wide = constraints.maxWidth >= 780;
-                      final detailCard = Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(AsgSpacing.lg),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 44,
-                                    height: 44,
-                                    decoration: BoxDecoration(
-                                      color: AsgColors.surfaceBlue,
-                                      borderRadius: BorderRadius.circular(
-                                        AsgRadii.sm,
-                                      ),
-                                    ),
-                                    child: const Icon(
-                                      Icons.apartment_rounded,
-                                      color: AsgColors.brandPrimary,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.symmetric(
+                horizontal: horizontalPadding,
+                vertical: AsgSpacing.lg,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AsgPageHeader(
+                    eyebrow: 'Gestión empresarial',
+                    eyebrowIcon: Icons.apartment_rounded,
+                    title: 'Empresa',
+                    subtitle:
+                        'Consulta la información y los integrantes de la empresa seleccionada.',
+                    trailing:
+                        canAddCompanyContext &&
+                                companyState.memberships.isNotEmpty
+                            ? Wrap(
+                              spacing: AsgSpacing.sm,
+                              runSpacing: AsgSpacing.sm,
+                              children: [
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(
+                                      0,
+                                      AsgInteraction.minTouchTarget,
                                     ),
                                   ),
+                                  onPressed: _showCreateCompanyDialog,
+                                  icon: const Icon(
+                                    Icons.add_business_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Crear empresa'),
+                                ),
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(
+                                      0,
+                                      AsgInteraction.minTouchTarget,
+                                    ),
+                                  ),
+                                  onPressed: _showAcceptInvitationDialog,
+                                  icon: const Icon(
+                                    Icons.mark_email_read_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Ingresar invitación'),
+                                ),
+                              ],
+                            )
+                            : null,
+                  ),
+                  const SizedBox(height: AsgSpacing.lg),
+                  if (companyState.loading)
+                    const AsgSkeletonList(itemCount: 3)
+                  else if (companyState.errorMessage != null)
+                    AsgUiState(
+                      type: AsgUiStateType.error,
+                      title: 'No se pudieron cargar tus empresas',
+                      message: companyState.errorMessage,
+                      actionLabel: 'Reintentar',
+                      onAction:
+                          () =>
+                              ref
+                                  .read(companyContextProvider.notifier)
+                                  .loadMemberships(),
+                    )
+                  else if (companyState.memberships.isEmpty)
+                    _NoCompaniesOnboarding(
+                      inviteController: _inviteController,
+                      acceptingInvite: _acceptingInvite,
+                      inviteError: _inviteError,
+                      onAcceptInvite: _acceptInvitation,
+                      onCreateCompany:
+                          _acceptingInvite ? null : _showCreateCompanyDialog,
+                    )
+                  else if (membership == null)
+                    AsgUiState(
+                      type: AsgUiStateType.empty,
+                      icon: Icons.apartment_rounded,
+                      title: 'Selecciona una empresa',
+                      message:
+                          'Selecciona una empresa o crea una nueva para continuar.',
+                      actionLabel: 'Seleccionar empresa',
+                      onAction: () => showCompanySelectorSheet(context),
+                    )
+                  else ...[
+                    if (companyState.lockedByEvaluation) ...[
+                      const _CompanyEvaluationLockBanner(),
+                      const SizedBox(height: AsgSpacing.lg),
+                    ],
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final textScale = MediaQuery.textScalerOf(
+                          context,
+                        ).scale(1.0);
+                        const minDetailWidth = 360.0;
+                        const minMembersWidth = 420.0;
+                        const detailFlex = 5;
+                        const membersFlex = 6;
+                        const totalFlex = detailFlex + membersFlex;
+                        const columnGap = AsgSpacing.lg;
+                        final minTwoColumnWidth =
+                            math.max(
+                              minDetailWidth * totalFlex / detailFlex,
+                              minMembersWidth * totalFlex / membersFlex,
+                            ) +
+                            columnGap;
+                        final twoColumns =
+                            textScale < 1.8 &&
+                            constraints.maxWidth >= minTwoColumnWidth;
+                        final cardPadding =
+                            constraints.maxWidth < AsgBreakpoints.compactMax
+                                ? AsgSpacing.lg
+                                : AsgSpacing.xl;
+
+                        final detailCard = Container(
+                          key: const ValueKey('company_general_info_card'),
+                          decoration: buildAsgCardDecoration(),
+                          padding: EdgeInsets.all(cardPadding),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const AsgIconTile(
+                                    icon: Icons.apartment_rounded,
+                                  ),
                                   const SizedBox(width: AsgSpacing.md),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          membership.companyName,
-                                          style: const TextStyle(
-                                            color: AsgColors.textPrimary,
-                                            fontSize: 17,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          'Rol: ${membership.role.label}',
-                                          style: const TextStyle(
-                                            color: AsgColors.brandPrimary,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ],
+                                  const Expanded(
+                                    child: AsgSectionHeader(
+                                      title: 'Información general',
+                                      subtitle:
+                                          'Datos de la empresa seleccionada.',
                                     ),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: AsgSpacing.md),
+                              const Divider(
+                                height: AsgSpacing.xl,
+                                thickness: 1,
+                                color: AsgColors.divider,
+                              ),
+                              _CompanyDetailRow(
+                                icon: Icons.business_outlined,
+                                label: 'Nombre de la empresa',
+                                value:
+                                    detailAsync.valueOrNull?.name ??
+                                    membership.companyName,
+                              ),
+                              _CompanyDetailRow(
+                                icon: Icons.badge_outlined,
+                                label: 'Rol empresarial',
+                                value: membership.role.label,
+                              ),
                               detailAsync.when(
-                                loading: () => const LinearProgressIndicator(),
-                                error:
-                                    (err, _) => Text(
-                                      err.toString(),
-                                      style: const TextStyle(
-                                        color: AsgColors.error,
+                                loading:
+                                    () => const Padding(
+                                      padding: EdgeInsets.only(
+                                        top: AsgSpacing.xs,
                                       ),
+                                      child: AsgSkeletonList(itemCount: 3),
+                                    ),
+                                error:
+                                    (err, _) => AsgUiState(
+                                      type: AsgUiStateType.error,
+                                      title: 'No pudimos cargar la información',
+                                      message: err.toString(),
+                                      actionLabel: 'Reintentar',
+                                      onAction:
+                                          () => ref.invalidate(
+                                            selectedCompanyDetailProvider,
+                                          ),
                                     ),
                                 data: (detail) {
                                   if (detail == null) {
-                                    return const SizedBox.shrink();
+                                    return const AsgUiState(
+                                      type: AsgUiStateType.info,
+                                      title: 'Información no disponible',
+                                      message:
+                                          'No hay información empresarial disponible.',
+                                    );
                                   }
                                   final nextDate =
                                       detail.nextEvaluation != null
@@ -374,10 +470,11 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen> {
                                           : 'Disponible inmediatamente';
                                   return Column(
                                     crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                        CrossAxisAlignment.stretch,
                                     children: [
                                       _CompanyDetailRow(
-                                        label: 'Sector',
+                                        icon: Icons.work_outline_rounded,
+                                        label: 'Sector económico',
                                         value: _resolveCatalogLabel(
                                           sectors,
                                           detail.sectorId,
@@ -385,7 +482,8 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen> {
                                         ),
                                       ),
                                       _CompanyDetailRow(
-                                        label: 'Tamaño',
+                                        icon: Icons.groups_2_outlined,
+                                        label: 'Tamaño de la empresa',
                                         value: _resolveCatalogLabel(
                                           sizes,
                                           detail.sizeId,
@@ -393,13 +491,29 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen> {
                                         ),
                                       ),
                                       _CompanyDetailRow(
-                                        label: 'Estado',
-                                        value:
-                                            detail.active
-                                                ? 'Activa'
-                                                : 'Inactiva',
+                                        icon: Icons.verified_outlined,
+                                        label: 'Estado de la empresa',
+                                        valueWidget: _CompanyStatusChip(
+                                          icon:
+                                              detail.active
+                                                  ? Icons.check_circle_outline
+                                                  : Icons.pause_circle_outline,
+                                          label:
+                                              detail.active
+                                                  ? 'Activa'
+                                                  : 'Inactiva',
+                                          foregroundColor:
+                                              detail.active
+                                                  ? AsgColors.success
+                                                  : AsgColors.textMuted,
+                                          backgroundColor:
+                                              detail.active
+                                                  ? AsgColors.successSurface
+                                                  : AsgColors.trackBackground,
+                                        ),
                                       ),
                                       _CompanyDetailRow(
+                                        icon: Icons.event_repeat_outlined,
                                         label: 'Ciclo semestral',
                                         value:
                                             detail.biannualEvaluation
@@ -407,53 +521,85 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen> {
                                                 : 'Primera evaluación pendiente',
                                       ),
                                       _CompanyDetailRow(
+                                        icon: Icons.calendar_today_outlined,
                                         label: 'Próxima evaluación',
                                         value: nextDate,
+                                        showDivider: false,
                                       ),
                                     ],
                                   );
                                 },
                               ),
                               if (companyState.memberships.length > 1) ...[
-                                const SizedBox(height: AsgSpacing.md),
-                                OutlinedButton.icon(
-                                  onPressed:
-                                      companyState.lockedByEvaluation
-                                          ? null
-                                          : () =>
-                                              showCompanySelectorSheet(context),
-                                  icon: const Icon(Icons.swap_horiz_rounded),
-                                  label: const Text('Cambiar de empresa'),
+                                const SizedBox(height: AsgSpacing.lg),
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(
+                                        0,
+                                        AsgInteraction.minTouchTarget,
+                                      ),
+                                    ),
+                                    onPressed:
+                                        companyState.lockedByEvaluation
+                                            ? null
+                                            : () => showCompanySelectorSheet(
+                                              context,
+                                            ),
+                                    icon: const Icon(Icons.swap_horiz_rounded),
+                                    label: const Text('Cambiar de empresa'),
+                                  ),
                                 ),
                               ],
                             ],
                           ),
-                        ),
-                      );
+                        );
 
-                      final membersCard = Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(AsgSpacing.lg),
+                        final membersCount = membersAsync.valueOrNull?.length;
+                        final membersCard = Container(
+                          key: const ValueKey('company_members_card'),
+                          decoration: buildAsgCardDecoration(),
+                          padding: EdgeInsets.all(cardPadding),
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const Text(
-                                'Integrantes',
-                                style: TextStyle(
-                                  color: AsgColors.brandPrimary,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                ),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const AsgIconTile(
+                                    icon: Icons.groups_outlined,
+                                  ),
+                                  const SizedBox(width: AsgSpacing.md),
+                                  Expanded(
+                                    child: AsgSectionHeader(
+                                      title: 'Integrantes',
+                                      subtitle:
+                                          'Personas vinculadas a la empresa seleccionada.',
+                                      trailing:
+                                          membersCount != null
+                                              ? _CompanyStatusChip(
+                                                icon: Icons.people_outline,
+                                                label:
+                                                    '$membersCount ${membersCount == 1 ? 'integrante' : 'integrantes'}',
+                                                foregroundColor:
+                                                    AsgColors.brandPrimary,
+                                                backgroundColor:
+                                                    AsgColors.surfaceBlue,
+                                              )
+                                              : null,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: AsgSpacing.md),
+                              const Divider(
+                                height: AsgSpacing.xl,
+                                thickness: 1,
+                                color: AsgColors.divider,
+                              ),
                               membersAsync.when(
                                 loading:
-                                    () => const Padding(
-                                      padding: EdgeInsets.all(AsgSpacing.md),
-                                      child: Center(
-                                        child: CircularProgressIndicator(),
-                                      ),
-                                    ),
+                                    () => const AsgSkeletonList(itemCount: 3),
                                 error:
                                     (err, _) => AsgUiState(
                                       type: AsgUiStateType.error,
@@ -468,232 +614,61 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen> {
                                     ),
                                 data: (members) {
                                   if (members.isEmpty) {
-                                    return const Text(
-                                      'No hay integrantes registrados.',
-                                      style: TextStyle(
-                                        color: AsgColors.textMuted,
-                                      ),
+                                    return const AsgUiState(
+                                      type: AsgUiStateType.empty,
+                                      icon: Icons.group_off_outlined,
+                                      title: 'Sin integrantes registrados',
+                                      message:
+                                          'No hay integrantes registrados en esta empresa.',
                                     );
                                   }
                                   return Column(
-                                    children:
-                                        members
-                                            .map(
-                                              (member) => Container(
-                                                margin: const EdgeInsets.only(
-                                                  bottom: AsgSpacing.sm,
-                                                ),
-                                                padding: const EdgeInsets.all(
-                                                  AsgSpacing.md,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: AsgColors.surfaceMuted,
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                        AsgRadii.sm,
-                                                      ),
-                                                  border: Border.all(
-                                                    color:
-                                                        AsgColors.borderSubtle,
-                                                  ),
-                                                ),
-                                                child: Row(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    CircleAvatar(
-                                                      backgroundColor:
-                                                          AsgColors.surfaceBlue,
-                                                      child: Text(
-                                                        member
-                                                                .displayName
-                                                                .isNotEmpty
-                                                            ? member
-                                                                .displayName[0]
-                                                                .toUpperCase()
-                                                            : 'M',
-                                                        style: const TextStyle(
-                                                          color:
-                                                              AsgColors
-                                                                  .brandPrimary,
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    const SizedBox(
-                                                      width: AsgSpacing.md,
-                                                    ),
-                                                    Expanded(
-                                                      child: Column(
-                                                        crossAxisAlignment:
-                                                            CrossAxisAlignment
-                                                                .start,
-                                                        children: [
-                                                          Text(
-                                                            member.displayName,
-                                                            style: const TextStyle(
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w700,
-                                                              fontSize: 14,
-                                                              color:
-                                                                  AsgColors
-                                                                      .textPrimary,
-                                                            ),
-                                                          ),
-                                                          const SizedBox(
-                                                            height: 2,
-                                                          ),
-                                                          Text(
-                                                            member.email,
-                                                            style: const TextStyle(
-                                                              color:
-                                                                  AsgColors
-                                                                      .textMuted,
-                                                              fontSize: 12,
-                                                            ),
-                                                          ),
-                                                          if (member.position !=
-                                                                  null &&
-                                                              member.position!
-                                                                  .trim()
-                                                                  .isNotEmpty) ...[
-                                                            const SizedBox(
-                                                              height: 2,
-                                                            ),
-                                                            Text(
-                                                              member.position!,
-                                                              style: const TextStyle(
-                                                                color:
-                                                                    AsgColors
-                                                                        .textSecondary,
-                                                                fontSize: 12,
-                                                              ),
-                                                            ),
-                                                          ],
-                                                          const SizedBox(
-                                                            height: 6,
-                                                          ),
-                                                          Wrap(
-                                                            spacing: 6,
-                                                            runSpacing: 4,
-                                                            children: [
-                                                              Container(
-                                                                padding:
-                                                                    const EdgeInsets.symmetric(
-                                                                      horizontal:
-                                                                          8,
-                                                                      vertical:
-                                                                          3,
-                                                                    ),
-                                                                decoration: BoxDecoration(
-                                                                  color:
-                                                                      AsgColors
-                                                                          .surfaceBlue,
-                                                                  borderRadius:
-                                                                      BorderRadius.circular(
-                                                                        AsgRadii
-                                                                            .pill,
-                                                                      ),
-                                                                ),
-                                                                child: Text(
-                                                                  member
-                                                                      .role
-                                                                      .label,
-                                                                  style: const TextStyle(
-                                                                    color:
-                                                                        AsgColors
-                                                                            .brandPrimary,
-                                                                    fontSize:
-                                                                        11,
-                                                                    fontWeight:
-                                                                        FontWeight
-                                                                            .w700,
-                                                                  ),
-                                                                ),
-                                                              ),
-                                                              Container(
-                                                                padding:
-                                                                    const EdgeInsets.symmetric(
-                                                                      horizontal:
-                                                                          8,
-                                                                      vertical:
-                                                                          3,
-                                                                    ),
-                                                                decoration: BoxDecoration(
-                                                                  color:
-                                                                      member.status ==
-                                                                              'ACTIVE'
-                                                                          ? AsgColors
-                                                                              .successSurface
-                                                                          : AsgColors
-                                                                              .trackBackground,
-                                                                  borderRadius:
-                                                                      BorderRadius.circular(
-                                                                        AsgRadii
-                                                                            .pill,
-                                                                      ),
-                                                                ),
-                                                                child: Text(
-                                                                  member.status ==
-                                                                          'ACTIVE'
-                                                                      ? 'Activo'
-                                                                      : 'Inactivo',
-                                                                  style: TextStyle(
-                                                                    color:
-                                                                        member.status ==
-                                                                                'ACTIVE'
-                                                                            ? AsgColors.success
-                                                                            : AsgColors.textMuted,
-                                                                    fontSize:
-                                                                        11,
-                                                                    fontWeight:
-                                                                        FontWeight
-                                                                            .w700,
-                                                                  ),
-                                                                ),
-                                                              ),
-                                                            ],
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            )
-                                            .toList(),
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (
+                                        var i = 0;
+                                        i < members.length;
+                                        i++
+                                      ) ...[
+                                        _CompanyMemberTile(member: members[i]),
+                                        if (i < members.length - 1)
+                                          const SizedBox(height: AsgSpacing.sm),
+                                      ],
+                                    ],
                                   );
                                 },
                               ),
                             ],
                           ),
-                        ),
-                      );
+                        );
 
-                      if (wide) {
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        if (twoColumns) {
+                          return Row(
+                            key: const ValueKey('company_two_column_layout'),
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(flex: 5, child: detailCard),
+                              const SizedBox(width: AsgSpacing.lg),
+                              Expanded(flex: 6, child: membersCard),
+                            ],
+                          );
+                        }
+
+                        return Column(
+                          key: const ValueKey('company_single_column_layout'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Expanded(flex: 5, child: detailCard),
-                            const SizedBox(width: AsgSpacing.lg),
-                            Expanded(flex: 6, child: membersCard),
+                            detailCard,
+                            const SizedBox(height: AsgSpacing.lg),
+                            membersCard,
                           ],
                         );
-                      }
-
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          detailCard,
-                          const SizedBox(height: AsgSpacing.lg),
-                          membersCard,
-                        ],
-                      );
-                    },
-                  ),
-              ],
+                      },
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -702,39 +677,260 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen> {
   }
 }
 
-class _CompanyDetailRow extends StatelessWidget {
-  const _CompanyDetailRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
+class _CompanyEvaluationLockBanner extends StatelessWidget {
+  const _CompanyEvaluationLockBanner();
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AsgSpacing.xs),
+    return Container(
+      key: const ValueKey('company_evaluation_lock_banner'),
+      padding: const EdgeInsets.all(AsgSpacing.md),
+      decoration: BoxDecoration(
+        color: AsgColors.warningSurface,
+        borderRadius: BorderRadius.circular(AsgRadii.card),
+        border: Border.all(color: AsgColors.warningBorder),
+      ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            flex: 2,
-            child: Text(
-              label,
-              style: const TextStyle(color: AsgColors.textMuted, fontSize: 13),
-            ),
+          const Icon(
+            Icons.lock_outline_rounded,
+            size: 20,
+            color: AsgColors.warning,
           ),
+          const SizedBox(width: AsgSpacing.sm),
           Expanded(
-            flex: 3,
             child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: const TextStyle(
-                color: AsgColors.textPrimary,
-                fontSize: 13,
+              'Evaluación en curso: el cambio o creación de empresas está bloqueado mientras tengas un autodiagnóstico activo.',
+              style: AsgTypography.bodySecondary.copyWith(
+                color: AsgColors.warning,
                 fontWeight: FontWeight.w600,
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _CompanyStatusChip extends StatelessWidget {
+  const _CompanyStatusChip({
+    required this.icon,
+    required this.label,
+    required this.foregroundColor,
+    required this.backgroundColor,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color foregroundColor;
+  final Color backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AsgSpacing.sm,
+        vertical: AsgSpacing.xs,
+      ),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(AsgRadii.pill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: foregroundColor),
+          const SizedBox(width: AsgSpacing.xs),
+          Flexible(
+            child: Text(
+              label,
+              style: AsgTypography.metadata.copyWith(
+                color: foregroundColor,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CompanyMemberTile extends StatelessWidget {
+  const _CompanyMemberTile({required this.member});
+
+  final CompanyMember member;
+
+  @override
+  Widget build(BuildContext context) {
+    final isActive = member.status == 'ACTIVE';
+    final initial =
+        member.displayName.trim().isNotEmpty
+            ? member.displayName.trim()[0].toUpperCase()
+            : 'M';
+
+    return Container(
+      padding: const EdgeInsets.all(AsgSpacing.md),
+      decoration: BoxDecoration(
+        color: AsgColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(AsgRadii.sm),
+        border: Border.all(color: AsgColors.borderSubtle),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CircleAvatar(
+            backgroundColor: AsgColors.surfaceBlue,
+            child: Text(
+              initial,
+              style: const TextStyle(
+                color: AsgColors.brandPrimary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: AsgSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  member.displayName,
+                  style: AsgTypography.bodyPrimary.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(member.email, style: AsgTypography.metadata),
+                if (member.position != null &&
+                    member.position!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(member.position!, style: AsgTypography.bodySecondary),
+                ],
+                const SizedBox(height: AsgSpacing.sm),
+                Wrap(
+                  spacing: AsgSpacing.xs,
+                  runSpacing: AsgSpacing.xs,
+                  children: [
+                    _CompanyStatusChip(
+                      icon: Icons.badge_outlined,
+                      label: member.role.label,
+                      foregroundColor: AsgColors.brandPrimary,
+                      backgroundColor: AsgColors.surfaceBlue,
+                    ),
+                    _CompanyStatusChip(
+                      icon:
+                          isActive
+                              ? Icons.check_circle_outline
+                              : Icons.pause_circle_outline,
+                      label: isActive ? 'Activo' : 'Inactivo',
+                      foregroundColor:
+                          isActive ? AsgColors.success : AsgColors.textMuted,
+                      backgroundColor:
+                          isActive
+                              ? AsgColors.successSurface
+                              : AsgColors.trackBackground,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CompanyDetailRow extends StatelessWidget {
+  const _CompanyDetailRow({
+    required this.icon,
+    required this.label,
+    this.value,
+    this.valueWidget,
+    this.showDivider = true,
+  }) : assert(value != null || valueWidget != null);
+
+  final IconData icon;
+  final String label;
+  final String? value;
+  final Widget? valueWidget;
+  final bool showDivider;
+
+  @override
+  Widget build(BuildContext context) {
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final stackVertical =
+                constraints.maxWidth < 340 || textScale >= 1.5;
+            final labelRow = Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(icon, size: 16, color: AsgColors.iconMuted),
+                ),
+                const SizedBox(width: AsgSpacing.sm),
+                Flexible(
+                  child: Text(label, style: AsgTypography.bodySecondary),
+                ),
+              ],
+            );
+
+            final resolvedValue =
+                valueWidget ??
+                Text(
+                  value!,
+                  textAlign: stackVertical ? TextAlign.start : TextAlign.end,
+                  style: AsgTypography.bodyPrimary.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                );
+
+            if (stackVertical) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  labelRow,
+                  const SizedBox(height: AsgSpacing.xs),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 24),
+                    child: resolvedValue,
+                  ),
+                ],
+              );
+            }
+
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 4, child: labelRow),
+                const SizedBox(width: AsgSpacing.md),
+                Expanded(
+                  flex: 5,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: resolvedValue,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        if (showDivider)
+          const Divider(
+            height: AsgSpacing.lg,
+            thickness: 1,
+            color: AsgColors.divider,
+          ),
+      ],
     );
   }
 }
@@ -752,7 +948,7 @@ class _NoCompaniesOnboarding extends StatelessWidget {
   final bool acceptingInvite;
   final String? inviteError;
   final VoidCallback onAcceptInvite;
-  final VoidCallback onCreateCompany;
+  final VoidCallback? onCreateCompany;
 
   @override
   Widget build(BuildContext context) {
@@ -768,55 +964,66 @@ class _NoCompaniesOnboarding extends StatelessWidget {
         ),
         const SizedBox(height: AsgSpacing.md),
         FilledButton.icon(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, AsgInteraction.minTouchTarget),
+          ),
           onPressed: onCreateCompany,
           icon: const Icon(Icons.add_business_rounded),
           label: const Text('Crear una empresa'),
         ),
         const SizedBox(height: AsgSpacing.lg),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(AsgSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Aceptar invitación',
-                  style: TextStyle(
-                    color: AsgColors.brandPrimary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: AsgSpacing.sm),
-                TextField(
-                  controller: inviteController,
-                  enabled: !acceptingInvite,
-                  decoration: const InputDecoration(
-                    labelText: 'Token de invitación',
-                    hintText: 'Introduce tu token',
-                  ),
-                ),
-                if (inviteError != null) ...[
-                  const SizedBox(height: AsgSpacing.sm),
-                  Text(
-                    inviteError!,
-                    style: const TextStyle(
-                      color: AsgColors.error,
-                      fontSize: 13,
+        Container(
+          decoration: buildAsgCardDecoration(),
+          padding: const EdgeInsets.all(AsgSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const AsgIconTile(icon: Icons.mark_email_read_outlined),
+                  const SizedBox(width: AsgSpacing.md),
+                  const Expanded(
+                    child: AsgSectionHeader(
+                      title: 'Aceptar invitación',
+                      subtitle:
+                          'Incorpórate a una empresa existente con tu token.',
                     ),
                   ),
                 ],
-                const SizedBox(height: AsgSpacing.md),
-                OutlinedButton(
-                  onPressed: acceptingInvite ? null : onAcceptInvite,
-                  child: Text(
-                    acceptingInvite
-                        ? 'Aceptando invitación...'
-                        : 'Aceptar invitación',
-                  ),
+              ),
+              const SizedBox(height: AsgSpacing.md),
+              AsgTextField(
+                label: 'Token de invitación',
+                labelIcon: Icons.vpn_key_outlined,
+                controller: inviteController,
+                enabled: !acceptingInvite,
+                hintText: 'Introduce tu token',
+                errorText: inviteError,
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => onAcceptInvite(),
+              ),
+              const SizedBox(height: AsgSpacing.md),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, AsgInteraction.minTouchTarget),
                 ),
-              ],
-            ),
+                onPressed: acceptingInvite ? null : onAcceptInvite,
+                icon:
+                    acceptingInvite
+                        ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                        : const Icon(Icons.check_circle_outline, size: 18),
+                label: Text(
+                  acceptingInvite
+                      ? 'Aceptando invitación...'
+                      : 'Aceptar invitación',
+                ),
+              ),
+            ],
           ),
         ),
       ],

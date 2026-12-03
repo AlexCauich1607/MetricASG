@@ -127,10 +127,42 @@ void main() {
       final store = InMemorySessionStore();
       final dio = Dio(BaseOptions(baseUrl: 'https://api.metricasg.test'));
       final responseGate = Completer<ResponseBody>();
+      final secondResponseGate = Completer<ResponseBody>();
+      final firstRequestArrived = Completer<RequestOptions>();
+      final secondRequestArrived = Completer<RequestOptions>();
+      final firstDioSettled = Completer<void>();
+      var membershipRequestCount = 0;
       var failNext = false;
+
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onResponse: (response, handler) {
+            if (!firstDioSettled.isCompleted) {
+              firstDioSettled.complete();
+            }
+            handler.next(response);
+          },
+          onError: (error, handler) {
+            if (!firstDioSettled.isCompleted) {
+              firstDioSettled.complete();
+            }
+            handler.next(error);
+          },
+        ),
+      );
+
       dio.httpClientAdapter = _StubAdapter((options) async {
+        if (options.path == '/api/companies/me/memberships') {
+          membershipRequestCount++;
+          if (membershipRequestCount == 1 && !firstRequestArrived.isCompleted) {
+            firstRequestArrived.complete(options);
+          } else if (membershipRequestCount == 2 &&
+              !secondRequestArrived.isCompleted) {
+            secondRequestArrived.complete(options);
+          }
+        }
         if (failNext) {
-          return _json(503, {'detail': 'Servicio temporalmente no disponible'});
+          return secondResponseGate.future;
         }
         return responseGate.future;
       });
@@ -164,10 +196,24 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      container.read(companyContextProvider);
-      await Future<void>.delayed(Duration.zero);
+      final observedStates = <CompanyContextState>[];
+      final stateSub = container.listen<CompanyContextState>(
+        companyContextProvider,
+        (prev, next) => observedStates.add(next),
+        fireImmediately: true,
+      );
+      addTearDown(stateSub.close);
 
-      // Simular expiración/logout antes de que termine la petición en vuelo.
+      // Esperar señal explícita de que la primera solicitud llegó al adaptador.
+      final firstRequest = await firstRequestArrived.future.timeout(
+        const Duration(seconds: 2),
+      );
+      expect(firstRequest.path, '/api/companies/me/memberships');
+      expect(membershipRequestCount, 1);
+      expect(responseGate.isCompleted, isFalse);
+      expect(container.read(companyContextProvider).loading, isTrue);
+
+      // Simular expiración/logout mientras la primera solicitud sigue pendiente.
       await container.read(authStateProvider.notifier).forceExpireSession();
       responseGate.complete(
         _json(200, [
@@ -180,13 +226,34 @@ void main() {
           },
         ]),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await firstDioSettled.future.timeout(const Duration(seconds: 2));
+      await pumpEventQueue();
 
       final afterLogout = container.read(companyContextProvider);
       expect(afterLogout.memberships, isEmpty);
       expect(afterLogout.selectedCompanyId, isNull);
+      expect(
+        observedStates.every(
+          (state) => state.memberships.every((m) => m.companyId != 99),
+        ),
+        isTrue,
+      );
 
-      // Nuevo login con error de red debe reportar error, no falso sin empresas.
+      // Nuevo login con HTTP 503 controlado por Completer.
+      var sawSecondLoading = false;
+      final secondLoadDone = Completer<CompanyContextState>();
+      final secondSub = container.listen<CompanyContextState>(
+        companyContextProvider,
+        (prev, next) {
+          if (next.loading) {
+            sawSecondLoading = true;
+          } else if (sawSecondLoading && !secondLoadDone.isCompleted) {
+            secondLoadDone.complete(next);
+          }
+        },
+      );
+      addTearDown(secondSub.close);
+
       failNext = true;
       await container
           .read(authStateProvider.notifier)
@@ -199,10 +266,26 @@ void main() {
               role: 'USER',
             ),
           );
-      await Future<void>.delayed(const Duration(milliseconds: 30));
-      final errored = container.read(companyContextProvider);
+
+      final secondRequest = await secondRequestArrived.future.timeout(
+        const Duration(seconds: 2),
+      );
+      expect(secondRequest.path, '/api/companies/me/memberships');
+      expect(membershipRequestCount, 2);
+      expect(sawSecondLoading, isTrue);
+      expect(secondLoadDone.isCompleted, isFalse);
+
+      secondResponseGate.complete(
+        _json(503, {'detail': 'Servicio temporalmente no disponible'}),
+      );
+
+      final errored = await secondLoadDone.future.timeout(
+        const Duration(seconds: 2),
+      );
       expect(errored.loading, isFalse);
       expect(errored.errorMessage, isNotNull);
+      expect(errored.memberships, isEmpty);
+      expect(errored.selectedCompanyId, isNull);
     },
   );
 }
