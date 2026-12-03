@@ -333,17 +333,23 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
                                 labelText: 'Evaluación asociada',
                               ),
                               items:
-                                  evaluations
-                                      .map(
-                                        (ev) => DropdownMenuItem<int>(
-                                          value: ev.evaluationId,
-                                          child: Text(
-                                            'Evaluación #${ev.evaluationId} · ${DateFormat('dd/MM/yyyy').format(ev.date)} (${ev.globalScore.toStringAsFixed(1)}/10)',
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      )
-                                      .toList(),
+                                  evaluations.map((ev) {
+                                    final score = ev.globalScore;
+                                    final scoreLabel =
+                                        (score != null &&
+                                                score.isFinite &&
+                                                score >= 0.0 &&
+                                                score <= 10.0)
+                                            ? '${score.toStringAsFixed(1)}/10'
+                                            : 'N/D';
+                                    return DropdownMenuItem<int>(
+                                      value: ev.evaluationId,
+                                      child: Text(
+                                        'Evaluación #${ev.evaluationId} · ${DateFormat('dd/MM/yyyy').format(ev.date)} ($scoreLabel)',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    );
+                                  }).toList(),
                               onChanged: (val) {
                                 if (val != null) {
                                   setState(() => _selectedEvaluationId = val);

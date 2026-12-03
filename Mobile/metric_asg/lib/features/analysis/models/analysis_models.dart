@@ -1,3 +1,5 @@
+import 'evaluation_result.dart';
+
 class HistoryAmbitScore {
   const HistoryAmbitScore({
     required this.ambitId,
@@ -8,15 +10,15 @@ class HistoryAmbitScore {
 
   final int ambitId;
   final String? ambitName;
-  final double score;
+  final double? score;
   final double? delta;
 
   factory HistoryAmbitScore.fromJson(Map<String, dynamic> json) {
     return HistoryAmbitScore(
       ambitId: (json['ambit_id'] as num).toInt(),
       ambitName: json['ambit_name'] as String?,
-      score: (json['score'] as num?)?.toDouble() ?? 0,
-      delta: (json['delta'] as num?)?.toDouble(),
+      score: parseNullableAsgScore(json['score']),
+      delta: parseNullableFiniteDouble(json['delta']),
     );
   }
 }
@@ -36,7 +38,7 @@ class HistoryEvaluationItem {
   final DateTime date;
   final int? methodologyId;
   final String? methodologyVersion;
-  final double globalScore;
+  final double? globalScore;
   final double? globalDelta;
   final List<HistoryAmbitScore> ambits;
 
@@ -46,8 +48,8 @@ class HistoryEvaluationItem {
       date: DateTime.parse(json['date'] as String),
       methodologyId: (json['methodology_id'] as num?)?.toInt(),
       methodologyVersion: json['methodology_version'] as String?,
-      globalScore: (json['global_score'] as num?)?.toDouble() ?? 0,
-      globalDelta: (json['global_delta'] as num?)?.toDouble(),
+      globalScore: parseNullableAsgScore(json['global_score']),
+      globalDelta: parseNullableFiniteDouble(json['global_delta']),
       ambits:
           (json['ambits'] as List<dynamic>? ?? const [])
               .whereType<Map<String, dynamic>>()
@@ -68,14 +70,14 @@ class BenchmarkAmbitItem {
   final int ambitId;
   final String name;
   final String letter;
-  final double average;
+  final double? average;
 
   factory BenchmarkAmbitItem.fromJson(Map<String, dynamic> json) {
     return BenchmarkAmbitItem(
       ambitId: (json['ambit_id'] as num).toInt(),
       name: (json['name'] as String?) ?? '',
       letter: (json['letter'] as String?) ?? '',
-      average: (json['average'] as num?)?.toDouble() ?? 0,
+      average: parseNullableAsgScore(json['average']),
     );
   }
 }
@@ -97,7 +99,7 @@ class BenchmarkResult {
     return BenchmarkResult(
       available: (json['available'] as bool?) ?? false,
       methodologyId: (json['methodology_id'] as num).toInt(),
-      globalAverage: (json['global_average'] as num?)?.toDouble(),
+      globalAverage: parseNullableAsgScore(json['global_average']),
       ambits:
           (json['ambits'] as List<dynamic>? ?? const [])
               .whereType<Map<String, dynamic>>()
@@ -136,13 +138,13 @@ class ComparisonAmbitItem {
 
   final int ambitId;
   final String ambitName;
-  final double score;
+  final double? score;
 
   factory ComparisonAmbitItem.fromJson(Map<String, dynamic> json) {
     return ComparisonAmbitItem(
       ambitId: (json['ambit_id'] as num).toInt(),
       ambitName: (json['ambit_name'] as String?) ?? '',
-      score: (json['score'] as num?)?.toDouble() ?? 0,
+      score: parseNullableAsgScore(json['score']),
     );
   }
 }
@@ -161,7 +163,7 @@ class ComparisonEvaluationSummary {
   final DateTime date;
   final int methodologyId;
   final String methodologyVersion;
-  final double globalScore;
+  final double? globalScore;
   final List<ComparisonAmbitItem> ambits;
 
   factory ComparisonEvaluationSummary.fromJson(Map<String, dynamic> json) {
@@ -170,7 +172,7 @@ class ComparisonEvaluationSummary {
       date: DateTime.parse(json['date'] as String),
       methodologyId: (json['methodology_id'] as num?)?.toInt() ?? 0,
       methodologyVersion: (json['methodology_version'] as String?) ?? '',
-      globalScore: (json['global_score'] as num?)?.toDouble() ?? 0,
+      globalScore: parseNullableAsgScore(json['global_score']),
       ambits:
           (json['ambits'] as List<dynamic>? ?? const [])
               .whereType<Map<String, dynamic>>()
@@ -189,13 +191,13 @@ class ComparisonAmbitDelta {
 
   final int ambitId;
   final String ambitName;
-  final double delta;
+  final double? delta;
 
   factory ComparisonAmbitDelta.fromJson(Map<String, dynamic> json) {
     return ComparisonAmbitDelta(
       ambitId: (json['ambit_id'] as num).toInt(),
       ambitName: (json['ambit_name'] as String?) ?? '',
-      delta: (json['delta'] as num?)?.toDouble() ?? 0,
+      delta: parseNullableFiniteDouble(json['delta']),
     );
   }
 }
@@ -206,12 +208,12 @@ class ComparisonDifferences {
     required this.ambits,
   });
 
-  final double globalScoreDelta;
+  final double? globalScoreDelta;
   final List<ComparisonAmbitDelta> ambits;
 
   factory ComparisonDifferences.fromJson(Map<String, dynamic> json) {
     return ComparisonDifferences(
-      globalScoreDelta: (json['global_score'] as num?)?.toDouble() ?? 0,
+      globalScoreDelta: parseNullableFiniteDouble(json['global_score']),
       ambits:
           (json['ambits'] as List<dynamic>? ?? const [])
               .whereType<Map<String, dynamic>>()

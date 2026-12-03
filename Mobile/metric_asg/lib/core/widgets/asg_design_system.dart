@@ -1083,9 +1083,10 @@ class AsgGlobalHeroCard extends StatelessWidget {
   }
 
   Widget _buildDashboardVariant(BuildContext context) {
-    final hasValidScore = isValidAsgScore(result.globalScore);
+    final globalScore = result.globalScore;
+    final hasValidScore = globalScore != null && isValidAsgScore(globalScore);
     final formattedScore =
-        hasValidScore ? result.globalScore.toStringAsFixed(1) : 'N/D';
+        hasValidScore ? globalScore.toStringAsFixed(1) : 'N/D';
     final maturityLabel =
         result.globalMaturityLevel.trim().isNotEmpty
             ? result.globalMaturityLevel
@@ -1192,11 +1193,11 @@ class AsgGlobalHeroCard extends StatelessWidget {
       );
 
       final Widget mainSection;
-      if (!hasValidScore) {
+      if (globalScore == null || !isValidAsgScore(globalScore)) {
         mainSection = infoColumn;
       } else {
         final gauge = AsgScoreGauge.brand(
-          score: result.globalScore,
+          score: globalScore,
           size: gaugeSize,
           decorative: true,
         );
@@ -1348,8 +1349,12 @@ class AsgGlobalHeroCard extends StatelessWidget {
             ],
           );
 
+          final globalScore = result.globalScore;
           final gauge = AsgScoreGauge(
-            score: result.globalScore,
+            score:
+                (globalScore != null && isValidAsgScore(globalScore))
+                    ? globalScore
+                    : double.nan,
             size: baseGaugeSize,
           );
 
@@ -1407,10 +1412,11 @@ class AsgAmbitMetricCard extends StatelessWidget {
       letter: ambit.letter,
       name: ambit.ambitName,
     );
-    final hasValidScore = isValidAsgScore(ambit.score);
+    final ambitScore = ambit.score;
+    final hasValidScore = ambitScore != null && isValidAsgScore(ambitScore);
     final formattedScore =
-        hasValidScore ? ambit.score.toStringAsFixed(1) : 'N/D';
-    final ratio = hasValidScore ? (ambit.score / 10.0) : 0.0;
+        hasValidScore ? ambitScore.toStringAsFixed(1) : 'N/D';
+    final ratio = hasValidScore ? (ambitScore / 10.0) : 0.0;
     final maturityLabel =
         ambit.maturityLevel.trim().isNotEmpty
             ? ambit.maturityLevel

@@ -1,3 +1,35 @@
+/// Parsea una puntuación oficial ASG en el dominio `[0.0, 10.0]`.
+///
+/// Conserva exactamente `0.0` cuando es válido y retorna `null` ante ausencia,
+/// tipo inesperado, valores no finitos (`NaN`/`Infinity`) o fuera de dominio.
+double? parseNullableAsgScore(Object? raw) {
+  if (raw is! num) return null;
+  final value = raw.toDouble();
+  if (!value.isFinite || value < 0.0 || value > 10.0) {
+    return null;
+  }
+  return value;
+}
+
+/// Parsea una diferencia o delta numérico finito (positivo, negativo o cero).
+double? parseNullableFiniteDouble(Object? raw) {
+  if (raw is! num) return null;
+  final value = raw.toDouble();
+  return value.isFinite ? value : null;
+}
+
+/// Parsea un conteo entero no negativo preservando el contrato de conteos.
+int parseNonNegativeInt(Object? raw, {int fallback = 0}) {
+  if (raw is int) return raw >= 0 ? raw : fallback;
+  if (raw is num) {
+    final value = raw.toDouble();
+    if (value.isFinite && value >= 0) {
+      return value.toInt();
+    }
+  }
+  return fallback;
+}
+
 class ResultIndicator {
   const ResultIndicator({
     required this.indicatorId,
@@ -26,7 +58,7 @@ class ResultIndicator {
       indicatorId: (json['indicator_id'] as num).toInt(),
       title: json['title'] as String?,
       question: json['question'] as String?,
-      score: (json['score'] as num?)?.toDouble(),
+      score: parseNullableAsgScore(json['score']),
       maturityLevelId: (json['maturity_level_id'] as num?)?.toInt(),
       maturityLevel: json['maturity_level'] as String?,
       maturityColor: json['maturity_color'] as String?,
@@ -62,10 +94,10 @@ class ResultComponent {
       componentId: (json['component_id'] as num).toInt(),
       name: (json['name'] as String?) ?? '',
       description: json['description'] as String?,
-      displayOrder: (json['display_order'] as num?)?.toInt() ?? 0,
-      score: (json['score'] as num?)?.toDouble(),
-      indicatorCount: (json['indicator_count'] as num?)?.toInt() ?? 0,
-      answeredCount: (json['answered_count'] as num?)?.toInt() ?? 0,
+      displayOrder: parseNonNegativeInt(json['display_order']),
+      score: parseNullableAsgScore(json['score']),
+      indicatorCount: parseNonNegativeInt(json['indicator_count']),
+      answeredCount: parseNonNegativeInt(json['answered_count']),
       indicators:
           (json['indicators'] as List<dynamic>? ?? const [])
               .whereType<Map<String, dynamic>>()
@@ -91,7 +123,7 @@ class ResultAmbit {
 
   final int ambitId;
   final String ambitName;
-  final double score;
+  final double? score;
   final String letter;
   final String color;
   final String maturityLevel;
@@ -104,7 +136,7 @@ class ResultAmbit {
     return ResultAmbit(
       ambitId: (json['ambit_id'] as num).toInt(),
       ambitName: (json['ambit_name'] as String?) ?? '',
-      score: (json['score'] as num?)?.toDouble() ?? 0,
+      score: parseNullableAsgScore(json['score']),
       letter: (json['letter'] as String?) ?? '',
       color: (json['color'] as String?) ?? '#00245D',
       maturityLevel: (json['maturity_level'] as String?) ?? '',
@@ -140,7 +172,7 @@ class EvaluationResult {
   final int? methodologyId;
   final String? methodologyVersion;
   final DateTime date;
-  final double globalScore;
+  final double? globalScore;
   final String globalMaturityLevel;
   final String? globalMaturityColor;
   final List<ResultAmbit> ambits;
@@ -151,7 +183,7 @@ class EvaluationResult {
       methodologyId: (json['methodology_id'] as num?)?.toInt(),
       methodologyVersion: json['methodology_version'] as String?,
       date: DateTime.parse(json['date'] as String),
-      globalScore: (json['global_score'] as num?)?.toDouble() ?? 0,
+      globalScore: parseNullableAsgScore(json['global_score']),
       globalMaturityLevel: (json['global_maturity_level'] as String?) ?? '',
       globalMaturityColor: json['global_maturity_color'] as String?,
       ambits:

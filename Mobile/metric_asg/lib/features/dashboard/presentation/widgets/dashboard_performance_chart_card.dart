@@ -104,10 +104,11 @@ class _AmbitHorizontalBarRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasValidScore = isValidAsgScore(ambit.score);
-    final ratio = hasValidScore ? (ambit.score / 10.0) : 0.0;
+    final ambitScore = ambit.score;
+    final hasValidScore = ambitScore != null && isValidAsgScore(ambitScore);
+    final ratio = hasValidScore ? (ambitScore / 10.0) : 0.0;
     final formattedScore =
-        hasValidScore ? ambit.score.toStringAsFixed(1) : 'N/D';
+        hasValidScore ? ambitScore.toStringAsFixed(1) : 'N/D';
     final barColor = parseAsgColor(ambit.color);
     final semanticSummary =
         hasValidScore
@@ -447,61 +448,73 @@ class _AccessibleChartDataAlternative extends StatelessWidget {
                     ],
                   ),
                 ),
-                for (var i = 0; i < ambits.length; i++)
-                  Semantics(
-                    label:
-                        isValidAsgScore(ambits[i].score)
-                            ? '${ambits[i].ambitName}: ${ambits[i].score.toStringAsFixed(1)} de 10'
-                            : '${ambits[i].ambitName}: puntuación no disponible',
-                    excludeSemantics: true,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AsgSpacing.md,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        border:
-                            i == ambits.length - 1
-                                ? null
-                                : const Border(
-                                  bottom: BorderSide(color: AsgColors.divider),
+                for (var i = 0; i < ambits.length; i++) ...[
+                  Builder(
+                    builder: (context) {
+                      final score = ambits[i].score;
+                      final hasValid = score != null && isValidAsgScore(score);
+                      final scoreText =
+                          hasValid ? '${score.toStringAsFixed(1)} / 10' : 'N/D';
+                      final semanticScore =
+                          hasValid
+                              ? '${ambits[i].ambitName}: ${score.toStringAsFixed(1)} de 10'
+                              : '${ambits[i].ambitName}: puntuación no disponible';
+                      return Semantics(
+                        label: semanticScore,
+                        excludeSemantics: true,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AsgSpacing.md,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            border:
+                                i == ambits.length - 1
+                                    ? null
+                                    : const Border(
+                                      bottom: BorderSide(
+                                        color: AsgColors.divider,
+                                      ),
+                                    ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 3,
+                                child: Text(
+                                  ambits[i].ambitName,
+                                  softWrap: true,
+                                  style: const TextStyle(
+                                    color: AsgColors.brandPrimary,
+                                    fontSize: AsgTypography.bodySecondarySize,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: Text(
-                              ambits[i].ambitName,
-                              softWrap: true,
-                              style: const TextStyle(
-                                color: AsgColors.brandPrimary,
-                                fontSize: AsgTypography.bodySecondarySize,
-                                fontWeight: FontWeight.w600,
                               ),
-                            ),
-                          ),
-                          const SizedBox(width: AsgSpacing.sm),
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              isValidAsgScore(ambits[i].score)
-                                  ? '${ambits[i].score.toStringAsFixed(1)} / 10'
-                                  : 'N/D',
-                              textAlign: TextAlign.end,
-                              style: const TextStyle(
-                                color: AsgColors.brandPrimary,
-                                fontSize: AsgTypography.bodySecondarySize,
-                                fontWeight: FontWeight.w500,
-                                fontFeatures: [FontFeature.tabularFigures()],
+                              const SizedBox(width: AsgSpacing.sm),
+                              Expanded(
+                                flex: 2,
+                                child: Text(
+                                  scoreText,
+                                  textAlign: TextAlign.end,
+                                  style: const TextStyle(
+                                    color: AsgColors.brandPrimary,
+                                    fontSize: AsgTypography.bodySecondarySize,
+                                    fontWeight: FontWeight.w500,
+                                    fontFeatures: [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
                               ),
-                            ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
+                        ),
+                      );
+                    },
                   ),
+                ],
               ],
             ),
           ),
