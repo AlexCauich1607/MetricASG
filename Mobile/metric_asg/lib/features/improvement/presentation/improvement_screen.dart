@@ -33,6 +33,47 @@ class ImprovementScreen extends ConsumerStatefulWidget {
   ConsumerState<ImprovementScreen> createState() => _ImprovementScreenState();
 }
 
+class _ImprovementOpScope {
+  const _ImprovementOpScope({
+    required this.isAuthenticated,
+    required this.userId,
+    required this.authGeneration,
+    required this.companyId,
+    required this.contextRevision,
+    required this.evaluationId,
+    required this.evaluationRevision,
+  });
+
+  final bool isAuthenticated;
+  final int? userId;
+  final int authGeneration;
+  final int? companyId;
+  final int contextRevision;
+  final int evaluationId;
+  final int evaluationRevision;
+
+  bool matchesSessionAndCompany(ProviderContainer container) {
+    final auth = container.read(authStateProvider);
+    final company = container.read(companyContextProvider);
+    final authGen = container.read(apiClientProvider).authGeneration;
+    return auth.isAuthenticated == isAuthenticated &&
+        auth.user?.id == userId &&
+        authGen == authGeneration &&
+        company.selectedCompanyId == companyId &&
+        company.contextRevision == contextRevision;
+  }
+
+  bool matchesPlanEvaluation(
+    ProviderContainer container,
+    int? currentEvalId,
+    int currentEvalRevision,
+  ) {
+    return matchesSessionAndCompany(container) &&
+        currentEvalId == evaluationId &&
+        currentEvalRevision == evaluationRevision;
+  }
+}
+
 class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
@@ -40,10 +81,35 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
   int? _selectedEvaluationId;
   int? _pendingRouteEvaluationId;
   int? _lastCompanyId;
+  int? _lastContextRevision;
+  int? _lastPlanEvaluationId;
+  int _planEvaluationRevision = 0;
   ImprovementStatus? _statusFilter;
   String _searchQuery = '';
   int? _updatingActionId;
-  bool _openingActionDialog = false;
+  Object? _updatingActionToken;
+  Object? _openingActionDialogToken;
+  Object? _openingEvalSelectorToken;
+  Object? _openingLinkedActionToken;
+
+  bool get _openingActionDialog => _openingActionDialogToken != null;
+
+  _ImprovementOpScope _captureScope(
+    ProviderContainer container,
+    int evaluationId,
+  ) {
+    final auth = container.read(authStateProvider);
+    final company = container.read(companyContextProvider);
+    return _ImprovementOpScope(
+      isAuthenticated: auth.isAuthenticated,
+      userId: auth.user?.id,
+      authGeneration: container.read(apiClientProvider).authGeneration,
+      companyId: company.selectedCompanyId,
+      contextRevision: company.contextRevision,
+      evaluationId: evaluationId,
+      evaluationRevision: _planEvaluationRevision,
+    );
+  }
 
   @override
   void initState() {
@@ -93,6 +159,7 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
     int evaluationId,
     AiRecommendationItem item,
   ) async {
+    if (_openingLinkedActionToken != null) return;
     final targetActionId = item.improvementActionId;
     if (targetActionId == null || targetActionId <= 0) {
       if (mounted) {
@@ -108,28 +175,17 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
     }
 
     final container = ProviderScope.containerOf(context, listen: false);
-    final initialAuth = container.read(authStateProvider);
-    final initialCompany = container.read(companyContextProvider);
-    final scope = AsgModalOperationScope(
-      isAuthenticated: initialAuth.isAuthenticated,
-      userId: initialAuth.user?.id,
-      authGeneration: container.read(apiClientProvider).authGeneration,
-      companyId: initialCompany.selectedCompanyId,
-    );
+    final scope = _captureScope(container, evaluationId);
+    final opToken = Object();
+    _openingLinkedActionToken = opToken;
 
     try {
-      final bundle = await ref.read(
+      final bundle = await container.read(
         improvementPlanBundleProvider(evaluationId).future,
       );
-      if (!mounted) return;
-      final currentAuth = container.read(authStateProvider);
-      final currentCompany = container.read(companyContextProvider);
-      if (!scope.matchesSessionAndCompany(
-        isAuthenticated: currentAuth.isAuthenticated,
-        userId: currentAuth.user?.id,
-        authGeneration: container.read(apiClientProvider).authGeneration,
-        companyId: currentCompany.selectedCompanyId,
-      )) {
+      if (!mounted ||
+          !scope.matchesSessionAndCompany(container) ||
+          !identical(_openingLinkedActionToken, opToken)) {
         return;
       }
 
@@ -151,23 +207,48 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
         return;
       }
 
+      final currentCompany = container.read(companyContextProvider);
       final canManage =
           currentCompany.selectedRole?.canManageImprovementActions ?? false;
-      setState(() => _selectedEvaluationId = evaluationId);
+      setState(() {
+        _selectedEvaluationId = evaluationId;
+        if (_lastPlanEvaluationId != evaluationId) {
+          _lastPlanEvaluationId = evaluationId;
+          _planEvaluationRevision++;
+        }
+      });
       _tabController.animateTo(1);
       await _showActionDetailDialog(evaluationId, linkedAction, canManage);
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted ||
+          !scope.matchesPlanEvaluation(
+            container,
+            _lastPlanEvaluationId,
+            _planEvaluationRevision,
+          )) {
+        return;
+      }
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted ||
+          !scope.matchesPlanEvaluation(
+            container,
+            _lastPlanEvaluationId,
+            _planEvaluationRevision,
+          )) {
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('No fue posible abrir la acción de mejora vinculada.'),
         ),
       );
+    } finally {
+      if (identical(_openingLinkedActionToken, opToken)) {
+        _openingLinkedActionToken = null;
+      }
     }
   }
 
@@ -175,44 +256,67 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
     List<HistoryEvaluationItem> evaluations,
     int activeEvalId,
   ) async {
-    final selected = await showAppFormDialog<int>(
-      context: context,
-      barrierDismissible: true,
-      builder:
-          (dialogContext) => AppFormDialog(
-            title: 'Cambiar evaluación',
-            subtitle:
-                'Selecciona la evaluación completada cuyo plan de mejora deseas consultar.',
-            icon: Icons.assignment_outlined,
-            content: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < evaluations.length; i++) ...[
-                  if (i > 0) const SizedBox(height: AsgSpacing.sm),
-                  _EvaluationOptionTile(
-                    evaluation: evaluations[i],
-                    selected: evaluations[i].evaluationId == activeEvalId,
-                    onTap:
-                        () => popOwnedModalRouteSafely<int>(
-                          dialogContext,
-                          result: evaluations[i].evaluationId,
-                        ),
-                  ),
+    if (_openingEvalSelectorToken != null) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final scope = _captureScope(container, activeEvalId);
+    final opToken = Object();
+    _openingEvalSelectorToken = opToken;
+    try {
+      final selected = await showAppFormDialog<int>(
+        context: context,
+        barrierDismissible: true,
+        onRouteDisposed: () {
+          if (identical(_openingEvalSelectorToken, opToken)) {
+            _openingEvalSelectorToken = null;
+          }
+        },
+        builder:
+            (dialogContext) => AppFormDialog(
+              title: 'Cambiar evaluación',
+              subtitle:
+                  'Selecciona la evaluación completada cuyo plan de mejora deseas consultar.',
+              icon: Icons.assignment_outlined,
+              content: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < evaluations.length; i++) ...[
+                    if (i > 0) const SizedBox(height: AsgSpacing.sm),
+                    _EvaluationOptionTile(
+                      evaluation: evaluations[i],
+                      selected: evaluations[i].evaluationId == activeEvalId,
+                      onTap:
+                          () => popOwnedModalRouteSafely<int>(
+                            dialogContext,
+                            result: evaluations[i].evaluationId,
+                          ),
+                    ),
+                  ],
                 ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => popOwnedModalRouteSafely<int>(dialogContext),
+                  child: const Text('Cerrar'),
+                ),
               ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () => popOwnedModalRouteSafely<int>(dialogContext),
-                child: const Text('Cerrar'),
-              ),
-            ],
-          ),
-    );
+      );
 
-    if (mounted && selected != null && selected != activeEvalId) {
-      setState(() => _selectedEvaluationId = selected);
+      if (mounted &&
+          selected != null &&
+          selected != activeEvalId &&
+          scope.matchesPlanEvaluation(
+            container,
+            _lastPlanEvaluationId,
+            _planEvaluationRevision,
+          )) {
+        setState(() => _selectedEvaluationId = selected);
+      }
+    } finally {
+      if (identical(_openingEvalSelectorToken, opToken)) {
+        _openingEvalSelectorToken = null;
+      }
     }
   }
 
@@ -221,55 +325,54 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
     ImprovementAction action,
     ImprovementStatus nextStatus,
   ) async {
-    if (_updatingActionId != null) return;
+    if (_updatingActionToken != null) return;
     final container = ProviderScope.containerOf(context, listen: false);
-    final initialAuth = container.read(authStateProvider);
-    final initialCompany = container.read(companyContextProvider);
-    final scope = AsgModalOperationScope(
-      isAuthenticated: initialAuth.isAuthenticated,
-      userId: initialAuth.user?.id,
-      authGeneration: container.read(apiClientProvider).authGeneration,
-      companyId: initialCompany.selectedCompanyId,
-    );
+    final scope = _captureScope(container, evaluationId);
+    final opToken = Object();
 
-    setState(() => _updatingActionId = action.id);
+    setState(() {
+      _updatingActionId = action.id;
+      _updatingActionToken = opToken;
+    });
     try {
-      await ref
+      await container
           .read(improvementRepositoryProvider)
           .updateActionStatus(
             evaluationId: evaluationId,
             actionId: action.id,
             status: nextStatus,
           );
-      final currentAuth = container.read(authStateProvider);
-      final currentCompany = container.read(companyContextProvider);
-      if (!scope.matchesSessionAndCompany(
-        isAuthenticated: currentAuth.isAuthenticated,
-        userId: currentAuth.user?.id,
-        authGeneration: container.read(apiClientProvider).authGeneration,
-        companyId: currentCompany.selectedCompanyId,
-      )) {
+      if (!scope.matchesSessionAndCompany(container)) {
         return;
       }
-      container.invalidate(improvementPlanBundleProvider(evaluationId));
+      final canManageNow =
+          container
+              .read(companyContextProvider)
+              .selectedRole
+              ?.canManageImprovementActions ??
+          false;
+      if (canManageNow) {
+        container.invalidate(improvementPlanBundleProvider(evaluationId));
+      }
     } on ApiException catch (e) {
-      if (!mounted) return;
-      final currentAuth = container.read(authStateProvider);
-      final currentCompany = container.read(companyContextProvider);
-      if (!scope.matchesSessionAndCompany(
-        isAuthenticated: currentAuth.isAuthenticated,
-        userId: currentAuth.user?.id,
-        authGeneration: container.read(apiClientProvider).authGeneration,
-        companyId: currentCompany.selectedCompanyId,
-      )) {
+      if (!mounted ||
+          !scope.matchesPlanEvaluation(
+            container,
+            _lastPlanEvaluationId,
+            _planEvaluationRevision,
+          )) {
         return;
       }
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
-      if (mounted) {
-        setState(() => _updatingActionId = null);
+      if (identical(_updatingActionToken, opToken)) {
+        _updatingActionToken = null;
+        _updatingActionId = null;
+        if (mounted) {
+          setState(() {});
+        }
       }
     }
   }
@@ -277,34 +380,28 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
   Future<void> _showCreateActionDialog(int evaluationId) async {
     if (_openingActionDialog) return;
     final container = ProviderScope.containerOf(context, listen: false);
-    final initialAuth = container.read(authStateProvider);
-    final initialCompany = container.read(companyContextProvider);
-    final scope = AsgModalOperationScope(
-      isAuthenticated: initialAuth.isAuthenticated,
-      userId: initialAuth.user?.id,
-      authGeneration: container.read(apiClientProvider).authGeneration,
-      companyId: initialCompany.selectedCompanyId,
-    );
-    _openingActionDialog = true;
+    final scope = _captureScope(container, evaluationId);
+    final opToken = Object();
+    _openingActionDialogToken = opToken;
     try {
       final created = await showAppFormDialog<bool>(
         context: context,
-        onRouteDisposed: () => _openingActionDialog = false,
+        onRouteDisposed: () {
+          if (identical(_openingActionDialogToken, opToken)) {
+            _openingActionDialogToken = null;
+          }
+        },
         builder: (_) => ImprovementActionFormDialog(evaluationId: evaluationId),
       );
 
       if (created == true) {
         try {
-          final currentAuth = container.read(authStateProvider);
-          final currentAuthGen =
-              container.read(apiClientProvider).authGeneration;
-          final currentCompany = container.read(companyContextProvider);
-          if (scope.matchesSessionAndCompany(
-            isAuthenticated: currentAuth.isAuthenticated,
-            userId: currentAuth.user?.id,
-            authGeneration: currentAuthGen,
-            companyId: currentCompany.selectedCompanyId,
-          )) {
+          if (scope.matchesSessionAndCompany(container) &&
+              (container
+                      .read(companyContextProvider)
+                      .selectedRole
+                      ?.canManageImprovementActions ??
+                  false)) {
             container.invalidate(improvementPlanBundleProvider(evaluationId));
           }
         } on StateError {
@@ -312,7 +409,9 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
         }
       }
     } finally {
-      _openingActionDialog = false;
+      if (identical(_openingActionDialogToken, opToken)) {
+        _openingActionDialogToken = null;
+      }
     }
   }
 
@@ -322,19 +421,17 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
   ) async {
     if (_openingActionDialog) return;
     final container = ProviderScope.containerOf(context, listen: false);
-    final initialAuth = container.read(authStateProvider);
-    final initialCompany = container.read(companyContextProvider);
-    final scope = AsgModalOperationScope(
-      isAuthenticated: initialAuth.isAuthenticated,
-      userId: initialAuth.user?.id,
-      authGeneration: container.read(apiClientProvider).authGeneration,
-      companyId: initialCompany.selectedCompanyId,
-    );
-    _openingActionDialog = true;
+    final scope = _captureScope(container, evaluationId);
+    final opToken = Object();
+    _openingActionDialogToken = opToken;
     try {
       final updated = await showAppFormDialog<bool>(
         context: context,
-        onRouteDisposed: () => _openingActionDialog = false,
+        onRouteDisposed: () {
+          if (identical(_openingActionDialogToken, opToken)) {
+            _openingActionDialogToken = null;
+          }
+        },
         builder:
             (_) => ImprovementActionFormDialog(
               evaluationId: evaluationId,
@@ -344,16 +441,12 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
 
       if (updated == true) {
         try {
-          final currentAuth = container.read(authStateProvider);
-          final currentAuthGen =
-              container.read(apiClientProvider).authGeneration;
-          final currentCompany = container.read(companyContextProvider);
-          if (scope.matchesSessionAndCompany(
-            isAuthenticated: currentAuth.isAuthenticated,
-            userId: currentAuth.user?.id,
-            authGeneration: currentAuthGen,
-            companyId: currentCompany.selectedCompanyId,
-          )) {
+          if (scope.matchesSessionAndCompany(container) &&
+              (container
+                      .read(companyContextProvider)
+                      .selectedRole
+                      ?.canManageImprovementActions ??
+                  false)) {
             container.invalidate(improvementPlanBundleProvider(evaluationId));
           }
         } on StateError {
@@ -361,7 +454,9 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
         }
       }
     } finally {
-      _openingActionDialog = false;
+      if (identical(_openingActionDialogToken, opToken)) {
+        _openingActionDialogToken = null;
+      }
     }
   }
 
@@ -370,17 +465,26 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
     ImprovementAction action,
     bool canManage,
   ) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final scope = _captureScope(container, evaluationId);
     String indicatorLabel = 'Sin indicador asociado';
     if (action.indicatorId != null) {
       EvaluationResult? result;
       try {
-        result = await ref.read(
+        result = await container.read(
           evaluationResultByIdProvider(evaluationId).future,
         );
       } catch (_) {
         result = null;
       }
-      if (!mounted) return;
+      if (!mounted ||
+          !scope.matchesPlanEvaluation(
+            container,
+            _lastPlanEvaluationId,
+            _planEvaluationRevision,
+          )) {
+        return;
+      }
       final resolvedTitle = _findIndicatorTitle(result, action.indicatorId!);
       indicatorLabel = resolvedTitle ?? 'Indicador #${action.indicatorId}';
     }
@@ -643,13 +747,21 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
   Widget build(BuildContext context) {
     final companyState = ref.watch(companyContextProvider);
     final companyId = companyState.selectedCompanyId;
-    if (_lastCompanyId != companyId) {
+    if (_lastCompanyId != companyId ||
+        _lastContextRevision != companyState.contextRevision) {
       if (_lastCompanyId != null) {
         _pendingRouteEvaluationId = null;
       }
       _lastCompanyId = companyId;
+      _lastContextRevision = companyState.contextRevision;
       _selectedEvaluationId = null;
+      _lastPlanEvaluationId = null;
+      _planEvaluationRevision++;
       _updatingActionId = null;
+      _updatingActionToken = null;
+      _openingActionDialogToken = null;
+      _openingEvalSelectorToken = null;
+      _openingLinkedActionToken = null;
       _statusFilter = null;
       _searchQuery = '';
       _searchController.clear();
@@ -674,6 +786,14 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
             : (evaluations.any((e) => e.evaluationId == _selectedEvaluationId)
                 ? _selectedEvaluationId!
                 : evaluations.first.evaluationId);
+    if (_lastPlanEvaluationId != resolvedEvalId) {
+      _lastPlanEvaluationId = resolvedEvalId;
+      _planEvaluationRevision++;
+      _updatingActionId = null;
+      _updatingActionToken = null;
+      _openingActionDialogToken = null;
+      _openingEvalSelectorToken = null;
+    }
 
     return Scaffold(
       appBar: const AsgAppBar(),

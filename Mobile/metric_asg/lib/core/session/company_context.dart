@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -155,6 +157,9 @@ class CompanyContextNotifier extends StateNotifier<CompanyContextState> {
   final Ref _ref;
   CancelToken? _activeCancelToken;
   int _loadGeneration = 0;
+  int _selectionGeneration = 0;
+  int _prefsEpoch = 0;
+  Future<void> _prefsChain = Future<void>.value();
 
   Future<void> loadMemberships({int? preferredCompanyId}) async {
     final auth = _ref.read(authStateProvider);
@@ -169,6 +174,7 @@ class CompanyContextNotifier extends StateNotifier<CompanyContextState> {
 
     final loadGen = ++_loadGeneration;
     final authGen = apiClient.authGeneration;
+    final userId = auth.user?.id;
     final currentRevision = state.contextRevision;
 
     state = state.copyWith(loading: true, clearErrorMessage: true);
@@ -179,11 +185,13 @@ class CompanyContextNotifier extends StateNotifier<CompanyContextState> {
         cancelToken: cancelToken,
       );
 
+      final currentAuth = _ref.read(authStateProvider);
       if (!mounted ||
           loadGen != _loadGeneration ||
           apiClient.authGeneration != authGen ||
+          currentAuth.user?.id != userId ||
           state.contextRevision != currentRevision ||
-          !_ref.read(authStateProvider).isAuthenticated) {
+          !currentAuth.isAuthenticated) {
         return;
       }
 
@@ -207,11 +215,27 @@ class CompanyContextNotifier extends StateNotifier<CompanyContextState> {
         nextSelectedId = memberships.first.companyId;
       }
 
-      await _persistSelectedCompanyId(nextSelectedId);
+      final prefsEpoch = ++_prefsEpoch;
+      await _persistSelectedCompanyId(
+        nextSelectedId,
+        expectedEpoch: prefsEpoch,
+        isStillValid: () {
+          final authNow = _ref.read(authStateProvider);
+          return mounted &&
+              loadGen == _loadGeneration &&
+              apiClient.authGeneration == authGen &&
+              authNow.user?.id == userId &&
+              state.contextRevision == currentRevision &&
+              authNow.isAuthenticated;
+        },
+      );
+      final authAfterPrefs = _ref.read(authStateProvider);
       if (!mounted ||
           loadGen != _loadGeneration ||
           apiClient.authGeneration != authGen ||
-          !_ref.read(authStateProvider).isAuthenticated) {
+          authAfterPrefs.user?.id != userId ||
+          state.contextRevision != currentRevision ||
+          !authAfterPrefs.isAuthenticated) {
         return;
       }
 
@@ -224,19 +248,25 @@ class CompanyContextNotifier extends StateNotifier<CompanyContextState> {
         contextRevision: state.contextRevision + 1,
       );
     } on ApiException catch (e) {
+      final authNow = _ref.read(authStateProvider);
       if (e.isCancelled ||
           !mounted ||
           loadGen != _loadGeneration ||
           apiClient.authGeneration != authGen ||
-          !_ref.read(authStateProvider).isAuthenticated) {
+          authNow.user?.id != userId ||
+          state.contextRevision != currentRevision ||
+          !authNow.isAuthenticated) {
         return;
       }
       state = state.copyWith(loading: false, errorMessage: e.message);
     } catch (_) {
+      final authNow = _ref.read(authStateProvider);
       if (!mounted ||
           loadGen != _loadGeneration ||
           apiClient.authGeneration != authGen ||
-          !_ref.read(authStateProvider).isAuthenticated) {
+          authNow.user?.id != userId ||
+          state.contextRevision != currentRevision ||
+          !authNow.isAuthenticated) {
         return;
       }
       state = state.copyWith(
@@ -252,7 +282,8 @@ class CompanyContextNotifier extends StateNotifier<CompanyContextState> {
   }
 
   Future<bool> selectCompany(int companyId) async {
-    if (state.lockedByEvaluation) {
+    final auth = _ref.read(authStateProvider);
+    if (!auth.isAuthenticated || state.lockedByEvaluation) {
       return false;
     }
     if (state.selectedCompanyId == companyId) {
@@ -263,8 +294,59 @@ class CompanyContextNotifier extends StateNotifier<CompanyContextState> {
       return false;
     }
 
-    _ref.read(apiClientProvider).cancelAllPending('Company context switched');
-    await _persistSelectedCompanyId(companyId);
+    final apiClient = _ref.read(apiClientProvider);
+    final authGen = apiClient.authGeneration;
+    final userId = auth.user?.id;
+    final previousCompanyId = state.selectedCompanyId;
+    final expectedRev = state.contextRevision;
+    final selGen = ++_selectionGeneration;
+    final prefsEpoch = ++_prefsEpoch;
+
+    apiClient.cancelAllPending('Company context switched');
+    final persisted = await _persistSelectedCompanyId(
+      companyId,
+      expectedEpoch: prefsEpoch,
+      isStillValid: () {
+        final authNow = _ref.read(authStateProvider);
+        return mounted &&
+            authNow.isAuthenticated &&
+            authNow.user?.id == userId &&
+            apiClient.authGeneration == authGen &&
+            _selectionGeneration == selGen &&
+            state.contextRevision == expectedRev &&
+            !state.lockedByEvaluation;
+      },
+    );
+
+    final authAfter = _ref.read(authStateProvider);
+    if (!mounted ||
+        !authAfter.isAuthenticated ||
+        authAfter.user?.id != userId ||
+        apiClient.authGeneration != authGen ||
+        _selectionGeneration != selGen ||
+        state.contextRevision != expectedRev) {
+      return false;
+    }
+
+    if (state.lockedByEvaluation) {
+      if (persisted) {
+        final compEpoch = ++_prefsEpoch;
+        await _persistSelectedCompanyId(
+          previousCompanyId,
+          expectedEpoch: compEpoch,
+          isStillValid: () {
+            final authNow = _ref.read(authStateProvider);
+            return mounted &&
+                authNow.isAuthenticated &&
+                authNow.user?.id == userId &&
+                apiClient.authGeneration == authGen &&
+                _selectionGeneration == selGen &&
+                state.contextRevision == expectedRev;
+          },
+        );
+      }
+      return false;
+    }
 
     state = state.copyWith(
       selectedCompanyId: companyId,
@@ -282,19 +364,40 @@ class CompanyContextNotifier extends StateNotifier<CompanyContextState> {
   Future<void> clear() async {
     _activeCancelToken?.cancel('Session cleared');
     _activeCancelToken = null;
-    await _persistSelectedCompanyId(null);
+    ++_loadGeneration;
+    ++_selectionGeneration;
+    final prefsEpoch = ++_prefsEpoch;
     state = CompanyContextState(contextRevision: state.contextRevision + 1);
+    await _persistSelectedCompanyId(null, expectedEpoch: prefsEpoch);
   }
 
-  Future<void> _persistSelectedCompanyId(int? companyId) async {
-    final prefs = _ref.read(sharedPreferencesProvider);
-    if (prefs == null) {
-      return;
-    }
-    if (companyId == null) {
-      await prefs.remove(_storageKey);
-    } else {
-      await prefs.setInt(_storageKey, companyId);
-    }
+  Future<bool> _persistSelectedCompanyId(
+    int? companyId, {
+    required int expectedEpoch,
+    bool Function()? isStillValid,
+  }) {
+    final completer = Completer<bool>();
+    _prefsChain = _prefsChain.then((_) async {
+      try {
+        if (!mounted ||
+            _prefsEpoch != expectedEpoch ||
+            (isStillValid != null && !isStillValid())) {
+          if (!completer.isCompleted) completer.complete(false);
+          return;
+        }
+        final prefs = _ref.read(sharedPreferencesProvider);
+        if (prefs != null) {
+          if (companyId == null) {
+            await prefs.remove(_storageKey);
+          } else {
+            await prefs.setInt(_storageKey, companyId);
+          }
+        }
+        if (!completer.isCompleted) completer.complete(true);
+      } catch (e, st) {
+        if (!completer.isCompleted) completer.completeError(e, st);
+      }
+    });
+    return completer.future;
   }
 }

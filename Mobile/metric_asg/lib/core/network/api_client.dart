@@ -244,11 +244,12 @@ class ApiClient {
 
     try {
       final refreshToken = await _sessionStore.readRefreshToken();
-      if (refreshToken == null ||
-          refreshToken.isEmpty ||
-          _isLoggingOut ||
-          requestGeneration != _authGeneration) {
-        await _handleRefreshFailure();
+      if (_isLoggingOut || requestGeneration != _authGeneration) {
+        completer.complete(null);
+        return null;
+      }
+      if (refreshToken == null || refreshToken.isEmpty) {
+        await _handleRefreshFailure(requestGeneration);
         completer.complete(null);
         return null;
       }
@@ -274,7 +275,12 @@ class ApiClient {
       );
 
       if (newAccess == null || newAccess.isEmpty) {
-        await _handleRefreshFailure();
+        await _handleRefreshFailure(requestGeneration);
+        completer.complete(null);
+        return null;
+      }
+
+      if (_isLoggingOut || requestGeneration != _authGeneration) {
         completer.complete(null);
         return null;
       }
@@ -287,7 +293,7 @@ class ApiClient {
       completer.complete(newAccess);
       return newAccess;
     } catch (_) {
-      await _handleRefreshFailure();
+      await _handleRefreshFailure(requestGeneration);
       if (!completer.isCompleted) {
         completer.complete(null);
       }
@@ -299,9 +305,14 @@ class ApiClient {
     }
   }
 
-  Future<void> _handleRefreshFailure() async {
+  Future<void> _handleRefreshFailure(int requestGeneration) async {
+    if (_isLoggingOut || requestGeneration != _authGeneration) {
+      return;
+    }
     await _sessionStore.clearAll();
-    if (!_isLoggingOut && onSessionExpired != null) {
+    if (!_isLoggingOut &&
+        requestGeneration == _authGeneration &&
+        onSessionExpired != null) {
       await onSessionExpired!.call();
     }
   }

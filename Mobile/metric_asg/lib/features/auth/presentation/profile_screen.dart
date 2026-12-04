@@ -27,6 +27,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _photoBusy = false;
+  bool _logoutBusy = false;
 
   AsgModalOperationScope _captureScope(ProviderContainer container) {
     final auth = container.read(authStateProvider);
@@ -68,7 +69,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               role: updated.role,
               profilePhoto: updated.profilePhoto,
             ),
+            expectedUserId: scope.userId,
+            expectedAuthGeneration: scope.authGeneration,
           );
+      if (!_matchesScope(container, scope) || updated.id != scope.userId) {
+        return;
+      }
       container.invalidate(userProfileProvider);
     } on StateError {
       // Contenedor liberado antes de completar la reconciliación.
@@ -179,7 +185,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _confirmLogout() async {
-    final companyState = ref.read(companyContextProvider);
+    if (_logoutBusy) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final scope = _captureScope(container);
+    final companyState = container.read(companyContextProvider);
     if (companyState.lockedByEvaluation) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -189,18 +198,35 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       return;
     }
 
-    final confirmed = await showAppConfirmDialog(
-      context,
-      title: 'Cerrar sesión',
-      message: 'Se cerrará tu sesión actual y se limpiarán los datos locales.',
-      confirmLabel: 'Cerrar sesión',
-      cancelLabel: 'Cancelar',
-      icon: Icons.logout_rounded,
-      destructive: true,
-    );
+    _logoutBusy = true;
+    try {
+      final confirmed = await showAppConfirmDialog(
+        context,
+        title: 'Cerrar sesión',
+        message:
+            'Se cerrará tu sesión actual y se limpiarán los datos locales.',
+        confirmLabel: 'Cerrar sesión',
+        cancelLabel: 'Cancelar',
+        icon: Icons.logout_rounded,
+        destructive: true,
+      );
 
-    if (confirmed) {
-      await ref.read(authStateProvider.notifier).logout();
+      if (!confirmed || !mounted || !_matchesScope(container, scope)) {
+        return;
+      }
+      if (container.read(companyContextProvider).lockedByEvaluation) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Sal de la evaluación activa antes de cerrar sesión.',
+            ),
+          ),
+        );
+        return;
+      }
+      await container.read(authStateProvider.notifier).logout();
+    } finally {
+      _logoutBusy = false;
     }
   }
 
@@ -698,6 +724,8 @@ void _reconcileProfileAfterRouteRemoval(
               role: updated.role,
               profilePhoto: updated.profilePhoto,
             ),
+            expectedUserId: scope.userId,
+            expectedAuthGeneration: scope.authGeneration,
           ),
     );
     container.invalidate(userProfileProvider);

@@ -33,67 +33,131 @@ class RecommendationsTab extends ConsumerStatefulWidget {
   ConsumerState<RecommendationsTab> createState() => _RecommendationsTabState();
 }
 
+class _RecOpScope {
+  const _RecOpScope({
+    required this.isAuthenticated,
+    required this.userId,
+    required this.authGeneration,
+    required this.companyId,
+    required this.contextRevision,
+    required this.evaluationId,
+    required this.evaluationRevision,
+  });
+
+  final bool isAuthenticated;
+  final int? userId;
+  final int authGeneration;
+  final int? companyId;
+  final int contextRevision;
+  final int evaluationId;
+  final int evaluationRevision;
+
+  bool matchesSessionAndCompany(ProviderContainer container) {
+    final auth = container.read(authStateProvider);
+    final company = container.read(companyContextProvider);
+    final authGen = container.read(apiClientProvider).authGeneration;
+    return auth.isAuthenticated == isAuthenticated &&
+        auth.user?.id == userId &&
+        authGen == authGeneration &&
+        company.selectedCompanyId == companyId &&
+        company.contextRevision == contextRevision;
+  }
+
+  bool matchesFullContext(
+    ProviderContainer container,
+    int? currentEvalId,
+    int currentEvalRevision,
+  ) {
+    return matchesSessionAndCompany(container) &&
+        currentEvalId == evaluationId &&
+        currentEvalRevision == evaluationRevision;
+  }
+}
+
 class _RecommendationsTabState extends ConsumerState<RecommendationsTab> {
-  bool _generating = false;
-  bool _openingAcceptDialog = false;
+  Object? _generatingToken;
+  Object? _openingAcceptDialogToken;
+  Object? _confirmingRejectToken;
+  Object? _reviewingToken;
   int? _reviewingId;
+  Object? _navigatingActionToken;
   int? _navigatingActionId;
   String? _actionMessage;
   int? _lastCompanyId;
+  int? _lastContextRevision;
   int? _lastEvaluationId;
+  int _evaluationRevision = 0;
 
-  AsgModalOperationScope _captureScope(ProviderContainer container) {
+  bool get _generating => _generatingToken != null;
+  bool get _openingAcceptDialog => _openingAcceptDialogToken != null;
+
+  _RecOpScope _captureScope(ProviderContainer container, int evaluationId) {
     final auth = container.read(authStateProvider);
     final company = container.read(companyContextProvider);
-    return AsgModalOperationScope(
+    return _RecOpScope(
       isAuthenticated: auth.isAuthenticated,
       userId: auth.user?.id,
       authGeneration: container.read(apiClientProvider).authGeneration,
       companyId: company.selectedCompanyId,
-    );
-  }
-
-  bool _matchesScope(
-    ProviderContainer container,
-    AsgModalOperationScope scope,
-  ) {
-    final auth = container.read(authStateProvider);
-    final company = container.read(companyContextProvider);
-    return scope.matchesSessionAndCompany(
-      isAuthenticated: auth.isAuthenticated,
-      userId: auth.user?.id,
-      authGeneration: container.read(apiClientProvider).authGeneration,
-      companyId: company.selectedCompanyId,
+      contextRevision: company.contextRevision,
+      evaluationId: evaluationId,
+      evaluationRevision: _evaluationRevision,
     );
   }
 
   Future<void> _generate(int evaluationId) async {
     if (_generating || !widget.canManage) return;
     final container = ProviderScope.containerOf(context, listen: false);
-    final scope = _captureScope(container);
+    final scope = _captureScope(container, evaluationId);
+    final opToken = Object();
     setState(() {
-      _generating = true;
+      _generatingToken = opToken;
       _actionMessage = null;
     });
     try {
-      await ref
+      await container
           .read(improvementRepositoryProvider)
           .generateAiRecommendations(evaluationId);
-      if (!mounted || !_matchesScope(container, scope)) return;
-      ref.invalidate(aiRecommendationsProvider(evaluationId));
+      if (!scope.matchesSessionAndCompany(container)) return;
+      final canManageNow =
+          container
+              .read(companyContextProvider)
+              .selectedRole
+              ?.canManageImprovementActions ??
+          false;
+      if (canManageNow) {
+        container.invalidate(aiRecommendationsProvider(evaluationId));
+      }
     } on ApiException catch (e) {
-      if (!mounted || !_matchesScope(container, scope)) return;
+      if (!mounted ||
+          !scope.matchesFullContext(
+            container,
+            _lastEvaluationId,
+            _evaluationRevision,
+          )) {
+        return;
+      }
       setState(() => _actionMessage = e.message);
     } catch (_) {
-      if (!mounted || !_matchesScope(container, scope)) return;
+      if (!mounted ||
+          !scope.matchesFullContext(
+            container,
+            _lastEvaluationId,
+            _evaluationRevision,
+          )) {
+        return;
+      }
       setState(
         () =>
             _actionMessage =
                 'Las recomendaciones por IA no están disponibles en este momento.',
       );
     } finally {
-      if (mounted) {
-        setState(() => _generating = false);
+      if (identical(_generatingToken, opToken)) {
+        _generatingToken = null;
+        if (mounted) {
+          setState(() {});
+        }
       }
     }
   }
@@ -102,16 +166,24 @@ class _RecommendationsTabState extends ConsumerState<RecommendationsTab> {
     int evaluationId,
     AiRecommendationItem item,
   ) async {
-    if (_reviewingId != null || _openingAcceptDialog || !widget.canManage) {
+    if (_reviewingId != null ||
+        _confirmingRejectToken != null ||
+        _openingAcceptDialog ||
+        !widget.canManage) {
       return;
     }
     final container = ProviderScope.containerOf(context, listen: false);
-    final scope = _captureScope(container);
-    _openingAcceptDialog = true;
+    final scope = _captureScope(container, evaluationId);
+    final opToken = Object();
+    _openingAcceptDialogToken = opToken;
     try {
       final accepted = await showAppFormDialog<bool>(
         context: context,
-        onRouteDisposed: () => _openingAcceptDialog = false,
+        onRouteDisposed: () {
+          if (identical(_openingAcceptDialogToken, opToken)) {
+            _openingAcceptDialogToken = null;
+          }
+        },
         builder:
             (_) => _AcceptAiRecommendationDialog(
               evaluationId: evaluationId,
@@ -120,10 +192,20 @@ class _RecommendationsTabState extends ConsumerState<RecommendationsTab> {
       );
       if (accepted == true) {
         try {
-          if (_matchesScope(container, scope)) {
+          if (scope.matchesSessionAndCompany(container) &&
+              (container
+                      .read(companyContextProvider)
+                      .selectedRole
+                      ?.canManageImprovementActions ??
+                  false)) {
             container.invalidate(aiRecommendationsProvider(evaluationId));
             container.invalidate(improvementPlanBundleProvider(evaluationId));
-            if (mounted) {
+            if (mounted &&
+                scope.matchesFullContext(
+                  container,
+                  _lastEvaluationId,
+                  _evaluationRevision,
+                )) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   content: Text(
@@ -138,7 +220,9 @@ class _RecommendationsTabState extends ConsumerState<RecommendationsTab> {
         }
       }
     } finally {
-      _openingAcceptDialog = false;
+      if (identical(_openingAcceptDialogToken, opToken)) {
+        _openingAcceptDialogToken = null;
+      }
     }
   }
 
@@ -146,40 +230,91 @@ class _RecommendationsTabState extends ConsumerState<RecommendationsTab> {
     int evaluationId,
     AiRecommendationItem item,
   ) async {
-    if (_reviewingId != null || !widget.canManage) return;
+    if (_confirmingRejectToken != null ||
+        _reviewingId != null ||
+        _openingAcceptDialog ||
+        !widget.canManage) {
+      return;
+    }
     final container = ProviderScope.containerOf(context, listen: false);
-    final scope = _captureScope(container);
-    final confirmed = await showAppConfirmDialog(
-      context,
-      title: 'Descartar recomendación',
-      message:
-          '¿Deseas rechazar "${item.title}"? No se añadirá al plan de mejora.',
-      confirmLabel: 'Rechazar',
-      destructive: true,
-      icon: Icons.cancel_outlined,
-    );
-    if (!confirmed || !mounted || !_matchesScope(container, scope)) return;
+    final scope = _captureScope(container, evaluationId);
+    final confirmToken = Object();
+    _confirmingRejectToken = confirmToken;
+    bool confirmed = false;
+    try {
+      confirmed = await showAppConfirmDialog(
+        context,
+        title: 'Descartar recomendación',
+        message:
+            '¿Deseas rechazar "${item.title}"? No se añadirá al plan de mejora.',
+        confirmLabel: 'Rechazar',
+        destructive: true,
+        icon: Icons.cancel_outlined,
+      );
+    } finally {
+      if (!identical(_confirmingRejectToken, confirmToken)) {
+        confirmed = false;
+      } else {
+        _confirmingRejectToken = null;
+      }
+    }
+    if (!confirmed ||
+        !mounted ||
+        !scope.matchesFullContext(
+          container,
+          _lastEvaluationId,
+          _evaluationRevision,
+        ) ||
+        !(container
+                .read(companyContextProvider)
+                .selectedRole
+                ?.canManageImprovementActions ??
+            false) ||
+        _reviewingToken != null) {
+      return;
+    }
 
+    final reviewToken = Object();
     setState(() {
+      _reviewingToken = reviewToken;
       _reviewingId = item.id;
       _actionMessage = null;
     });
     try {
-      await ref
+      await container
           .read(improvementRepositoryProvider)
           .reviewAiRecommendation(
             evaluationId: evaluationId,
             recommendationId: item.id,
             decision: 'REJECT',
           );
-      if (!mounted || !_matchesScope(container, scope)) return;
-      ref.invalidate(aiRecommendationsProvider(evaluationId));
+      if (!scope.matchesSessionAndCompany(container)) return;
+      final canManageNow =
+          container
+              .read(companyContextProvider)
+              .selectedRole
+              ?.canManageImprovementActions ??
+          false;
+      if (canManageNow) {
+        container.invalidate(aiRecommendationsProvider(evaluationId));
+      }
     } on ApiException catch (e) {
-      if (!mounted || !_matchesScope(container, scope)) return;
+      if (!mounted ||
+          !scope.matchesFullContext(
+            container,
+            _lastEvaluationId,
+            _evaluationRevision,
+          )) {
+        return;
+      }
       setState(() => _actionMessage = e.message);
     } finally {
-      if (mounted) {
-        setState(() => _reviewingId = null);
+      if (identical(_reviewingToken, reviewToken)) {
+        _reviewingToken = null;
+        _reviewingId = null;
+        if (mounted) {
+          setState(() {});
+        }
       }
     }
   }
@@ -189,27 +324,44 @@ class _RecommendationsTabState extends ConsumerState<RecommendationsTab> {
     AiRecommendationItem item,
   ) async {
     final handler = widget.onOpenLinkedAction;
-    if (_navigatingActionId != null || handler == null) return;
-    setState(() => _navigatingActionId = item.id);
+    if (_navigatingActionToken != null || handler == null) return;
+    final opToken = Object();
+    setState(() {
+      _navigatingActionToken = opToken;
+      _navigatingActionId = item.id;
+    });
     try {
       await handler(evaluationId, item);
     } finally {
-      if (mounted) {
-        setState(() => _navigatingActionId = null);
+      if (identical(_navigatingActionToken, opToken)) {
+        _navigatingActionToken = null;
+        _navigatingActionId = null;
+        if (mounted) {
+          setState(() {});
+        }
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final companyId = ref.watch(
-      companyContextProvider.select((s) => s.selectedCompanyId),
+    final (companyId, contextRevision) = ref.watch(
+      companyContextProvider.select(
+        (s) => (s.selectedCompanyId, s.contextRevision),
+      ),
     );
-    if (_lastCompanyId != companyId) {
+    if (_lastCompanyId != companyId ||
+        _lastContextRevision != contextRevision) {
       _lastCompanyId = companyId;
+      _lastContextRevision = contextRevision;
       _lastEvaluationId = null;
-      _generating = false;
+      _evaluationRevision++;
+      _generatingToken = null;
+      _openingAcceptDialogToken = null;
+      _confirmingRejectToken = null;
+      _reviewingToken = null;
       _reviewingId = null;
+      _navigatingActionToken = null;
       _navigatingActionId = null;
       _actionMessage = null;
     }
@@ -222,8 +374,13 @@ class _RecommendationsTabState extends ConsumerState<RecommendationsTab> {
     final resolvedEvalId = fixedEvalId ?? resultAsync.valueOrNull?.evaluationId;
     if (_lastEvaluationId != resolvedEvalId) {
       _lastEvaluationId = resolvedEvalId;
-      _generating = false;
+      _evaluationRevision++;
+      _generatingToken = null;
+      _openingAcceptDialogToken = null;
+      _confirmingRejectToken = null;
+      _reviewingToken = null;
       _reviewingId = null;
+      _navigatingActionToken = null;
       _navigatingActionId = null;
       _actionMessage = null;
     }

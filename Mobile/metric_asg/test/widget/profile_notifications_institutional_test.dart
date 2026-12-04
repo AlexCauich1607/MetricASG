@@ -32,8 +32,22 @@ class _TestAuthNotifier extends AuthStateNotifier {
     state = next;
   }
 
+  int logoutCalls = 0;
+
   @override
-  Future<void> updateUserSummary(StoredUserSummary user) async {
+  Future<void> logout() async {
+    logoutCalls++;
+    state = const AuthState(status: AuthStatus.unauthenticated);
+  }
+
+  @override
+  Future<void> updateUserSummary(
+    StoredUserSummary user, {
+    int? expectedUserId,
+    int? expectedAuthGeneration,
+  }) async {
+    if (expectedUserId != null && state.user?.id != expectedUserId) return;
+    if (state.user?.id != user.id) return;
     state = state.copyWith(user: user);
   }
 }
@@ -42,6 +56,8 @@ class _TestCompanyNotifier extends CompanyContextNotifier {
   _TestCompanyNotifier(super.ref, CompanyContextState initial) {
     state = initial;
   }
+
+  void setTestState(CompanyContextState next) => state = next;
 }
 
 class _CapturingDioAdapter implements HttpClientAdapter {
@@ -555,6 +571,120 @@ void main() {
           findsOneWidget,
         );
         expect(find.byType(AsgUiState), findsOneWidget);
+      },
+    );
+  });
+
+  group('M12.14-R01 DT-M12-12 _confirmLogout guards', () {
+    testWidgets(
+      'aborts logout if session changes or evaluation locks while confirmation dialog is open, and preserves normal logout',
+      (tester) async {
+        final client = ApiClient(
+          baseUri: Uri.parse('https://api.metricasg.test'),
+          sessionStore: InMemorySessionStore(),
+        );
+        late _TestAuthNotifier authNotifier;
+        late _TestCompanyNotifier companyNotifier;
+
+        const profile = UserProfile(
+          id: 7,
+          name: 'Alex',
+          lastname: 'Cortés',
+          email: 'alex@empresa.com',
+          role: 'user',
+          active: true,
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionStoreProvider.overrideWithValue(InMemorySessionStore()),
+              apiClientProvider.overrideWithValue(client),
+              authStateProvider.overrideWith((ref) {
+                authNotifier = _TestAuthNotifier(
+                  ref,
+                  const AuthState(
+                    status: AuthStatus.authenticated,
+                    user: StoredUserSummary(
+                      id: 7,
+                      name: 'Alex',
+                      email: 'alex@empresa.com',
+                      role: 'user',
+                    ),
+                  ),
+                );
+                return authNotifier;
+              }),
+              companyContextProvider.overrideWith((ref) {
+                companyNotifier = _TestCompanyNotifier(
+                  ref,
+                  const CompanyContextState(),
+                );
+                return companyNotifier;
+              }),
+              userProfileProvider.overrideWith((ref) async => profile),
+            ],
+            child: MaterialApp(
+              theme: buildAsgTheme(),
+              home: const ProfileScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 1. Session changes while confirm dialog is open -> logout aborted
+        await tester.drag(find.byType(ListView), const Offset(0, -500));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Cerrar sesión'));
+        await tester.tap(find.text('Cerrar sesión'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'Se cerrará tu sesión actual y se limpiarán los datos locales.',
+          ),
+          findsOneWidget,
+        );
+
+        authNotifier.setTestState(
+          const AuthState(
+            status: AuthStatus.authenticated,
+            user: StoredUserSummary(
+              id: 88,
+              name: 'Nuevo',
+              email: 'n@empresa.com',
+              role: 'user',
+            ),
+          ),
+        );
+        await tester.tap(find.widgetWithText(FilledButton, 'Cerrar sesión'));
+        await tester.pumpAndSettle();
+        expect(authNotifier.logoutCalls, 0);
+
+        // 2. Evaluation locks while confirm dialog is open -> logout aborted + snackbar
+        await tester.ensureVisible(find.text('Cerrar sesión'));
+        await tester.tap(find.text('Cerrar sesión'));
+        await tester.pumpAndSettle();
+        companyNotifier.setTestState(
+          const CompanyContextState(lockedByEvaluation: true),
+        );
+        await tester.tap(find.widgetWithText(FilledButton, 'Cerrar sesión'));
+        await tester.pumpAndSettle();
+        expect(authNotifier.logoutCalls, 0);
+        expect(
+          find.text('Sal de la evaluación activa antes de cerrar sesión.'),
+          findsOneWidget,
+        );
+
+        // 3. Normal logout preserved when unlocked & same session
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        companyNotifier.setTestState(const CompanyContextState());
+        await tester.ensureVisible(find.text('Cerrar sesión'));
+        await tester.tap(find.text('Cerrar sesión'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Cerrar sesión'));
+        await tester.pumpAndSettle();
+        expect(authNotifier.logoutCalls, 1);
       },
     );
   });
