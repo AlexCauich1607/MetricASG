@@ -299,6 +299,7 @@ class _FakeImprovementRepo extends ImprovementRepository {
     DateTime? targetDate,
     ImprovementStatus? status,
     int? indicatorId,
+    bool clearIndicator = false,
   }) async {
     patchCalls++;
     if (updateCompleter != null) {
@@ -488,7 +489,12 @@ void main() {
       await tester.tap(find.text('Abrir editar acción'));
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.widgetWithText(TextField, 'Título *'),
+        find
+            .descendant(
+              of: find.byType(ImprovementActionFormDialog),
+              matching: find.byType(TextFormField),
+            )
+            .first,
         'Acción actualizada',
       );
       await tester.tap(find.text('Guardar cambios'));
@@ -1183,22 +1189,17 @@ void main() {
         // 1. ImprovementActionFormDialog creación
         await tester.tap(find.text('Crear acción'));
         await tester.pumpAndSettle();
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Título *'),
-          'Reducir residuos',
+        final actionFields = find.descendant(
+          of: find.byType(ImprovementActionFormDialog),
+          matching: find.byType(TextFormField),
         );
+        await tester.enterText(actionFields.at(0), 'Reducir residuos');
+        await tester.enterText(actionFields.at(1), 'Sin separación');
         await tester.enterText(
-          find.widgetWithText(TextField, 'Brecha identificada *'),
-          'Sin separación',
-        );
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Descripción *'),
+          actionFields.at(2),
           'Implementar puntos limpios',
         );
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Responsable *'),
-          'Laura',
-        );
+        await tester.enterText(actionFields.at(3), 'Laura');
         await tester.tap(find.text('Crear'));
         await tester.pump(const Duration(milliseconds: 50));
 
@@ -1230,13 +1231,18 @@ void main() {
         expect(improvementRepo.patchCalls, 1);
 
         // 3. Aceptación de recomendación IA
-        await tester.ensureVisible(find.text('Aceptar y agregar al plan'));
+        await tester.ensureVisible(find.text('Aceptar propuesta'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Aceptar y agregar al plan'));
+        await tester.tap(find.text('Aceptar propuesta'));
         await tester.pumpAndSettle();
 
         await tester.enterText(
-          find.widgetWithText(TextField, 'Responsable *'),
+          find
+              .descendant(
+                of: find.byKey(const ValueKey('app_form_dialog_body')),
+                matching: find.byType(TextFormField),
+              )
+              .first,
           'Carlos',
         );
         await tester.tap(find.text('Agregar al plan'));
@@ -2276,19 +2282,14 @@ void main() {
         await tester.tap(find.text('Abrir plan'));
         await tester.pumpAndSettle();
         final route1 = ModalRoute.of(tester.element(find.text('Crear')))!;
-        await tester.enterText(find.widgetWithText(TextField, 'Título *'), 'A');
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Brecha identificada *'),
-          'B',
+        final actionFields1 = find.descendant(
+          of: find.byType(ImprovementActionFormDialog),
+          matching: find.byType(TextFormField),
         );
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Descripción *'),
-          'C',
-        );
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Responsable *'),
-          'D',
-        );
+        await tester.enterText(actionFields1.at(0), 'A');
+        await tester.enterText(actionFields1.at(1), 'B');
+        await tester.enterText(actionFields1.at(2), 'C');
+        await tester.enterText(actionFields1.at(3), 'D');
         await tester.tap(find.text('Crear'));
         await tester.pump(const Duration(milliseconds: 50));
 
@@ -2305,22 +2306,14 @@ void main() {
         await tester.tap(find.text('Abrir plan'));
         await tester.pumpAndSettle();
         final route2 = ModalRoute.of(tester.element(find.text('Crear')))!;
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Título *'),
-          'A2',
+        final actionFields2 = find.descendant(
+          of: find.byType(ImprovementActionFormDialog),
+          matching: find.byType(TextFormField),
         );
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Brecha identificada *'),
-          'B2',
-        );
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Descripción *'),
-          'C2',
-        );
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Responsable *'),
-          'D2',
-        );
+        await tester.enterText(actionFields2.at(0), 'A2');
+        await tester.enterText(actionFields2.at(1), 'B2');
+        await tester.enterText(actionFields2.at(2), 'C2');
+        await tester.enterText(actionFields2.at(3), 'D2');
         await tester.tap(find.text('Crear'));
         await tester.pump(const Duration(milliseconds: 50));
 
@@ -2947,14 +2940,19 @@ void main() {
 
         // A. Mismo ámbito (sesión y empresa 10): abrir formulario real de IA,
         // iniciar escritura, remover ruta modal externamente y completar.
-        await tester.ensureVisible(find.text('Aceptar y agregar al plan'));
+        await tester.ensureVisible(find.text('Aceptar propuesta'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Aceptar y agregar al plan'));
+        await tester.tap(find.text('Aceptar propuesta'));
         await tester.pumpAndSettle();
         final aiRoute1 =
             ModalRoute.of(tester.element(find.text('Agregar al plan')))!;
         await tester.enterText(
-          find.widgetWithText(TextField, 'Responsable *'),
+          find
+              .descendant(
+                of: find.byKey(const ValueKey('app_form_dialog_body')),
+                matching: find.byType(TextFormField),
+              )
+              .first,
           'Carlos',
         );
         await tester.tap(find.text('Agregar al plan'));
@@ -2992,14 +2990,19 @@ void main() {
         final planBuildsBeforeSwitch = planBuilds;
         improvementRepo.reviewCompleter = reviewCompleterOtherCompany;
 
-        await tester.ensureVisible(find.text('Aceptar y agregar al plan'));
+        await tester.ensureVisible(find.text('Aceptar propuesta'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Aceptar y agregar al plan'));
+        await tester.tap(find.text('Aceptar propuesta'));
         await tester.pumpAndSettle();
         final aiRoute2 =
             ModalRoute.of(tester.element(find.text('Agregar al plan')))!;
         await tester.enterText(
-          find.widgetWithText(TextField, 'Responsable *'),
+          find
+              .descendant(
+                of: find.byKey(const ValueKey('app_form_dialog_body')),
+                matching: find.byType(TextFormField),
+              )
+              .first,
           'Elena',
         );
         await tester.tap(find.text('Agregar al plan'));

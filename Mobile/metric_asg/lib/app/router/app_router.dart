@@ -91,7 +91,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/improvement',
-                builder: (context, state) => const ImprovementScreen(),
+                builder: (context, state) {
+                  final tabParam = state.uri.queryParameters['tab'];
+                  final evalParam = int.tryParse(
+                    state.uri.queryParameters['evaluationId'] ?? '',
+                  );
+                  final initialTab = switch (tabParam) {
+                    'plan' => ImprovementInitialTab.plan,
+                    'recommendations' => ImprovementInitialTab.recommendations,
+                    _ => ImprovementInitialTab.recommendations,
+                  };
+                  return ImprovementScreen(
+                    initialTab: initialTab,
+                    initialEvaluationId: evalParam,
+                  );
+                },
               ),
             ],
           ),

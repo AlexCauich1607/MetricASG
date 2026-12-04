@@ -268,7 +268,9 @@ void main() {
           ],
           child: MaterialApp(
             theme: buildAsgTheme(),
-            home: const ImprovementScreen(),
+            home: const ImprovementScreen(
+              initialTab: ImprovementInitialTab.plan,
+            ),
           ),
         ),
       );
@@ -276,11 +278,18 @@ void main() {
 
       expect(find.text('Plan de mejora'), findsOneWidget);
       expect(find.text('Recomendaciones'), findsOneWidget);
-      expect(find.text('Editar'), findsOneWidget);
-      expect(find.text('Detalle'), findsOneWidget);
-      expect(find.text('Buscar acción, brecha o responsable'), findsOneWidget);
+      expect(find.text('Ver detalles'), findsOneWidget);
+      expect(find.text('Buscar acciones'), findsOneWidget);
+      expect(find.byIcon(Icons.more_vert_rounded), findsOneWidget);
 
-      await tester.tap(find.text('Editar'));
+      final menuTrigger = find.byIcon(Icons.more_vert_rounded);
+      await tester.ensureVisible(menuTrigger);
+      await tester.pumpAndSettle();
+      await tester.tap(menuTrigger);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Editar acción'), findsOneWidget);
+      await tester.tap(find.text('Editar acción'));
       await tester.pumpAndSettle();
       expect(find.text('Editar acción de mejora'), findsOneWidget);
       await tester.tap(find.text('Cancelar'));

@@ -184,6 +184,7 @@ class ImprovementRepository {
     DateTime? targetDate,
     ImprovementStatus? status,
     int? indicatorId,
+    bool clearIndicator = false,
   }) async {
     final payload = <String, dynamic>{
       if (title != null) 'title': title.trim(),
@@ -194,7 +195,10 @@ class ImprovementRepository {
       if (targetDate != null)
         'target_date': DateFormat('yyyy-MM-dd').format(targetDate),
       if (status != null) 'status': status.apiValue,
-      if (indicatorId != null) 'indicator_id': indicatorId,
+      if (clearIndicator)
+        'indicator_id': null
+      else if (indicatorId != null)
+        'indicator_id': indicatorId,
     };
     final response = await _client.patch<Map<String, dynamic>>(
       '/api/evaluations/$evaluationId/improvement-actions/$actionId',

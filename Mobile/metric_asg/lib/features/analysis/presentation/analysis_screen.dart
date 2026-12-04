@@ -983,8 +983,14 @@ class _ResultsTab extends ConsumerWidget {
                   ),
                   SizedBox(height: layout.gap),
                   _NextStepsCard(
-                    onOpenImprovement:
-                        () => GoRouter.maybeOf(context)?.go('/improvement'),
+                    onOpenRecommendations:
+                        () => GoRouter.maybeOf(
+                          context,
+                        )?.go('/improvement?tab=recommendations'),
+                    onOpenPlan:
+                        () => GoRouter.maybeOf(context)?.go(
+                          '/improvement?tab=plan&evaluationId=${result.evaluationId}',
+                        ),
                   ),
                 ],
               );
@@ -1584,9 +1590,13 @@ class _AiExplanationCard extends StatelessWidget {
 }
 
 class _NextStepsCard extends StatelessWidget {
-  const _NextStepsCard({required this.onOpenImprovement});
+  const _NextStepsCard({
+    required this.onOpenRecommendations,
+    required this.onOpenPlan,
+  });
 
-  final VoidCallback onOpenImprovement;
+  final VoidCallback onOpenRecommendations;
+  final VoidCallback onOpenPlan;
 
   @override
   Widget build(BuildContext context) {
@@ -1598,6 +1608,7 @@ class _NextStepsCard extends StatelessWidget {
       required String description,
       required String buttonLabel,
       required bool primaryStyle,
+      required VoidCallback onPressed,
     }) {
       return Card(
         child: Padding(
@@ -1633,7 +1644,7 @@ class _NextStepsCard extends StatelessWidget {
                     iconColor: AsgColors.textInverse,
                     minimumSize: const Size(0, AsgInteraction.minTouchTarget),
                   ),
-                  onPressed: onOpenImprovement,
+                  onPressed: onPressed,
                   icon: const Icon(Icons.arrow_forward_rounded, size: 18),
                   label: Text(buttonLabel),
                 )
@@ -1644,7 +1655,7 @@ class _NextStepsCard extends StatelessWidget {
                     side: const BorderSide(color: AsgColors.brandPrimary),
                     minimumSize: const Size(0, AsgInteraction.minTouchTarget),
                   ),
-                  onPressed: onOpenImprovement,
+                  onPressed: onPressed,
                   icon: const Icon(Icons.arrow_forward_rounded, size: 18),
                   label: Text(buttonLabel),
                 ),
@@ -1663,6 +1674,7 @@ class _NextStepsCard extends StatelessWidget {
           'Consulta las oportunidades de mejora identificadas en tu evaluación y descubre cómo fortalecer el desempeño de tu empresa.',
       buttonLabel: 'Ver recomendaciones',
       primaryStyle: false,
+      onPressed: onOpenRecommendations,
     );
 
     final improvementCard = buildActionCard(
@@ -1674,6 +1686,7 @@ class _NextStepsCard extends StatelessWidget {
           'Registra acciones para atender las áreas de oportunidad identificadas en esta evaluación y consulta su avance.',
       buttonLabel: 'Ver plan de mejora',
       primaryStyle: true,
+      onPressed: onOpenPlan,
     );
 
     return Column(

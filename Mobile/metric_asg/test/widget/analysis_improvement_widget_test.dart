@@ -217,12 +217,14 @@ void main() {
           ],
           child: MaterialApp(
             theme: buildAsgTheme(),
-            home: const ImprovementScreen(),
+            home: const ImprovementScreen(
+              initialTab: ImprovementInitialTab.plan,
+            ),
           ),
         );
       }
 
-      // AUDITOR -> solo lectura (sin botón Nueva acción ni selector Actualizar estado)
+      // AUDITOR -> solo lectura (sin botón Nueva acción ni menú contextual de gestión)
       await tester.pumpWidget(buildPlan(membershipAuditor));
       await tester.pumpAndSettle();
 
@@ -231,14 +233,24 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Nueva acción'), findsNothing);
+      expect(find.byIcon(Icons.more_vert_rounded), findsNothing);
       expect(find.text('Actualizar estado'), findsNothing);
+      expect(find.text('Ver detalles'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // ASG_MANAGER -> puede gestionar acciones
+      // ASG_MANAGER -> puede gestionar acciones desde encabezado y menú contextual
       await tester.pumpWidget(buildPlan(membershipManager));
       await tester.pumpAndSettle();
 
       expect(find.text('Nueva acción'), findsOneWidget);
+      final menuTrigger = find.byIcon(Icons.more_vert_rounded);
+      expect(menuTrigger, findsOneWidget);
+      await tester.ensureVisible(menuTrigger);
+      await tester.pumpAndSettle();
+      await tester.tap(menuTrigger);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Editar acción'), findsOneWidget);
       expect(find.text('Actualizar estado'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
