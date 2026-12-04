@@ -778,7 +778,7 @@ test.describe('HU-054 - Gestión empresarial', () => {
         // El selector empresarial debe permanecer disponible.
 
         const companySelector = navbar.getByRole('button', {
-            name: 'Seleccionar empresa',
+            name: /^Seleccionar empresa:/,
             exact: true
         });
 

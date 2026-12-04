@@ -1,7 +1,7 @@
 <nav class="navbar navbar-expand-xl navbar-light bg-white shadow-sm fixed-top py-3">
   <div class="container">
     <a class="navbar-brand d-flex align-items-center" href="/user/home">
-      <img src="assets/logo_nav.png" alt="MetricASG" height="28" class="me-2">
+      <img src="assets/logo_nav.png" alt="" height="28" class="me-2">
       <span class="text-my-purple mb-1 font-logo">MetricASG</span>
     </a>
     <button #navbarToggler class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar"
@@ -27,7 +27,7 @@
         } @else {
         <li class="nav-item dropdown mx-2 company-context">
           <button type="button" class="company-context__trigger dropdown-toggle" data-bs-toggle="dropdown"
-            data-bs-auto-close="true" aria-expanded="false" aria-label="Seleccionar empresa"
+            data-bs-auto-close="true" aria-expanded="false" [attr.aria-label]="'Seleccionar empresa: ' + (companyContext.selectedMembership()?.company_name || 'Sin empresa') + ', ' + (getCompanyRoleLabel() || 'Configura tu primera empresa')"
             [disabled]="companySelectionLocked">
             <i class="bi bi-building" aria-hidden="true"></i>
 

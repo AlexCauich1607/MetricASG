@@ -1,5 +1,5 @@
 @if (isMobile) {
-  <header class="admin-mobile-navbar">
+  <nav class="admin-mobile-navbar" aria-label="Barra administrativa móvil">
     <button #menuTrigger type="button" class="admin-mobile-navbar__menu btn"
       (click)="toggleSidebar()" [attr.aria-expanded]="isOpen" aria-controls="admin-sidebar-navigation"
       [attr.aria-label]="isOpen ? 'Cerrar menú administrativo' : 'Abrir menú administrativo'">
@@ -10,7 +10,7 @@
       <span>MetricASG</span>
     </div>
     <app-profile-photo></app-profile-photo>
-  </header>
+  </nav>
 }
 
 @if (isOpen) {

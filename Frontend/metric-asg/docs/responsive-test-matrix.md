@@ -232,3 +232,73 @@ npx playwright show-report
 - Playwright: 25 pruebas aprobadas.
 - Build de producción: correcto, con advertencias.
 - Defecto responsive BL-048-01: 12 px de desbordamiento en Inicio móvil.
+
+
+---
+
+## Validación vigente — HU-066 (01/12/2026)
+
+Esta sección sustituye los estados pendientes de HU-048 como referencia vigente. Las secciones anteriores se conservan como evidencia histórica.
+
+### Entorno
+
+- Revisión funcional: `fb56a4e`.
+- Node.js 24.18.0, npm 11.16.0, Playwright 1.65.1, Chromium y @axe-core/playwright 4.14.1.
+- Altura de referencia: 900 px; un worker local por disponibilidad de memoria.
+
+### Matriz de rutas
+
+Valores de desbordamiento horizontal del documento, en píxeles.
+
+| Ruta | 320 | 375 | 390 | 768 | 1024 | 1440 |
+|---|---:|---:|---:|---:|---:|---:|
+| /home | 0 | 0 | 0 | 0 | 0 | 0 |
+| /login | 0 | 0 | 0 | 0 | 0 | 0 |
+| /sing-up | 0 | 0 | 0 | 0 | 0 | 0 |
+| /user/home | 0 | 0 | 0 | 0 | 0 | 0 |
+| /user/evaluation | 0 | 0 | 0 | 0 | 0 | 0 |
+| /user/analysis/results | 0 | 0 | 0 | 0 | 0 | 0 |
+| /user/analysis/evolution | 0 | 0 | 0 | 0 | 0 | 0 |
+| /user/analysis/evolution/compare | 0 | 0 | 0 | 0 | 0 | 0 |
+| /user/analysis/benchmark | 0 | 0 | 0 | 0 | 0 | 0 |
+| /user/improvement/recommendations | 0 | 0 | 0 | 0 | 0 | 0 |
+| /user/improvement/plan | 0 | 0 | 0 | 0 | 0 | 0 |
+| /user/improvement/plan/101 | 0 | 0 | 0 | 0 | 0 | 0 |
+| /user/company-settings | 0 | 0 | 0 | 0 | 0 | 0 |
+| /user/members | 0 | 0 | 0 | 0 | 0 | 0 |
+| /admin/dashboard | 0 | 0 | 0 | 0 | 0 | 0 |
+| /admin/users | 0 | 0 | 0 | 0 | 0 | 0 |
+| /admin/company | 0 | 0 | 0 | 0 | 0 | 0 |
+| /admin/ambits | 0 | 0 | 0 | 0 | 0 | 0 |
+| /admin/maturity-levels | 0 | 0 | 0 | 0 | 0 | 0 |
+
+Resultado: 114/114 combinaciones sin desbordamiento. Las rutas protegidas utilizan sesiones y respuestas HTTP simuladas; 101 es un identificador de fixture. La comparativa utiliza las evaluaciones simuladas 100 y 101.
+
+### Navegación y accesibilidad
+
+Se verificaron selector empresarial (0/1/N empresas), carga y error, bloqueo durante evaluación, navegación por teclado y restauración del foco, módulos globales, navegación interna de Análisis ASG y Mejora, redirecciones históricas con parámetros, restricciones por rol y navegación administrativa móvil.
+
+Se ejecutaron 38 auditorías axe sobre 19 rutas a 390 y 1440 px. Línea base: 98 ocurrencias de reglas infringidas; resultado final: 0. Persisten 239 ocurrencias de nodos con contraste indeterminado en 35 auditorías. El operador reportó 7/7 comprobaciones manuales sin incidencias, sin registro numérico exhaustivo del contraste. No se acredita conformidad integral WCAG 2.2 AA.
+
+### Ejecución reproducible
+
+Desde `Frontend/metric-asg`, con dependencias y Chromium instalados:
+
+```bash
+npm test -- --watch=false --browsers=ChromeHeadless
+npm run build -- --configuration production
+npx playwright test --workers=1 --reporter=list
+npx playwright test e2e/responsive.spec.ts --workers=1
+npx playwright test e2e/hu066-protected-responsive.spec.ts --workers=1
+npx playwright test e2e/hu066-protected-responsive.spec.ts --grep "HU-066 accessibility" --workers=1
+```
+
+Las pruebas responsive públicas y protegidas incluyen aserciones de desbordamiento. La suite HU-066 incorpora una aserción de regresión para reglas WCAG. CI conserva su configuración; falta verificar la ejecución del PR definitivo.
+
+### Cierre de la línea base anterior
+
+BL-048-01 no se reproduce. Los desbordamientos históricos de dashboard y resultados tampoco se reproducen en los escenarios automatizados actuales.
+
+Resultados locales: Jasmine/Karma 1598/1598, Playwright 84/84, build correcto con advertencias, matriz 114/114, axe 38 auditorías sin infracciones detectadas. No se garantiza ausencia de defectos en otros navegadores, contenidos, dimensiones o estados asíncronos.
+
+Véase [informe consolidado HU-066](../../../docs/hu066-final-audit.md).
