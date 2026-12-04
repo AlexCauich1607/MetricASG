@@ -751,7 +751,14 @@ void main() {
         // Acceso a notificaciones desde encabezado.
         await tester.tap(find.byTooltip('Notificaciones'));
         await tester.pumpAndSettle();
-        expect(find.text('Notificaciones'), findsOneWidget);
+        expect(find.byType(NotificationsScreen), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AppBar),
+            matching: find.text('Notificaciones'),
+          ),
+          findsOneWidget,
+        );
         router.pop();
         await tester.pumpAndSettle();
 
@@ -769,7 +776,15 @@ void main() {
         expect(avatarCircle, isNotNull);
         await tester.tap(find.byTooltip('Mi perfil'));
         await tester.pumpAndSettle();
-        expect(find.text('Mi perfil'), findsOneWidget);
+        expect(find.byType(ProfileScreen), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AppBar),
+            matching: find.text('Configuración de cuenta'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Mi cuenta'), findsOneWidget);
         await tester.scrollUntilVisible(
           find.text('Cerrar sesión'),
           200,

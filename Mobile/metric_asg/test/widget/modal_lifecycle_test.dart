@@ -144,7 +144,9 @@ class _FakeAuthRepo extends AuthRepository {
     String? name,
     String? lastname,
     String? position,
+    bool clearPosition = false,
     String? phone,
+    bool clearPhone = false,
     String? profilePhoto,
   }) async {
     updateCalls++;
@@ -382,22 +384,25 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Editar perfil'));
+      await tester.tap(find.text('Información personal'));
       await tester.pumpAndSettle();
 
       await tester.enterText(
-        find.widgetWithText(TextField, 'Nombre *'),
+        find.descendant(
+          of: find.widgetWithText(AsgTextField, 'Nombre *'),
+          matching: find.byType(TextFormField),
+        ),
         'Alejandro',
       );
 
       // Error recuperable mantiene el modal abierto sin perder cambios.
-      await tester.tap(find.text('Guardar'));
+      await tester.tap(find.text('Guardar cambios'));
       await tester.pumpAndSettle();
       expect(find.text('Teléfono inválido'), findsOneWidget);
       expect(find.byType(Dialog), findsOneWidget);
 
       // Segundo guardado cierra el modal y espera animación de salida completa.
-      await tester.tap(find.text('Guardar'));
+      await tester.tap(find.text('Guardar cambios'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pumpAndSettle();
@@ -1015,10 +1020,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // 1. Editar perfil
-        await tester.tap(find.text('Editar perfil'));
+        // 1. Información personal
+        await tester.tap(find.text('Información personal'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Guardar'));
+        await tester.tap(find.text('Guardar cambios'));
         await tester.pump(const Duration(milliseconds: 50));
 
         await tester.tapAt(const Offset(4, 4));
@@ -1040,24 +1045,33 @@ void main() {
         expect(find.byType(Dialog), findsNothing);
         expect(fakeAuthRepo.updateCalls, 1);
 
-        // 2. Cambiar contraseña
-        await tester.ensureVisible(find.text('Cambiar contraseña'));
+        // 2. Seguridad de la cuenta (Cambiar contraseña)
+        await tester.ensureVisible(find.text('Seguridad de la cuenta'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Cambiar contraseña'));
+        await tester.tap(find.text('Seguridad de la cuenta'));
         await tester.pumpAndSettle();
         await tester.enterText(
-          find.widgetWithText(TextField, 'Contraseña actual *'),
+          find.descendant(
+            of: find.widgetWithText(AsgTextField, 'Contraseña actual *'),
+            matching: find.byType(TextFormField),
+          ),
           'Actual123!',
         );
         await tester.enterText(
-          find.widgetWithText(TextField, 'Nueva contraseña *'),
+          find.descendant(
+            of: find.widgetWithText(AsgTextField, 'Nueva contraseña *'),
+            matching: find.byType(TextFormField),
+          ),
           'Nueva123!A',
         );
         await tester.enterText(
-          find.widgetWithText(TextField, 'Confirmar contraseña *'),
+          find.descendant(
+            of: find.widgetWithText(AsgTextField, 'Confirmar contraseña *'),
+            matching: find.byType(TextFormField),
+          ),
           'Nueva123!A',
         );
-        await tester.tap(find.text('Actualizar'));
+        await tester.tap(find.text('Cambiar contraseña'));
         await tester.pump(const Duration(milliseconds: 50));
 
         await tester.tapAt(const Offset(4, 4));
@@ -2140,11 +2154,11 @@ void main() {
         final initialBuilds = profileProviderBuilds;
 
         // A. Misma sesión: se remueve la ruta del diálogo durante el guardado.
-        await tester.tap(find.text('Editar perfil'));
+        await tester.tap(find.text('Información personal'));
         await tester.pumpAndSettle();
         final dialogRoute1 =
-            ModalRoute.of(tester.element(find.text('Guardar')))!;
-        await tester.tap(find.text('Guardar'));
+            ModalRoute.of(tester.element(find.text('Guardar cambios')))!;
+        await tester.tap(find.text('Guardar cambios'));
         await tester.pump(const Duration(milliseconds: 50));
 
         navigatorKey.currentState!.removeRoute(dialogRoute1);
@@ -2168,11 +2182,11 @@ void main() {
         // B. Sesión distinta: NO sobrescribe resumen ni invalida.
         final buildsBeforeSecond = profileProviderBuilds;
         fakeAuthRepo.updateCompleter = updateCompleter2;
-        await tester.tap(find.text('Editar perfil'));
+        await tester.tap(find.text('Información personal'));
         await tester.pumpAndSettle();
         final dialogRoute2 =
-            ModalRoute.of(tester.element(find.text('Guardar')))!;
-        await tester.tap(find.text('Guardar'));
+            ModalRoute.of(tester.element(find.text('Guardar cambios')))!;
+        await tester.tap(find.text('Guardar cambios'));
         await tester.pump(const Duration(milliseconds: 50));
 
         navigatorKey.currentState!.removeRoute(dialogRoute2);

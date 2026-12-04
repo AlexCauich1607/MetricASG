@@ -63,9 +63,9 @@ void main() {
         expect(find.text('Ingresa tu contraseña.'), findsOneWidget);
 
         // Verificar alternancia de visibilidad de contraseña
-        final passwordFieldFinder = find.widgetWithText(
-          TextFormField,
-          'Contraseña',
+        final passwordFieldFinder = find.descendant(
+          of: find.widgetWithText(AsgTextField, 'Contraseña'),
+          matching: find.byType(TextFormField),
         );
         expect(passwordFieldFinder, findsOneWidget);
         final toggleFinder = find.byTooltip('Mostrar contraseña');

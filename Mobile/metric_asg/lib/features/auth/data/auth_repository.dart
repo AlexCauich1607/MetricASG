@@ -94,17 +94,25 @@ class AuthRepository {
   }
 
   Future<UserProfile> updateProfile({
-    required String name,
-    required String lastname,
+    String? name,
+    String? lastname,
     String? position,
+    bool clearPosition = false,
     String? phone,
+    bool clearPhone = false,
     String? profilePhoto,
   }) async {
     final payload = <String, dynamic>{
-      'name': name.trim(),
-      'lastname': lastname.trim(),
-      if (position != null) 'position': position.trim(),
-      if (phone != null) 'phone': phone.trim(),
+      if (name != null) 'name': name.trim(),
+      if (lastname != null) 'lastname': lastname.trim(),
+      if (clearPosition)
+        'position': null
+      else if (position != null)
+        'position': position.trim(),
+      if (clearPhone)
+        'phone': null
+      else if (phone != null)
+        'phone': phone.trim(),
       if (profilePhoto != null) 'profile_photo': profilePhoto,
     };
     final response = await _client.put<Map<String, dynamic>>(
