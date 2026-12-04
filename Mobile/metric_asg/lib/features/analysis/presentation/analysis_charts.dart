@@ -6,6 +6,7 @@ import 'package:intl/intl.dart' hide TextDirection;
 
 import '../../../app/theme/asg_tokens.dart';
 import '../../../core/widgets/asg_design_system.dart';
+import '../../dashboard/presentation/widgets/dashboard_performance_chart_card.dart';
 import '../models/analysis_models.dart';
 import '../models/evaluation_result.dart';
 
@@ -202,11 +203,13 @@ List<AsgRadarLabelLayout> computeAsgRadarLabelLayouts({
     fontWeight: FontWeight.w700,
   ),
 }) {
+  final useFullNames = size.width >= 300 && textScaler.scale(1.0) <= 1.35;
   final layouts = <AsgRadarLabelLayout>[];
   for (final axis in geometry.axes) {
     final scoreLabel =
         axis.score != null ? axis.score!.toStringAsFixed(1) : 'N/D';
-    final text = '${axis.ambit.letter} ($scoreLabel)';
+    final labelName = useFullNames ? axis.ambit.ambitName : axis.ambit.letter;
+    final text = '$labelName ($scoreLabel)';
     final labelPainter = TextPainter(
       text: TextSpan(
         text: text,
@@ -275,8 +278,8 @@ class AsgRadarChartPainter extends CustomPainter {
 
   static double computeMaxRadius(Size size, TextScaler textScaler) {
     final scale = textScaler.scale(1.0).clamp(1.0, 2.0);
-    final horizontalMargin = 54.0 * scale.clamp(1.0, 1.55);
-    final verticalMargin = 34.0 * scale.clamp(1.0, 1.55);
+    final horizontalMargin = 44.0 * scale.clamp(1.0, 1.55);
+    final verticalMargin = 26.0 * scale.clamp(1.0, 1.55);
     final availableX = math.max(0.0, (size.width / 2) - horizontalMargin);
     final availableY = math.max(0.0, (size.height / 2) - verticalMargin);
     return math.min(availableX, availableY);
@@ -287,15 +290,33 @@ class AsgRadarChartPainter extends CustomPainter {
     if (size.isEmpty || ambits.isEmpty) return;
 
     final scale = textScaler.scale(1.0).clamp(1.0, 2.0);
-    final center = Offset(size.width / 2, size.height / 2);
-    final maxRadius = computeMaxRadius(size, textScaler);
+    final isTallTriangle = ambits.length == 3 && size.height >= 250;
+    final center =
+        isTallTriangle
+            ? Offset(size.width / 2, size.height * 0.56)
+            : Offset(size.width / 2, size.height / 2);
+    final maxRadius =
+        isTallTriangle
+            ? math.min(
+              math.max(0.0, (size.width / 2) - (46.0 * scale.clamp(1.0, 1.5))),
+              math.min(
+                math.max(0.0, center.dy - (28.0 * scale.clamp(1.0, 1.5))),
+                math.max(
+                      0.0,
+                      (size.height - center.dy) -
+                          (28.0 * scale.clamp(1.0, 1.5)),
+                    ) *
+                    1.85,
+              ),
+            )
+            : computeMaxRadius(size, textScaler);
     if (maxRadius <= 0) return;
 
     final geometry = computeAsgRadarGeometry(
       ambits: ambits,
       center: center,
       maxRadius: maxRadius,
-      labelOffset: 12.0 + (4.0 * scale),
+      labelOffset: 10.0 + (3.0 * scale),
     );
 
     final gridPaint =
@@ -305,6 +326,7 @@ class AsgRadarChartPainter extends CustomPainter {
           ..strokeWidth = 1.0;
 
     // Anillos concéntricos en 2, 4, 6, 8 y 10.
+    const tickAngle = -math.pi / 2 + 0.22;
     for (final ring in geometry.rings) {
       if (ring.vertices.length >= 3) {
         final path = Path()..addPolygon(ring.vertices, true);
@@ -319,8 +341,10 @@ class AsgRadarChartPainter extends CustomPainter {
         textScaler: textScaler,
       )..layout();
       final tickPos = Offset(
-        geometry.center.dx + 4,
-        geometry.center.dy - ring.radius - (tickPainter.height / 2),
+        geometry.center.dx + math.cos(tickAngle) * ring.radius,
+        geometry.center.dy +
+            math.sin(tickAngle) * ring.radius -
+            (tickPainter.height / 2),
       );
       tickPainter.paint(canvas, tickPos);
     }
@@ -689,10 +713,6 @@ class AnalysisAmbitCharts extends StatelessWidget {
     if (ambits.isEmpty) return const SizedBox.shrink();
 
     final orderedAmbits = orderAmbitsForRadar(ambits);
-    final hasAnyValidBarScore = orderedAmbits.any(
-      (a) => a.score != null && isValidAsgScore(a.score),
-    );
-
     final barSummary = orderedAmbits
         .map((a) {
           final score = a.score;
@@ -704,188 +724,55 @@ class AnalysisAmbitCharts extends StatelessWidget {
         })
         .join(', ');
 
-    final barCard = AsgChartCard(
+    final performanceCard = DashboardPerformanceChartCard(
+      ambits: ambits,
       title: 'Puntuación por ámbito',
-      subtitle: 'Desempeño oficial en escala 0 a 10 puntos.',
-      legend: Wrap(
-        spacing: AsgSpacing.md,
-        runSpacing: 4,
-        children:
-            orderedAmbits
-                .map(
-                  (a) => _LegendChip(
-                    color: parseAsgColor(a.color),
-                    label: '${a.letter} · ${a.ambitName}',
-                  ),
-                )
-                .toList(),
-      ),
-      chart: Semantics(
-        label: 'Gráfica de barras por ámbito: $barSummary',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!hasAnyValidBarScore)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: AsgSpacing.sm),
-                child: Text(
-                  'Sin puntuaciones válidas disponibles para graficar.',
-                  style: AsgTypography.bodySecondary,
-                ),
-              )
-            else
-              SizedBox(
-                height: 190,
-                child: BarChart(
-                  BarChartData(
-                    minY: 0,
-                    maxY: 10,
-                    barTouchData: BarTouchData(
-                      enabled: true,
-                      touchTooltipData: BarTouchTooltipData(
-                        getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                          final item = orderedAmbits[group.x.toInt()];
-                          return BarTooltipItem(
-                            '${item.letter} · ${item.ambitName}\n'
-                            '${rod.toY.toStringAsFixed(1)} / 10',
-                            const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    gridData: FlGridData(
-                      show: true,
-                      horizontalInterval: 2,
-                      drawVerticalLine: false,
-                      getDrawingHorizontalLine:
-                          (_) => const FlLine(
-                            color: AsgColors.borderSubtle,
-                            strokeWidth: 1,
-                          ),
-                    ),
-                    borderData: FlBorderData(show: false),
-                    titlesData: FlTitlesData(
-                      topTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false),
-                      ),
-                      rightTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false),
-                      ),
-                      leftTitles: AxisTitles(
-                        sideTitles: SideTitles(
-                          showTitles: true,
-                          reservedSize: 28,
-                          interval: 2,
-                          getTitlesWidget:
-                              (v, _) => Text(
-                                v.toInt().toString(),
-                                style: const TextStyle(
-                                  color: AsgColors.textMuted,
-                                  fontSize: 11,
-                                ),
-                              ),
-                        ),
-                      ),
-                      bottomTitles: AxisTitles(
-                        sideTitles: SideTitles(
-                          showTitles: true,
-                          reservedSize: 34,
-                          getTitlesWidget: (v, _) {
-                            final i = v.toInt();
-                            if (i < 0 || i >= orderedAmbits.length) {
-                              return const SizedBox.shrink();
-                            }
-                            final item = orderedAmbits[i];
-                            final score = item.score;
-                            final isMissing =
-                                score == null || !isValidAsgScore(score);
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Text(
-                                isMissing
-                                    ? '${item.letter} (N/D)'
-                                    : item.letter,
-                                style: TextStyle(
-                                  color: darkenAsgColor(
-                                    parseAsgColor(item.color),
-                                  ),
-                                  fontSize: isMissing ? 10.5 : 12,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                    barGroups: List.generate(orderedAmbits.length, (i) {
-                      final item = orderedAmbits[i];
-                      final score = item.score;
-                      return BarChartGroupData(
-                        x: i,
-                        barRods: [
-                          if (score != null && isValidAsgScore(score))
-                            BarChartRodData(
-                              toY: score,
-                              color: parseAsgColor(item.color),
-                              width: 28,
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(6),
-                              ),
-                              backDrawRodData: BackgroundBarChartRodData(
-                                show: true,
-                                toY: 10,
-                                color: AsgColors.trackBackground,
-                              ),
-                            ),
-                        ],
-                      );
-                    }),
-                  ),
-                ),
-              ),
-            const SizedBox(height: AsgSpacing.xs),
-            _AccessibleScoreWrap(
-              entries:
-                  orderedAmbits.map((a) {
-                    final score = a.score;
-                    final text =
-                        score != null && isValidAsgScore(score)
-                            ? '${score.toStringAsFixed(1)} / 10'
-                            : 'N/D';
-                    return '${a.letter}: $text';
-                  }).toList(),
-            ),
-          ],
-        ),
-      ),
+      subtitle: 'Comparación en una escala de 0 a 10.',
     );
 
-    if (orderedAmbits.length < 3) return barCard;
+    if (orderedAmbits.length < 3) return performanceCard;
 
     final hasCompleteProfile = orderedAmbits.every(
       (a) => a.score != null && isValidAsgScore(a.score),
     );
     final textScaler = MediaQuery.textScalerOf(context);
     final radarCard = AsgChartCard(
-      title: 'Balance dimensional ASG',
+      title: 'Perfil ASG',
       subtitle:
           hasCompleteProfile
-              ? 'Equilibrio relativo entre los ámbitos evaluados.'
-              : 'Perfil incompleto: se muestran los ámbitos disponibles sin polígono de cierre.',
+              ? 'Distribución del desempeño entre ámbitos.'
+              : 'Distribución del desempeño entre ámbitos (perfil incompleto, sin polígono de cierre).',
+      trailing: const AsgIconTile(
+        icon: Icons.radar_rounded,
+        color: AsgColors.brandPrimary,
+        backgroundColor: AsgColors.surfaceBlue,
+        containerSize: 44,
+        iconSize: 22,
+      ),
+      legend: Wrap(
+        spacing: AsgSpacing.md,
+        runSpacing: 4,
+        children:
+            orderedAmbits.map((a) {
+              final score = a.score;
+              final scoreText =
+                  score != null && isValidAsgScore(score)
+                      ? score.toStringAsFixed(1)
+                      : 'N/D';
+              return _LegendChip(
+                color: parseAsgColor(a.color),
+                label: '${a.ambitName}: $scoreText',
+              );
+            }).toList(),
+      ),
       chart: Semantics(
-        label: 'Radar dimensional ASG: $barSummary',
+        label: 'Perfil ASG: $barSummary',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              height: 230,
+              height: 280,
               width: double.infinity,
               child: ExcludeSemantics(
                 child: CustomPaint(
@@ -896,7 +783,7 @@ class AnalysisAmbitCharts extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: AsgSpacing.xs),
+            const SizedBox(height: AsgSpacing.sm),
             _AccessibleScoreWrap(
               entries:
                   orderedAmbits.map((a) {
@@ -921,35 +808,80 @@ class AnalysisAmbitCharts extends StatelessWidget {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: barCard),
+              Expanded(child: performanceCard),
               const SizedBox(width: AsgSpacing.md),
               Expanded(child: radarCard),
             ],
           );
         }
         return Column(
-          children: [barCard, const SizedBox(height: AsgSpacing.md), radarCard],
+          children: [
+            performanceCard,
+            const SizedBox(height: AsgSpacing.md),
+            radarCard,
+          ],
         );
       },
     );
   }
 }
 
-class HistoryEvolutionChartCard extends StatelessWidget {
+/// Alcance de series mostradas por [HistoryEvolutionChartCard].
+enum HistoryChartScope { all, globalOnly, singleAmbit }
+
+class HistoryEvolutionChartCard extends StatefulWidget {
   const HistoryEvolutionChartCard({
     super.key,
     required this.chronologicalItems,
+    this.scope = HistoryChartScope.all,
+    this.targetAmbitId,
+    this.title,
+    this.subtitle,
+    this.trailing,
+    this.lineColor,
+    this.showDataTableToggle = false,
+    this.onOpenEvaluation,
   });
 
   final List<HistoryEvaluationItem> chronologicalItems;
+  final HistoryChartScope scope;
+  final int? targetAmbitId;
+  final String? title;
+  final String? subtitle;
+  final Widget? trailing;
+  final Color? lineColor;
+  final bool showDataTableToggle;
+  final ValueChanged<int>? onOpenEvaluation;
+
+  @override
+  State<HistoryEvolutionChartCard> createState() =>
+      _HistoryEvolutionChartCardState();
+}
+
+class _HistoryEvolutionChartCardState extends State<HistoryEvolutionChartCard> {
+  bool _showDataTable = false;
 
   @override
   Widget build(BuildContext context) {
+    final chronologicalItems = widget.chronologicalItems;
     if (chronologicalItems.isEmpty) return const SizedBox.shrink();
 
     final geometry = buildHistoryChartGeometry(chronologicalItems);
+    final filteredAmbitSeries =
+        widget.scope == HistoryChartScope.singleAmbit
+            ? geometry.ambitSeries
+                .where((s) => s.ambitId == widget.targetAmbitId)
+                .toList(growable: false)
+            : widget.scope == HistoryChartScope.globalOnly
+            ? const <HistoryAmbitSeries>[]
+            : geometry.ambitSeries;
+    final filteredGlobalSegments =
+        widget.scope == HistoryChartScope.singleAmbit
+            ? const <List<FlSpot>>[]
+            : geometry.globalSegments;
+
     final hasAnySeries =
-        geometry.globalSegments.isNotEmpty || geometry.ambitSeries.isNotEmpty;
+        filteredGlobalSegments.isNotEmpty || filteredAmbitSeries.isNotEmpty;
 
     final dateFmt = DateFormat('dd/MM/yy');
     final allAmbitLabelsById = <int, String>{};
@@ -984,14 +916,28 @@ class HistoryEvolutionChartCard extends StatelessWidget {
             point.globalScore != null
                 ? '${point.globalScore!.toStringAsFixed(1)} / 10'
                 : 'N/D';
-        final ambitParts = allOrderedAmbitIds.map((ambitId) {
-          final label = allAmbitLabelsById[ambitId] ?? 'Ámbito $ambitId';
-          final score = point.ambitScoresById[ambitId];
+        final List<String> parts;
+        if (widget.scope == HistoryChartScope.globalOnly) {
+          parts = <String>['Global: $globalText'];
+        } else if (widget.scope == HistoryChartScope.singleAmbit &&
+            widget.targetAmbitId != null) {
+          final label =
+              allAmbitLabelsById[widget.targetAmbitId!] ??
+              'Ámbito ${widget.targetAmbitId}';
+          final score = point.ambitScoresById[widget.targetAmbitId!];
           final text =
               score != null ? '${score.toStringAsFixed(1)} / 10' : 'N/D';
-          return '$label: $text';
-        });
-        final parts = <String>['Global: $globalText', ...ambitParts];
+          parts = <String>['$label: $text'];
+        } else {
+          final ambitParts = allOrderedAmbitIds.map((ambitId) {
+            final label = allAmbitLabelsById[ambitId] ?? 'Ámbito $ambitId';
+            final score = point.ambitScoresById[ambitId];
+            final text =
+                score != null ? '${score.toStringAsFixed(1)} / 10' : 'N/D';
+            return '$label: $text';
+          });
+          parts = <String>['Global: $globalText', ...ambitParts];
+        }
         if (geometry.hasIncompatibleMethodologies) {
           final methId = point.methodologyId?.toString() ?? 'N/D';
           final methVer = point.methodologyVersion?.trim();
@@ -1005,13 +951,37 @@ class HistoryEvolutionChartCard extends StatelessWidget {
       }),
     ];
 
+    final resolvedTitle = widget.title ?? 'Tendencia histórica global';
+    final resolvedSubtitle =
+        widget.subtitle ??
+        (geometry.hasIncompatibleMethodologies
+            ? 'Puntuación por fecha UTC (series separadas por metodología).'
+            : 'Puntuación global y por ámbito en línea temporal real.');
+
+    final Widget? footerWidget =
+        widget.showDataTableToggle
+            ? _HistoryDataTableToggle(
+              points: geometry.points,
+              timestampCounts: timestampCounts,
+              scope: widget.scope,
+              targetAmbitId: widget.targetAmbitId,
+              hasIncompatibleMethodologies:
+                  geometry.hasIncompatibleMethodologies,
+              expanded: _showDataTable,
+              onToggle: () => setState(() => _showDataTable = !_showDataTable),
+              onOpenEvaluation: widget.onOpenEvaluation,
+            )
+            : null;
+
     if (!hasAnySeries) {
       return AsgChartCard(
-        title: 'Tendencia histórica global',
+        title: resolvedTitle,
         subtitle:
-            geometry.hasIncompatibleMethodologies
+            widget.subtitle ??
+            (geometry.hasIncompatibleMethodologies
                 ? 'Puntuación por fecha UTC (series separadas por metodología).'
-                : 'Puntuación global por fecha de evaluación completada.',
+                : 'Puntuación global por fecha de evaluación completada.'),
+        trailing: widget.trailing,
         chart: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -1026,14 +996,16 @@ class HistoryEvolutionChartCard extends StatelessWidget {
             ],
           ],
         ),
+        footer: footerWidget,
       );
     }
 
     final textScaler = MediaQuery.textScalerOf(context);
     final scale = textScaler.scale(1.0).clamp(1.0, 2.0);
+    final isFocusedSeries = widget.scope != HistoryChartScope.all;
 
     final seriesEntries = <({String label, Color color, LineChartBarData bar})>[
-      for (final spots in geometry.globalSegments)
+      for (final spots in filteredGlobalSegments)
         (
           label: 'Global',
           color: AsgColors.brandPrimary,
@@ -1044,40 +1016,44 @@ class HistoryEvolutionChartCard extends StatelessWidget {
             barWidth: 3,
             dotData: const FlDotData(show: true),
             belowBarData: BarAreaData(
-              show: true,
+              show: !isFocusedSeries,
               color: AsgColors.brandPrimary.withValues(alpha: 0.08),
             ),
           ),
         ),
-      for (final series in geometry.ambitSeries)
+      for (final series in filteredAmbitSeries)
         for (final spots in series.segments)
           (
             label: series.label,
-            color: series.color,
+            color: widget.lineColor ?? series.color,
             bar: LineChartBarData(
               spots: spots,
               isCurved: false,
-              color: series.color,
-              barWidth: 2,
-              dashArray: const <int>[5, 3],
+              color: widget.lineColor ?? series.color,
+              barWidth: isFocusedSeries ? 3 : 2,
+              dashArray: isFocusedSeries ? null : const <int>[5, 3],
               dotData: const FlDotData(show: true),
             ),
           ),
     ];
 
     final legendItems = <Widget>[
-      if (geometry.globalSegments.isNotEmpty)
-        const _LegendChip(color: AsgColors.brandPrimary, label: 'Global'),
-      for (final series in geometry.ambitSeries)
-        _LegendChip(color: series.color, label: series.label),
+      if (widget.scope == HistoryChartScope.all) ...[
+        if (filteredGlobalSegments.isNotEmpty)
+          const _LegendChip(color: AsgColors.brandPrimary, label: 'Global'),
+        for (final series in filteredAmbitSeries)
+          _LegendChip(color: series.color, label: series.label),
+      ] else if (geometry.hasIncompatibleMethodologies)
+        const _LegendChip(
+          color: AsgColors.textMuted,
+          label: 'Series separadas por metodología',
+        ),
     ];
 
     return AsgChartCard(
-      title: 'Tendencia histórica global',
-      subtitle:
-          geometry.hasIncompatibleMethodologies
-              ? 'Puntuación por fecha UTC (series separadas por metodología).'
-              : 'Puntuación global y por ámbito en línea temporal real.',
+      title: resolvedTitle,
+      subtitle: resolvedSubtitle,
+      trailing: widget.trailing,
       legend:
           legendItems.isEmpty
               ? null
@@ -1211,6 +1187,283 @@ class HistoryEvolutionChartCard extends StatelessWidget {
           _AccessibleScoreWrap(entries: summaryEntries),
         ],
       ),
+      footer: footerWidget,
+    );
+  }
+}
+
+class _HistoryDataTableToggle extends StatelessWidget {
+  const _HistoryDataTableToggle({
+    required this.points,
+    required this.timestampCounts,
+    required this.scope,
+    required this.targetAmbitId,
+    required this.hasIncompatibleMethodologies,
+    required this.expanded,
+    required this.onToggle,
+    this.onOpenEvaluation,
+  });
+
+  final List<HistoryTimelinePoint> points;
+  final Map<int, int> timestampCounts;
+  final HistoryChartScope scope;
+  final int? targetAmbitId;
+  final bool hasIncompatibleMethodologies;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final ValueChanged<int>? onOpenEvaluation;
+
+  @override
+  Widget build(BuildContext context) {
+    final dateFmt = DateFormat('dd/MM/yyyy');
+    final newestFirstPoints = points.reversed.toList(growable: false);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          button: true,
+          toggled: expanded,
+          label: 'Consultar datos históricos',
+          child: Material(
+            color: expanded ? AsgColors.surfaceBlue : AsgColors.surfaceTintBlue,
+            borderRadius: BorderRadius.circular(AsgRadii.sm),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AsgRadii.sm),
+              onTap: onToggle,
+              child: Container(
+                constraints: const BoxConstraints(
+                  minHeight: AsgInteraction.minTouchTarget,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AsgSpacing.md,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AsgRadii.sm),
+                  border: Border.all(color: AsgColors.borderBlueSubtle),
+                ),
+                child: Row(
+                  children: [
+                    const ExcludeSemantics(
+                      child: AsgIconTile(
+                        icon: Icons.table_chart_outlined,
+                        color: AsgColors.brandPrimary,
+                        backgroundColor: AsgColors.surfaceBlue,
+                        surfaceColor: AsgColors.surfaceTintBlue,
+                        containerSize: 32,
+                        iconSize: 16,
+                      ),
+                    ),
+                    const SizedBox(width: AsgSpacing.sm),
+                    const Expanded(
+                      child: ExcludeSemantics(
+                        child: Text(
+                          'Consultar datos históricos',
+                          softWrap: true,
+                          style: TextStyle(
+                            color: AsgColors.brandPrimary,
+                            fontSize: AsgTypography.bodySecondarySize,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AsgSpacing.sm),
+                    ExcludeSemantics(
+                      child: Icon(
+                        expanded
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        color: AsgColors.brandPrimary,
+                        size: 20,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (expanded) ...[
+          const SizedBox(height: AsgSpacing.md),
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AsgRadii.sm),
+              border: Border.all(color: AsgColors.divider),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AsgSpacing.md,
+                    vertical: 10,
+                  ),
+                  decoration: const BoxDecoration(
+                    color: AsgColors.surfaceTintBlue,
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(AsgRadii.sm - 1),
+                    ),
+                  ),
+                  child: const Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: Text(
+                          'Fecha',
+                          style: TextStyle(
+                            color: AsgColors.textMuted,
+                            fontSize: AsgTypography.bodySecondarySize,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          'Puntuación',
+                          textAlign: TextAlign.end,
+                          style: TextStyle(
+                            color: AsgColors.textMuted,
+                            fontSize: AsgTypography.bodySecondarySize,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                for (var i = 0; i < newestFirstPoints.length; i++)
+                  Builder(
+                    builder: (context) {
+                      final point = newestFirstPoints[i];
+                      final hasDuplicateDate =
+                          (timestampCounts[point
+                                  .utcDate
+                                  .millisecondsSinceEpoch] ??
+                              0) >
+                          1;
+                      final dateLabel =
+                          hasDuplicateDate
+                              ? '${dateFmt.format(point.utcDate)} (#${point.evaluationId})'
+                              : dateFmt.format(point.utcDate);
+                      final double? score =
+                          scope == HistoryChartScope.singleAmbit &&
+                                  targetAmbitId != null
+                              ? point.ambitScoresById[targetAmbitId!]
+                              : point.globalScore;
+                      final scoreLabel =
+                          score != null
+                              ? '${score.toStringAsFixed(1)} / 10'
+                              : 'N/D';
+                      final methVer = point.methodologyVersion?.trim();
+                      final methLabel =
+                          methVer != null && methVer.isNotEmpty
+                              ? 'Metodología $methVer'
+                              : point.methodologyId != null
+                              ? 'Metodología #${point.methodologyId}'
+                              : null;
+
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AsgSpacing.md,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          border:
+                              i == newestFirstPoints.length - 1
+                                  ? null
+                                  : const Border(
+                                    bottom: BorderSide(
+                                      color: AsgColors.divider,
+                                    ),
+                                  ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(
+                                  flex: 3,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        dateLabel,
+                                        style: const TextStyle(
+                                          color: AsgColors.brandPrimary,
+                                          fontSize:
+                                              AsgTypography.bodySecondarySize,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      if (hasIncompatibleMethodologies &&
+                                          methLabel != null)
+                                        Text(
+                                          methLabel,
+                                          style: const TextStyle(
+                                            color: AsgColors.textMuted,
+                                            fontSize: 11.5,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: AsgSpacing.sm),
+                                Expanded(
+                                  flex: 2,
+                                  child: Text(
+                                    scoreLabel,
+                                    textAlign: TextAlign.end,
+                                    style: const TextStyle(
+                                      color: AsgColors.brandPrimary,
+                                      fontSize: AsgTypography.bodySecondarySize,
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (onOpenEvaluation != null) ...[
+                              const SizedBox(height: 4),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(
+                                      0,
+                                      AsgInteraction.minTouchTarget,
+                                    ),
+                                  ),
+                                  onPressed:
+                                      () =>
+                                          onOpenEvaluation!(point.evaluationId),
+                                  icon: const Icon(
+                                    Icons.visibility_outlined,
+                                    size: 16,
+                                  ),
+                                  label: const Text('Ver detalle'),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

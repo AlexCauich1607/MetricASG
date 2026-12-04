@@ -11,6 +11,7 @@ import 'package:metric_asg/core/network/api_exception.dart';
 import 'package:metric_asg/core/session/auth_state.dart';
 import 'package:metric_asg/core/session/company_context.dart';
 import 'package:metric_asg/core/session/session_store.dart';
+import 'package:metric_asg/core/widgets/asg_design_system.dart';
 import 'package:metric_asg/features/analysis/data/analysis_repository.dart';
 import 'package:metric_asg/features/analysis/models/analysis_models.dart';
 import 'package:metric_asg/features/analysis/models/evaluation_result.dart';
@@ -347,17 +348,23 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Resultados · Plenumsoft'), findsOneWidget);
-        expect(find.text('Madurez: Consolidado'), findsOneWidget);
-        expect(find.text('8.4 / 10'), findsOneWidget);
-        expect(find.text('Ambiental'), findsOneWidget);
+        expect(find.text('Resultados de tu evaluación ASG'), findsOneWidget);
+        expect(find.text('Plenumsoft'), findsWidgets);
         await tester.scrollUntilVisible(
-          find.text('Mayor fortaleza'),
+          find.text('Consolidado'),
           200,
           scrollable: find.byType(Scrollable).last,
         );
-        expect(find.text('Mayor fortaleza'), findsOneWidget);
-        expect(find.text('Oportunidad prioritaria'), findsOneWidget);
+        expect(find.text('Consolidado'), findsOneWidget);
+        expect(find.text('8.4'), findsWidgets);
+        expect(find.text('Ambiental'), findsWidgets);
+        await tester.scrollUntilVisible(
+          find.text('Mayor puntuación'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        expect(find.text('Mayor puntuación'), findsOneWidget);
+        expect(find.text('Menor puntuación'), findsOneWidget);
         expect(find.textContaining('Ambiental (9.0/10)'), findsOneWidget);
         expect(find.textContaining('Social (7.8/10)'), findsOneWidget);
       },
@@ -401,8 +408,20 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('0.0 / 10'), findsOneWidget);
-        expect(find.text('Madurez: No disponible'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('0.0'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        expect(find.text('0.0'), findsWidgets);
+        expect(find.text('No disponible'), findsWidgets);
+        await tester.scrollUntilVisible(
+          find.text(
+            'Madurez oficial del servidor no disponible para esta evaluación.',
+          ),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
         expect(
           find.text(
             'Madurez oficial del servidor no disponible para esta evaluación.',
@@ -410,7 +429,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining('N/D'), findsWidgets);
-        // Only 1 valid score (0.0) -> neutral pill, NO Mayor fortaleza / Oportunidad.
+        // Only 1 valid score (0.0) -> neutral summary, NO Mayor puntuación / Menor puntuación.
         await tester.scrollUntilVisible(
           find.text('Único ámbito con puntuación'),
           200,
@@ -418,8 +437,8 @@ void main() {
         );
         expect(find.text('Único ámbito con puntuación'), findsOneWidget);
         expect(find.textContaining('Ambiental (0.0/10)'), findsOneWidget);
-        expect(find.text('Mayor fortaleza'), findsNothing);
-        expect(find.text('Oportunidad prioritaria'), findsNothing);
+        expect(find.text('Mayor puntuación'), findsNothing);
+        expect(find.text('Menor puntuación'), findsNothing);
       },
     );
 
@@ -587,32 +606,55 @@ void main() {
         await tester.pumpAndSettle();
 
         // Trigger AI explanation on eval 42.
-        final aiBtn = find.text('Generar resumen IA');
+        final aiBtn = find.text('Generar interpretación');
         await tester.scrollUntilVisible(
           aiBtn,
           200,
           scrollable: find.byType(Scrollable).last,
         );
-        await tester.drag(find.byType(Scrollable).last, const Offset(0, -120));
+        await tester.ensureVisible(aiBtn);
         await tester.pumpAndSettle();
         await tester.tap(aiBtn);
         await tester.pump();
         expect(find.text('Generando interpretación...'), findsOneWidget);
 
-        // Switch evaluation to 41 via AsgSelectField while AI is pending.
-        final dropdown = find.byType(DropdownButtonFormField<int?>);
+        // Switch evaluation to 41 via Evolución -> Consultar datos históricos -> Ver detalle while AI is pending.
+        await tester.tap(find.text('Evolución'));
+        await tester.pumpAndSettle();
+        final toggle = find.text('Consultar datos históricos');
         await tester.scrollUntilVisible(
-          dropdown,
+          toggle,
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.ensureVisible(toggle.first);
+        await tester.pumpAndSettle();
+        await tester.tap(toggle.first);
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('01/08/2025'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        final detailBtn = find.text('Ver detalle').last;
+        await tester.ensureVisible(detailBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(detailBtn);
+        await tester.pumpAndSettle();
+
+        await tester.scrollUntilVisible(
+          find.text('EVALUACIÓN HISTÓRICA ASG'),
           -200,
           scrollable: find.byType(Scrollable).last,
         );
-        await tester.ensureVisible(dropdown);
-        await tester.tap(dropdown);
-        await tester.pumpAndSettle();
-        await tester.tap(find.textContaining('01/08/2025').last);
-        await tester.pumpAndSettle();
-
-        expect(find.text('5.0 / 10'), findsOneWidget);
+        expect(find.text('EVALUACIÓN HISTÓRICA ASG'), findsOneWidget);
+        expect(find.text('Volver a la última evaluación'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('5.0'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        expect(find.text('5.0'), findsWidgets);
 
         // Complete late AI response for eval 42 -> must be discarded!
         aiCompleter.complete(
@@ -626,11 +668,11 @@ void main() {
 
         expect(find.text('RESPUESTA OBSOLETA EVAL 42'), findsNothing);
         await tester.scrollUntilVisible(
-          find.text('Generar resumen IA'),
+          find.text('Generar interpretación'),
           200,
           scrollable: find.byType(Scrollable).last,
         );
-        expect(find.text('Generar resumen IA'), findsOneWidget);
+        expect(find.text('Generar interpretación'), findsOneWidget);
       },
     );
 
@@ -699,23 +741,42 @@ void main() {
         await tester.pumpAndSettle();
 
         // Start PDF download & file evidence download on company 10.
-        await tester.tap(find.text('Descargar reporte PDF'));
+        final pdfBtn = find.text('Descargar reporte ASG');
+        await tester.ensureVisible(pdfBtn);
+        await tester.pumpAndSettle();
+        expect(pdfBtn.hitTestable(), findsOneWidget);
+
+        await tester.tap(pdfBtn);
         await tester.pump();
+
+        // Confirm that the pending PDF operation actually started.
+        expect(anRepo.nextPdfCompleter, isNull);
+        expect(pdfCompleter.isCompleted, isFalse);
+
         final openEvBtn = find.byTooltip('Abrir');
         await tester.scrollUntilVisible(
           openEvBtn,
           200,
           scrollable: find.byType(Scrollable).last,
         );
-        await tester.drag(find.byType(Scrollable).last, const Offset(0, -120));
-        await tester.pumpAndSettle();
+        await tester.ensureVisible(openEvBtn);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(openEvBtn.hitTestable(), findsOneWidget);
         await tester.tap(openEvBtn);
         await tester.pump();
+
+        // Confirm that the pending evidence operation actually started.
+        expect(evRepo.nextDownloadCompleter, isNull);
+        expect(evCompleter.isCompleted, isFalse);
+        expect(pdfCompleter.isCompleted, isFalse);
+        expect(openedPaths, isEmpty);
 
         // Switch company to 20 while both downloads are pending.
         companyNotifier.selectCompanyForTest(20);
         await tester.pumpAndSettle();
-        expect(find.text('Resultados · BioEnergía'), findsOneWidget);
+        expect(find.text('BioEnergía'), findsWidgets);
 
         // Resolve obsolete downloads -> openFileHandler must NEVER be called.
         pdfCompleter.complete(File('obsolete_report.pdf'));
@@ -764,7 +825,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Descargar reporte PDF'));
+        await tester.tap(find.text('Descargar reporte ASG'));
         await tester.pump();
 
         // Session logout mid-request.
@@ -836,24 +897,24 @@ void main() {
         await tester.pumpAndSettle();
 
         // PDF error -> button re-enabled.
-        await tester.tap(find.text('Descargar reporte PDF'));
+        await tester.tap(find.text('Descargar reporte ASG'));
         await tester.pumpAndSettle();
         expect(find.text('Error PDF temporal'), findsOneWidget);
-        expect(find.text('Descargar reporte PDF'), findsOneWidget);
+        expect(find.text('Descargar reporte ASG'), findsOneWidget);
 
         // AI error -> error message shown and button re-enabled.
-        final aiBtn = find.text('Generar resumen IA');
+        final aiBtn = find.text('Generar interpretación');
         await tester.scrollUntilVisible(
           aiBtn,
           200,
           scrollable: find.byType(Scrollable).last,
         );
-        await tester.drag(find.byType(Scrollable).last, const Offset(0, -120));
+        await tester.ensureVisible(aiBtn);
         await tester.pumpAndSettle();
         await tester.tap(aiBtn);
         await tester.pumpAndSettle();
         expect(find.text('Error IA temporal'), findsOneWidget);
-        expect(find.text('Generar resumen IA'), findsOneWidget);
+        expect(find.text('Generar interpretación'), findsOneWidget);
 
         // Retry AI succeeds cleanly.
         await tester.tap(aiBtn);
@@ -920,18 +981,15 @@ void main() {
           await tester.pumpAndSettle();
 
           // Start PDF & AI on company 10.
-          await tester.tap(find.text('Descargar reporte PDF'));
+          await tester.tap(find.text('Descargar reporte ASG'));
           await tester.pump();
-          final aiBtn = find.text('Generar resumen IA');
+          final aiBtn = find.text('Generar interpretación');
           await tester.scrollUntilVisible(
             aiBtn,
             200,
             scrollable: find.byType(Scrollable).last,
           );
-          await tester.drag(
-            find.byType(Scrollable).last,
-            const Offset(0, -120),
-          );
+          await tester.ensureVisible(aiBtn);
           await tester.pumpAndSettle();
           await tester.tap(aiBtn);
           await tester.pump();
@@ -957,13 +1015,13 @@ void main() {
           final pdfCompleter2 = Completer<File>();
           anRepo.nextPdfCompleter = pdfCompleter2;
           await tester.scrollUntilVisible(
-            find.text('Descargar reporte PDF'),
+            find.text('Descargar reporte ASG'),
             -200,
             scrollable: find.byType(Scrollable).last,
           );
           await tester.drag(find.byType(Scrollable).last, const Offset(0, 120));
           await tester.pumpAndSettle();
-          await tester.tap(find.text('Descargar reporte PDF'));
+          await tester.tap(find.text('Descargar reporte ASG'));
           await tester.pump();
 
           apiClient.bumpGeneration();
@@ -1047,16 +1105,13 @@ void main() {
           await tester.pumpAndSettle();
 
           // Generate AI on eval 42.
-          final aiBtn = find.text('Generar resumen IA');
+          final aiBtn = find.text('Generar interpretación');
           await tester.scrollUntilVisible(
             aiBtn,
             200,
             scrollable: find.byType(Scrollable).last,
           );
-          await tester.drag(
-            find.byType(Scrollable).last,
-            const Offset(0, -120),
-          );
+          await tester.ensureVisible(aiBtn);
           await tester.pumpAndSettle();
           await tester.tap(aiBtn);
           await tester.pumpAndSettle();
@@ -1093,7 +1148,7 @@ void main() {
             find.text('Explicación oficial para evaluación 42'),
             findsNothing,
           );
-          expect(find.text('Generar resumen IA'), findsOneWidget);
+          expect(find.text('Generar interpretación'), findsOneWidget);
         },
       );
 
@@ -1187,7 +1242,7 @@ void main() {
           await tester.pumpAndSettle();
 
           // L: Start PDF download -> stays busy while local open is pending!
-          await tester.tap(find.text('Descargar reporte PDF'));
+          await tester.tap(find.text('Descargar reporte ASG'));
           await tester.pump();
           expect(find.text('Descargando reporte...'), findsOneWidget);
           expect(openCalls, 1);
@@ -1208,7 +1263,7 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(find.text('Sin visor PDF instalado'), findsOneWidget);
-          expect(find.text('Descargar reporte PDF'), findsOneWidget);
+          expect(find.text('Descargar reporte ASG'), findsOneWidget);
 
           // AUD-M11-16: grouped indicator vs unassociated, and unwrapped long title.
           await tester.scrollUntilVisible(
@@ -1371,13 +1426,13 @@ void main() {
 
               // Verify 48dp PDF button.
               await tester.scrollUntilVisible(
-                find.text('Descargar reporte PDF'),
+                find.text('Descargar reporte ASG'),
                 120,
                 scrollable: find.byType(Scrollable).last,
               );
               final pdfButtonSize = tester.getSize(
                 find.ancestor(
-                  of: find.text('Descargar reporte PDF'),
+                  of: find.text('Descargar reporte ASG'),
                   matching: find.byWidgetPredicate(
                     (w) => w is ButtonStyleButton,
                   ),
@@ -1385,15 +1440,19 @@ void main() {
               );
               expect(pdfButtonSize.height, greaterThanOrEqualTo(48.0));
 
-              // Expand first ambit to verify long component/indicator names & 0.0 vs N/D.
+              // Tap first ambit card to open detail sheet and verify long component/indicator names & 0.0 vs N/D.
+              final ambientalCardTitle = find.descendant(
+                of: find.byType(AsgAmbitMetricCard),
+                matching: find.text('Ambiental'),
+              );
               await tester.scrollUntilVisible(
-                find.text('Ambiental'),
+                ambientalCardTitle,
                 120,
                 scrollable: find.byType(Scrollable).last,
               );
-              await tester.ensureVisible(find.text('Ambiental'));
+              await tester.ensureVisible(ambientalCardTitle);
               await tester.pumpAndSettle();
-              await tester.tap(find.text('Ambiental'));
+              await tester.tap(ambientalCardTitle);
               await tester.pumpAndSettle();
               expect(tester.takeException(), isNull);
               expect(
@@ -1405,8 +1464,18 @@ void main() {
               expect(find.text('0.0/10'), findsOneWidget);
               expect(find.text('N/D'), findsWidgets);
 
+              // Close ambit detail sheet before continuing scroll on Resultados.
+              Navigator.of(
+                tester.element(
+                  find.text(
+                    'Gestión integral de eficiencia energética y descarbonización',
+                  ),
+                ),
+              ).pop();
+              await tester.pumpAndSettle();
+
               // Scroll to AI button and check >= 48dp.
-              final aiBtn = find.text('Generar resumen IA');
+              final aiBtn = find.text('Generar interpretación');
               await tester.scrollUntilVisible(
                 aiBtn,
                 160,
@@ -1563,13 +1632,13 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.scrollUntilVisible(
-          find.text('Generar resumen IA'),
+          find.text('Generar interpretación'),
           160,
           scrollable: find.byType(Scrollable).last,
         );
-        await tester.ensureVisible(find.text('Generar resumen IA'));
+        await tester.ensureVisible(find.text('Generar interpretación'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Generar resumen IA'));
+        await tester.tap(find.text('Generar interpretación'));
         await tester.pumpAndSettle();
         expect(
           find.text('Explicación oficial para evaluación 42'),
@@ -1620,13 +1689,13 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.scrollUntilVisible(
-          find.text('Descargar reporte PDF'),
+          find.text('Descargar reporte ASG'),
           120,
           scrollable: find.byType(Scrollable).last,
         );
-        await tester.ensureVisible(find.text('Descargar reporte PDF'));
+        await tester.ensureVisible(find.text('Descargar reporte ASG'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Descargar reporte PDF'));
+        await tester.tap(find.text('Descargar reporte ASG'));
         await tester.pump();
         expect(find.text('Descargando reporte...'), findsOneWidget);
 
@@ -1637,7 +1706,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Descargando reporte...'), findsNothing);
-        expect(find.text('Descargar reporte PDF'), findsOneWidget);
+        expect(find.text('Descargar reporte ASG'), findsOneWidget);
       },
     );
   });
@@ -1695,13 +1764,13 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.scrollUntilVisible(
-          find.text('Generar resumen IA'),
+          find.text('Generar interpretación'),
           160,
           scrollable: find.byType(Scrollable).last,
         );
-        await tester.ensureVisible(find.text('Generar resumen IA'));
+        await tester.ensureVisible(find.text('Generar interpretación'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Generar resumen IA'));
+        await tester.tap(find.text('Generar interpretación'));
         await tester.pump();
         expect(find.text('Generando interpretación...'), findsOneWidget);
 
@@ -1727,7 +1796,7 @@ void main() {
 
         expect(find.text('Explicación obsoleta 42'), findsNothing);
         expect(find.text('Generando interpretación...'), findsNothing);
-        expect(find.text('Generar resumen IA'), findsOneWidget);
+        expect(find.text('Generar interpretación'), findsOneWidget);
       },
     );
 
@@ -1784,13 +1853,13 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.scrollUntilVisible(
-          find.text('Generar resumen IA'),
+          find.text('Generar interpretación'),
           160,
           scrollable: find.byType(Scrollable).last,
         );
-        await tester.ensureVisible(find.text('Generar resumen IA'));
+        await tester.ensureVisible(find.text('Generar interpretación'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Generar resumen IA'));
+        await tester.tap(find.text('Generar interpretación'));
         await tester.pump();
 
         final container = ProviderScope.containerOf(
@@ -1816,13 +1885,13 @@ void main() {
 
         expect(find.text('Explicación tardía tras null'), findsNothing);
         await tester.scrollUntilVisible(
-          find.text('Generar resumen IA'),
+          find.text('Generar interpretación'),
           160,
           scrollable: find.byType(Scrollable).last,
         );
-        await tester.ensureVisible(find.text('Generar resumen IA'));
+        await tester.ensureVisible(find.text('Generar interpretación'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Generar resumen IA'));
+        await tester.tap(find.text('Generar interpretación'));
         await tester.pumpAndSettle();
         expect(
           find.text('Explicación oficial para evaluación 42'),
@@ -1860,13 +1929,13 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.scrollUntilVisible(
-          find.text('Descargar reporte PDF'),
+          find.text('Descargar reporte ASG'),
           120,
           scrollable: find.byType(Scrollable).last,
         );
-        await tester.ensureVisible(find.text('Descargar reporte PDF'));
+        await tester.ensureVisible(find.text('Descargar reporte ASG'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Descargar reporte PDF'));
+        await tester.tap(find.text('Descargar reporte ASG'));
         await tester.pump();
         expect(find.text('Descargando reporte...'), findsOneWidget);
 
@@ -1878,13 +1947,13 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.scrollUntilVisible(
-          find.text('Descargar reporte PDF'),
+          find.text('Descargar reporte ASG'),
           120,
           scrollable: find.byType(Scrollable).last,
         );
-        await tester.ensureVisible(find.text('Descargar reporte PDF'));
+        await tester.ensureVisible(find.text('Descargar reporte ASG'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Descargar reporte PDF'));
+        await tester.tap(find.text('Descargar reporte ASG'));
         await tester.pump();
         expect(find.text('Descargando reporte...'), findsOneWidget);
 
@@ -1926,13 +1995,13 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.scrollUntilVisible(
-          find.text('Generar resumen IA'),
+          find.text('Generar interpretación'),
           160,
           scrollable: find.byType(Scrollable).last,
         );
-        await tester.ensureVisible(find.text('Generar resumen IA'));
+        await tester.ensureVisible(find.text('Generar interpretación'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Generar resumen IA'));
+        await tester.tap(find.text('Generar interpretación'));
         await tester.pump();
 
         companyNotifier!.selectCompanyForTest(20);
@@ -1942,13 +2011,13 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.scrollUntilVisible(
-          find.text('Generar resumen IA'),
+          find.text('Generar interpretación'),
           160,
           scrollable: find.byType(Scrollable).last,
         );
-        await tester.ensureVisible(find.text('Generar resumen IA'));
+        await tester.ensureVisible(find.text('Generar interpretación'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Generar resumen IA'));
+        await tester.tap(find.text('Generar interpretación'));
         await tester.pump();
         expect(find.text('Generando interpretación...'), findsOneWidget);
 
@@ -2000,18 +2069,18 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
-        find.text('Descargar reporte PDF'),
+        find.text('Descargar reporte ASG'),
         120,
         scrollable: find.byType(Scrollable).last,
       );
-      await tester.ensureVisible(find.text('Descargar reporte PDF'));
+      await tester.ensureVisible(find.text('Descargar reporte ASG'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Descargar reporte PDF'));
+      await tester.tap(find.text('Descargar reporte ASG'));
       await tester.pumpAndSettle();
       expect(find.text('Error temporal generando PDF'), findsOneWidget);
       expect(openedPaths, isEmpty);
 
-      await tester.tap(find.text('Descargar reporte PDF'));
+      await tester.tap(find.text('Descargar reporte ASG'));
       await tester.pumpAndSettle();
       expect(openedPaths, <String>['fake_report_42.pdf']);
     });

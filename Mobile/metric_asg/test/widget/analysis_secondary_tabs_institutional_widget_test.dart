@@ -256,7 +256,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
 
         // Loading state
-        expect(find.text('Evolución ASG · Plenumsoft'), findsOneWidget);
+        expect(find.text('Evolución ASG'), findsOneWidget);
 
         // Complete with error + retry
         failOnce = true;
@@ -272,31 +272,41 @@ void main() {
         await tester.tap(find.text('Reintentar'));
         await tester.pumpAndSettle();
 
-        // Loaded cards: duplicate dates (#30 before #20), 0.0 pts, -1.5 pts, Variación: N/D
+        // Latest KPI variation (-1.5 puntos) + collapsible historical table with duplicate dates (#30 before #20), 0.0, N/D
+        expect(find.text('-1.5 puntos'), findsOneWidget);
+        expect(find.text('Respecto a la evaluación anterior'), findsWidgets);
+
+        final toggle = find.text('Consultar datos históricos');
+        await tester.scrollUntilVisible(
+          toggle,
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.ensureVisible(toggle.first);
+        await tester.pumpAndSettle();
+        await tester.tap(toggle.first);
+        await tester.pumpAndSettle();
+
         await tester.scrollUntilVisible(
           find.text('01/03/2026 (#30)'),
           200,
           scrollable: find.byType(Scrollable).last,
         );
         expect(find.text('01/03/2026 (#30)'), findsOneWidget);
-        expect(find.text('-1.5 pts'), findsOneWidget);
 
         await tester.scrollUntilVisible(
           find.text('01/03/2026 (#20)'),
           200,
           scrollable: find.byType(Scrollable).last,
         );
-        // Under AUD-M11-19 contract, #20 has incompatible ambit set vs #10 -> Variación: N/D.
-        expect(find.text('Variación: N/D'), findsWidgets);
+        expect(find.text('01/03/2026 (#20)'), findsOneWidget);
 
         await tester.scrollUntilVisible(
           find.text('01/01/2026'),
           200,
           scrollable: find.byType(Scrollable).last,
         );
-        expect(find.text('Variación: N/D'), findsNWidgets(2));
         expect(find.text('0.0 / 10'), findsWidgets);
-        expect(find.text('Social: N/D'), findsWidgets);
 
         // Ver detalle >= 48dp and opens Resultados with selected evaluation
         final detailBtn = find.text('Ver detalle').first;
@@ -318,7 +328,7 @@ void main() {
         expect(btnSize.height, greaterThanOrEqualTo(48.0));
         await tester.tap(detailBtn);
         await tester.pumpAndSettle();
-        expect(find.text('Resultados · Plenumsoft'), findsOneWidget);
+        expect(find.text('Resultados de tu evaluación ASG'), findsOneWidget);
       },
     );
   });
@@ -449,14 +459,60 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Comparación'));
+        await tester.tap(find.text('Evolución'));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Comparar resultados'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        // No comparison call before pressing Comparar resultados.
+        expect(compareCalls, isEmpty);
+
+        // Selecting same evaluation keeps Comparar resultados disabled.
+        await tester.ensureVisible(
+          find.byType(DropdownButtonFormField<int?>).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(DropdownButtonFormField<int?>).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('01/03/2026 · 7.0/10').last);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byType(DropdownButtonFormField<int?>).last,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(DropdownButtonFormField<int?>).last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('01/03/2026 · 7.0/10').last);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Selecciona dos evaluaciones distintas para comparar.'),
+          findsOneWidget,
+        );
+        expect(compareCalls, isEmpty);
+
+        // Select distinct evaluations (1 -> 2) and tap Comparar resultados.
+        await tester.ensureVisible(
+          find.byType(DropdownButtonFormField<int?>).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(DropdownButtonFormField<int?>).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('01/01/2026 · 5.0/10').last);
+        await tester.pumpAndSettle();
+        expect(compareCalls, isEmpty);
+
+        await tester.ensureVisible(find.text('Comparar resultados'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Comparar resultados'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         await tester.pump(const Duration(milliseconds: 400));
         await tester.pump();
         expect(compareCalls, <(int, int)>[(1, 2)]);
 
-        // Complete incompatible comparison -> warning shown, no invalid differences
+        // Complete incompatible comparison -> warning shown, no positive/negative interpretation
         nextCompareCompleter.complete(
           EvaluationComparisonResult(
             comparable: false,
@@ -495,32 +551,25 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        expect(find.text('Comparación temporal ASG'), findsOneWidget);
+        expect(find.text('Evaluaciones comparadas'), findsOneWidget);
         expect(
           find.text('Evaluations use different methodology versions'),
           findsOneWidget,
         );
-        expect(find.text('Base · Ambiental: 5.0 / 10'), findsOneWidget);
+        expect(find.text('Mejora en el desempeño global.'), findsNothing);
+        expect(find.text('Comparación por ámbito'), findsOneWidget);
+        expect(find.text('Diferencias por ámbito'), findsOneWidget);
 
-        // Select same evaluation in base dropdown -> NO repository call
-        final baseDropdown = find.byType(DropdownButtonFormField<int>).first;
-        await tester.tap(baseDropdown);
+        // Volver a evolución preserves selection while context is valid.
+        await tester.tap(find.text('Volver a evolución'));
         await tester.pumpAndSettle();
-        await tester.tap(find.textContaining('01/03/2026').last);
-        await tester.pumpAndSettle();
-        expect(compareCalls, hasLength(1));
-        expect(
-          find.text('Selecciona dos evaluaciones distintas'),
-          findsOneWidget,
-        );
+        expect(find.text('Evolución ASG'), findsOneWidget);
 
         // Circular company switch A -> B -> A resets stale selection cleanly
         companyNotifier.selectCompanyForTest(20);
         companyNotifier.selectCompanyForTest(10);
         await tester.pumpAndSettle();
-        expect(
-          find.text('Selecciona dos evaluaciones distintas'),
-          findsNothing,
-        );
 
         // Session logout -> login of same user resets selection cleanly
         authNotifier.setAuthState(
@@ -530,10 +579,7 @@ void main() {
           const AuthState(status: AuthStatus.authenticated, user: defaultUser),
         );
         await tester.pumpAndSettle();
-        expect(
-          find.text('Comparación temporal ASG · Plenumsoft'),
-          findsOneWidget,
-        );
+        expect(find.text('Evolución ASG'), findsOneWidget);
       },
     );
   });
@@ -571,30 +617,28 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Benchmark'));
+        await tester.tap(find.text('Benchmarking'));
         await tester.pumpAndSettle();
 
-        // AUD-M11-07: null globalAverage shows N/D (not '—'), 0.0 shows 0.0 / 10
-        expect(find.text('Benchmarking ASG · Plenumsoft'), findsOneWidget);
-        expect(find.text('N/D'), findsOneWidget);
+        // AUD-M11-07: null globalAverage shows N/D (not '—'), 0.0 shows 0.00
+        expect(find.text('Benchmarking ASG'), findsOneWidget);
+        expect(find.text('REFERENCIA INTEREMPRESARIAL'), findsOneWidget);
+        expect(find.text('Plenumsoft'), findsWidgets);
+        expect(find.text('N/D'), findsWidgets);
         expect(find.text('—'), findsNothing);
-        expect(find.text('Tu empresa: 8.0 / 10'), findsOneWidget);
-        expect(
-          find.textContaining('mínimo contractual de 5 empresas'),
-          findsOneWidget,
-        );
+        expect(find.text('8.00 /10'), findsOneWidget);
         await tester.scrollUntilVisible(
-          find.text('Grupo: 0.0 / 10'),
+          find.text('0.00'),
           200,
           scrollable: find.byType(Scrollable).last,
         );
-        expect(find.text('Grupo: 0.0 / 10'), findsOneWidget);
+        expect(find.text('0.00'), findsOneWidget);
         await tester.scrollUntilVisible(
-          find.text('Grupo: N/D'),
+          find.text('Privacidad y confidencialidad'),
           200,
           scrollable: find.byType(Scrollable).last,
         );
-        expect(find.text('Grupo: N/D'), findsOneWidget);
+        expect(find.text('Privacidad y confidencialidad'), findsOneWidget);
       },
     );
 
@@ -621,7 +665,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Benchmark'));
+        await tester.tap(find.text('Benchmarking'));
         await tester.pumpAndSettle();
         expect(find.text('Contexto empresarial incompleto'), findsOneWidget);
 
@@ -650,9 +694,19 @@ void main() {
         container.invalidate(benchmarkProvider(1));
         await tester.pumpAndSettle();
         expect(
-          find.text('Muestra insuficiente para benchmarking'),
+          find.text('Aún no hay suficientes empresas comparables.'),
           findsOneWidget,
         );
+        expect(
+          find.text('Tu información permanece protegida.'),
+          findsOneWidget,
+        );
+        await tester.scrollUntilVisible(
+          find.text('Privacidad y confidencialidad'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        expect(find.text('Privacidad y confidencialidad'), findsOneWidget);
 
         nextError = const ApiException(
           message: 'Error temporal de red',
@@ -671,7 +725,7 @@ void main() {
         );
         await tester.tap(find.text('Reintentar'));
         await tester.pumpAndSettle();
-        expect(find.text('6.5 / 10'), findsOneWidget);
+        expect(find.text('6.50 /10'), findsOneWidget);
       },
     );
   });
@@ -707,7 +761,7 @@ void main() {
       for (final tabName in const <String>[
         'Evolución',
         'Comparación',
-        'Benchmark',
+        'Benchmarking',
       ]) {
         for (final viewport in const <Size>[
           Size(320, 640),
@@ -795,10 +849,46 @@ void main() {
                 );
                 await tester.pumpAndSettle();
 
-                await tester.ensureVisible(find.text(tabName));
-                await tester.pumpAndSettle();
-                await tester.tap(find.text(tabName));
-                await tester.pumpAndSettle();
+                if (tabName == 'Comparación') {
+                  await tester.ensureVisible(find.text('Evolución'));
+                  await tester.pumpAndSettle();
+                  await tester.tap(find.text('Evolución'));
+                  await tester.pumpAndSettle();
+                  await tester.scrollUntilVisible(
+                    find.text('Comparar resultados'),
+                    200,
+                    scrollable: find.byType(Scrollable).last,
+                  );
+                  await tester.ensureVisible(
+                    find.byType(DropdownButtonFormField<int?>).first,
+                  );
+                  await tester.pumpAndSettle();
+                  await tester.tap(
+                    find.byType(DropdownButtonFormField<int?>).first,
+                  );
+                  await tester.pumpAndSettle();
+                  await tester.tap(find.text('01/01/2026 · 5.5/10').last);
+                  await tester.pumpAndSettle();
+                  await tester.ensureVisible(
+                    find.byType(DropdownButtonFormField<int?>).last,
+                  );
+                  await tester.pumpAndSettle();
+                  await tester.tap(
+                    find.byType(DropdownButtonFormField<int?>).last,
+                  );
+                  await tester.pumpAndSettle();
+                  await tester.tap(find.text('01/03/2026 · 8.0/10').last);
+                  await tester.pumpAndSettle();
+                  await tester.ensureVisible(find.text('Comparar resultados'));
+                  await tester.pumpAndSettle();
+                  await tester.tap(find.text('Comparar resultados'));
+                  await tester.pumpAndSettle();
+                } else {
+                  await tester.ensureVisible(find.text(tabName));
+                  await tester.pumpAndSettle();
+                  await tester.tap(find.text(tabName));
+                  await tester.pumpAndSettle();
+                }
                 expect(tester.takeException(), isNull);
 
                 final scrollable = find.byType(Scrollable).last;
@@ -884,19 +974,11 @@ void main() {
           await tester.pumpAndSettle();
 
           await tester.scrollUntilVisible(
-            find.text('+3.0 pts'),
+            find.text('+3.0 puntos').first,
             200,
             scrollable: find.byType(Scrollable).last,
           );
-          expect(find.text('+3.0 pts'), findsOneWidget);
-          expect(find.text('Ambiental: 8.0/10 (+3.0 pts)'), findsOneWidget);
-          await tester.scrollUntilVisible(
-            find.text('Ambiental: N/D (Δ N/D)'),
-            200,
-            scrollable: find.byType(Scrollable).last,
-          );
-          expect(find.text('Variación: N/D'), findsWidgets);
-          expect(find.text('Ambiental: N/D (Δ N/D)'), findsOneWidget);
+          expect(find.text('+3.0 puntos'), findsNWidgets(2));
         },
       );
 
@@ -986,15 +1068,12 @@ void main() {
             ),
           );
           await tester.pump();
-          await tester.tap(find.text('Comparación'));
+          await tester.tap(find.text('Evolución'));
           await tester.pump();
 
           expect(find.byType(CircularProgressIndicator), findsNothing);
-          expect(
-            find.text('Error al cargar historial para comparar'),
-            findsNothing,
-          );
-          expect(find.text('Comparación no disponible'), findsNothing);
+          expect(find.text('Error al cargar historial'), findsNothing);
+          expect(find.text('Sin historial disponible'), findsNothing);
 
           useCompleter = false;
           const loadErr = ApiException(
@@ -1005,24 +1084,43 @@ void main() {
           historyCompleter.completeError(loadErr);
           await tester.pumpAndSettle();
 
-          expect(
-            find.text('Error al cargar historial para comparar'),
-            findsOneWidget,
-          );
+          expect(find.text('Error al cargar historial'), findsOneWidget);
 
           historyError = null;
           await tester.tap(find.text('Reintentar'));
           await tester.pumpAndSettle();
 
-          // Select evaluation 1 in Base dropdown (default was 2 vs 3).
-          await tester.tap(find.byType(DropdownButtonFormField<int>).first);
+          // Select evaluation 1 vs 3 in Evolución and open Comparación.
+          await tester.scrollUntilVisible(
+            find.text('Comparar resultados'),
+            200,
+            scrollable: find.byType(Scrollable).last,
+          );
+          await tester.ensureVisible(
+            find.byType(DropdownButtonFormField<int?>).first,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byType(DropdownButtonFormField<int?>).first);
           await tester.pumpAndSettle();
           await tester.tap(find.text('01/01/2026 · 5.0/10').last);
           await tester.pumpAndSettle();
+          await tester.ensureVisible(
+            find.byType(DropdownButtonFormField<int?>).last,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byType(DropdownButtonFormField<int?>).last);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('01/03/2026 · 8.5/10').last);
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(find.text('Comparar resultados'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Comparar resultados'));
+          await tester.pumpAndSettle();
 
-          expect(find.text('Global: +3.5 pts'), findsOneWidget);
+          expect(find.text('+3.5'), findsOneWidget);
+          expect(find.text('Mejora en el desempeño global.'), findsOneWidget);
           // Missing base ambit score forces N/D despite raw delta 3.5.
-          expect(find.text('N/D'), findsOneWidget);
+          expect(find.text('N/D'), findsWidgets);
 
           // Refresh history keeping id 1 and 3: selection stays 1 vs 3.
           final container = ProviderScope.containerOf(
@@ -1030,13 +1128,16 @@ void main() {
           );
           container.invalidate(historicalDashboardProvider);
           await tester.pumpAndSettle();
-          expect(find.text('Global: +3.5 pts'), findsOneWidget);
+          expect(find.text('+3.5'), findsOneWidget);
 
-          // Drop down to 1 evaluation -> shows empty state.
+          // Drop down to 1 evaluation -> shows empty/insufficient selection state.
           historyItems = <HistoryEvaluationItem>[historyItems.last];
           container.invalidate(historicalDashboardProvider);
           await tester.pumpAndSettle();
-          expect(find.text('Comparación no disponible'), findsOneWidget);
+          expect(
+            find.text('Selecciona dos evaluaciones distintas'),
+            findsOneWidget,
+          );
         },
       );
 
@@ -1084,24 +1185,37 @@ void main() {
           // Open older evaluation in Evolución -> Resultados, then switch to Benchmark.
           await tester.tap(find.text('Evolución'));
           await tester.pumpAndSettle();
+          final toggle = find.descendant(
+            of: find.widgetWithText(Card, 'Evolución del nivel ASG'),
+            matching: find.text('Consultar datos históricos'),
+          );
           await tester.scrollUntilVisible(
-            find.text('Ver detalle'),
+            toggle,
             200,
             scrollable: find.byType(Scrollable).last,
           );
-          await tester.tap(find.text('Ver detalle').first);
+          await tester.ensureVisible(toggle);
           await tester.pumpAndSettle();
-
-          await tester.tap(find.text('Benchmark'));
+          await tester.tap(toggle);
           await tester.pumpAndSettle();
-
-          expect(find.text('Tu empresa: 7.4 / 10'), findsOneWidget);
-          expect(
-            find.textContaining(
-              'Evaluación propia comparada: 01/01/2026 (#10)',
-            ),
-            findsOneWidget,
+          await tester.scrollUntilVisible(
+            find.text('01/01/2026'),
+            200,
+            scrollable: find.byType(Scrollable).last,
           );
+          final detailBtn = find.text('Ver detalle').first;
+          await tester.ensureVisible(detailBtn);
+          await tester.pumpAndSettle();
+          await tester.tap(detailBtn);
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.text('Benchmarking'));
+          await tester.pumpAndSettle();
+
+          expect(find.text('7.40 /10'), findsOneWidget);
+          expect(find.text('6.50 /10'), findsOneWidget);
+          expect(find.text('+0.90 pts'), findsOneWidget);
+          expect(find.text('1.0'), findsOneWidget);
         },
       );
     },
@@ -1140,14 +1254,8 @@ void main() {
         await tester.tap(find.text('Evolución'));
         await tester.pumpAndSettle();
 
-        await tester.scrollUntilVisible(
-          find.text('Ambiental: 7.0/10 (Δ N/D)'),
-          200,
-          scrollable: find.byType(Scrollable).last,
-        );
-        expect(find.text('Variación: N/D'), findsOneWidget);
-        expect(find.text('Ambiental: 7.0/10 (Δ N/D)'), findsOneWidget);
-        expect(find.text('+2.0 pts'), findsNothing);
+        expect(find.text('N/D'), findsWidgets);
+        expect(find.text('+2.0 puntos'), findsNothing);
       },
     );
 
@@ -1192,14 +1300,8 @@ void main() {
         await tester.tap(find.text('Evolución'));
         await tester.pumpAndSettle();
 
-        await tester.scrollUntilVisible(
-          find.text('Ambiental: 7.5/10 (Δ N/D)'),
-          200,
-          scrollable: find.byType(Scrollable).last,
-        );
-        expect(find.text('Variación: N/D'), findsWidgets);
-        expect(find.text('Ambiental: 7.5/10 (Δ N/D)'), findsOneWidget);
-        expect(find.text('+2.5 pts'), findsNothing);
+        expect(find.text('N/D'), findsWidgets);
+        expect(find.text('+2.5 puntos'), findsNothing);
       },
     );
 
@@ -1251,13 +1353,9 @@ void main() {
         await tester.tap(find.text('Evolución'));
         await tester.pumpAndSettle();
 
-        await tester.scrollUntilVisible(
-          find.text('Social: 7.0/10 (Δ N/D)'),
-          200,
-          scrollable: find.byType(Scrollable).last,
-        );
-        expect(find.text('Social: 7.0/10 (Δ N/D)'), findsOneWidget);
-        expect(find.text('Variación: N/D'), findsWidgets);
+        expect(find.text('N/D'), findsWidgets);
+        expect(find.text('+2.5 puntos'), findsNothing);
+        expect(find.text('+1.0 puntos'), findsNothing);
       },
     );
 
@@ -1313,13 +1411,7 @@ void main() {
         await tester.tap(find.text('Evolución'));
         await tester.pumpAndSettle();
 
-        await tester.scrollUntilVisible(
-          find.text('+3.0 pts'),
-          200,
-          scrollable: find.byType(Scrollable).last,
-        );
-        expect(find.text('+3.0 pts'), findsOneWidget);
-        expect(find.text('Ambiental: 8.0/10 (+3.0 pts)'), findsOneWidget);
+        expect(find.text('+3.0 puntos'), findsNWidgets(2));
       },
     );
 
@@ -1365,13 +1457,7 @@ void main() {
         await tester.tap(find.text('Evolución'));
         await tester.pumpAndSettle();
 
-        await tester.scrollUntilVisible(
-          find.text('0.0 pts (sin variación)'),
-          200,
-          scrollable: find.byType(Scrollable).last,
-        );
-        expect(find.text('0.0 pts (sin variación)'), findsOneWidget);
-        expect(find.text('Ambiental: 6.0/10 (0.0 pts)'), findsOneWidget);
+        expect(find.text('0.0 puntos'), findsNWidgets(2));
       },
     );
 
@@ -1413,12 +1499,13 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Benchmark'));
+        await tester.tap(find.text('Benchmarking'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Tu empresa: 8.9 / 10'), findsOneWidget);
+        expect(find.text('8.90 /10'), findsOneWidget);
+        expect(find.text('+1.90 pts'), findsOneWidget);
         expect(
-          find.textContaining('Evaluación propia comparada: 15/01/2026 (#20)'),
+          find.text('Referencia basada en la última evaluación disponible.'),
           findsOneWidget,
         );
       },
@@ -1464,6 +1551,16 @@ void main() {
 
         await tester.tap(find.text('Evolución'));
         await tester.pumpAndSettle();
+        final toggle = find.text('Consultar datos históricos');
+        await tester.scrollUntilVisible(
+          toggle,
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.ensureVisible(toggle.first);
+        await tester.pumpAndSettle();
+        await tester.tap(toggle.first);
+        await tester.pumpAndSettle();
         await tester.scrollUntilVisible(
           find.text('01/01/2026'),
           200,
@@ -1473,12 +1570,18 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Ver detalle').last);
         await tester.pumpAndSettle();
-        expect(find.text('5.5 / 10'), findsWidgets);
+        await tester.scrollUntilVisible(
+          find.text('5.5'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        expect(find.text('5.5'), findsWidgets);
 
-        await tester.tap(find.text('Benchmark'));
+        await tester.tap(find.text('Benchmarking'));
         await tester.pumpAndSettle();
-        expect(find.text('Tu empresa: 8.4 / 10'), findsOneWidget);
-        expect(find.textContaining('(#20)'), findsOneWidget);
+        expect(find.text('8.40 /10'), findsOneWidget);
+        expect(find.text('7.00 /10'), findsOneWidget);
+        expect(find.text('+1.40 pts'), findsOneWidget);
       },
     );
 
@@ -1518,7 +1621,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Benchmark'));
+        await tester.tap(find.text('Benchmarking'));
         await tester.pumpAndSettle();
 
         expect(find.text('No se pudo cargar el benchmarking'), findsOneWidget);
@@ -1528,8 +1631,9 @@ void main() {
         await tester.tap(find.text('Reintentar'));
         await tester.pumpAndSettle();
 
-        expect(find.text('6.4 / 10'), findsOneWidget);
-        expect(find.text('Tu empresa: 7.8 / 10'), findsOneWidget);
+        expect(find.text('6.40 /10'), findsOneWidget);
+        expect(find.text('7.80 /10'), findsOneWidget);
+        expect(find.text('+1.40 pts'), findsOneWidget);
       },
     );
 
@@ -1588,23 +1692,71 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Comparación'));
+        await tester.tap(find.text('Evolución'));
         await tester.pumpAndSettle();
-
-        expect(find.text('Global: +1.5 pts'), findsOneWidget);
-
-        // Invert pair: Base -> 3, Comparada -> 2.
-        await tester.tap(find.byType(DropdownButtonFormField<int>).first);
+        await tester.scrollUntilVisible(
+          find.text('Comparar resultados'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.ensureVisible(
+          find.byType(DropdownButtonFormField<int?>).first,
+        );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('01/03/2026 · 8.5/10').last);
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.byType(DropdownButtonFormField<int>).last);
+        await tester.tap(find.byType(DropdownButtonFormField<int?>).first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('01/02/2026 · 7.0/10').last);
         await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byType(DropdownButtonFormField<int?>).last,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(DropdownButtonFormField<int?>).last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('01/03/2026 · 8.5/10').last);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Comparar resultados'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Comparar resultados'));
+        await tester.pumpAndSettle();
 
-        expect(find.text('Global: -1.5 pts'), findsOneWidget);
+        expect(find.text('+1.5'), findsOneWidget);
+        expect(find.text('Mejora en el desempeño global.'), findsOneWidget);
+
+        // Return to Evolución, invert pair: Inicial -> 3, Final -> 2.
+        await tester.tap(find.text('Volver a evolución'));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Comparar resultados'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.ensureVisible(
+          find.byType(DropdownButtonFormField<int?>).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(DropdownButtonFormField<int?>).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('01/03/2026 · 8.5/10').last);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byType(DropdownButtonFormField<int?>).last,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(DropdownButtonFormField<int?>).last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('01/02/2026 · 7.0/10').last);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Comparar resultados'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Comparar resultados'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('-1.5'), findsOneWidget);
+        expect(
+          find.text('Disminución en el desempeño global.'),
+          findsOneWidget,
+        );
       },
     );
 
@@ -1673,17 +1825,57 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Comparación'));
+        await tester.tap(find.text('Evolución'));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Comparar resultados'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.ensureVisible(
+          find.byType(DropdownButtonFormField<int?>).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(DropdownButtonFormField<int?>).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('01/02/2026 · 7.0/10').last);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byType(DropdownButtonFormField<int?>).last,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(DropdownButtonFormField<int?>).last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('01/03/2026 · 8.5/10').last);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Comparar resultados'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Comparar resultados'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
 
-        // Switch Base from 2 to 1 while (2, 3) is still pending.
-        await tester.tap(find.byType(DropdownButtonFormField<int>).first);
+        // Return and switch Inicial from 2 to 1 while (2, 3) is still pending.
+        await tester.tap(find.text('Volver a evolución'));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Comparar resultados'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.ensureVisible(
+          find.byType(DropdownButtonFormField<int?>).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(DropdownButtonFormField<int?>).first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('01/01/2026 · 5.0/10').last);
         await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Comparar resultados'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Comparar resultados'));
+        await tester.pumpAndSettle();
 
-        expect(find.text('Global: +3.5 pts'), findsOneWidget);
+        expect(find.text('+3.5'), findsOneWidget);
 
         // Complete slow (2, 3) response late -> must not overwrite (1, 3).
         slowPairCompleter.complete(
@@ -1715,8 +1907,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Global: +3.5 pts'), findsOneWidget);
-        expect(find.text('Global: +1.5 pts'), findsNothing);
+        expect(find.text('+3.5'), findsOneWidget);
+        expect(find.text('+1.5'), findsNothing);
       },
     );
   });

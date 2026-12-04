@@ -6,6 +6,7 @@ import 'package:metric_asg/app/theme/asg_theme.dart';
 import 'package:metric_asg/core/session/auth_state.dart';
 import 'package:metric_asg/core/session/company_context.dart';
 import 'package:metric_asg/core/session/session_store.dart';
+import 'package:metric_asg/core/widgets/asg_design_system.dart';
 import 'package:metric_asg/features/analysis/data/analysis_repository.dart';
 import 'package:metric_asg/features/analysis/models/analysis_models.dart';
 import 'package:metric_asg/features/analysis/models/evaluation_result.dart';
@@ -101,9 +102,57 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('8.9 / 10'), findsOneWidget);
-      expect(find.text('Descargar reporte PDF'), findsOneWidget);
-      expect(find.text('Ambiental'), findsOneWidget);
+      expect(find.text('Resultados de tu evaluación ASG'), findsOneWidget);
+
+      final pdfBtn = find.text('Descargar reporte ASG');
+
+      await tester.scrollUntilVisible(
+        pdfBtn,
+        120,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.ensureVisible(pdfBtn);
+      await tester.pumpAndSettle();
+
+      expect(pdfBtn, findsOneWidget);
+
+      final hero = find.byType(AsgGlobalHeroCard);
+
+      await tester.scrollUntilVisible(
+        hero,
+        120,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.ensureVisible(hero);
+      await tester.pumpAndSettle();
+
+      expect(hero, findsOneWidget);
+
+      expect(
+        find.descendant(of: hero, matching: find.text('8.9')),
+        findsOneWidget,
+      );
+
+      expect(
+        find.descendant(of: hero, matching: find.text('/10')),
+        findsOneWidget,
+      );
+
+      final ambiental = find.descendant(
+        of: find.byType(AsgAmbitMetricCard),
+        matching: find.text('Ambiental'),
+      );
+
+      await tester.scrollUntilVisible(
+        ambiental,
+        120,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.ensureVisible(ambiental);
+      await tester.pumpAndSettle();
+
+      expect(ambiental, findsOneWidget);
+
       expect(tester.takeException(), isNull);
     },
   );

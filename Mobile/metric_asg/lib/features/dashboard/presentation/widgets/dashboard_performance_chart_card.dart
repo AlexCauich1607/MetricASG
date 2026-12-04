@@ -7,9 +7,16 @@ import '../../../analysis/models/evaluation_result.dart';
 /// Gráfica horizontal institucional de desempeño por ámbito ASG (escala fija 0–10)
 /// con alternativa tabular accesible desplegable equivalente a Angular.
 class DashboardPerformanceChartCard extends StatefulWidget {
-  const DashboardPerformanceChartCard({super.key, required this.ambits});
+  const DashboardPerformanceChartCard({
+    super.key,
+    required this.ambits,
+    this.title = 'Perfil de desempeño ASG',
+    this.subtitle = 'Puntuación obtenida por ámbito en una escala de 0 a 10.',
+  });
 
   final List<ResultAmbit> ambits;
+  final String title;
+  final String subtitle;
 
   @override
   State<DashboardPerformanceChartCard> createState() =>
@@ -30,8 +37,8 @@ class _DashboardPerformanceChartCardState
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
 
     return AsgChartCard(
-      title: 'Perfil de desempeño ASG',
-      subtitle: 'Puntuación obtenida por ámbito en una escala de 0 a 10.',
+      title: widget.title,
+      subtitle: widget.subtitle,
       trailing: const AsgIconTile(
         icon: Icons.bar_chart_rounded,
         color: AsgColors.brandPrimary,

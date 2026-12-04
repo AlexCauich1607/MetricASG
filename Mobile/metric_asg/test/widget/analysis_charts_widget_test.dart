@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:metric_asg/features/analysis/models/analysis_models.dart';
 import 'package:metric_asg/features/analysis/models/evaluation_result.dart';
 import 'package:metric_asg/features/analysis/presentation/analysis_charts.dart';
+import 'package:metric_asg/features/dashboard/presentation/widgets/dashboard_performance_chart_card.dart';
 
 Widget _wrapChart(
   Widget child, {
@@ -91,13 +92,22 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final barChart = tester.widget<BarChart>(find.byType(BarChart));
-        expect(barChart.data.minY, 0);
-        expect(barChart.data.maxY, 10);
-        expect(barChart.data.barGroups, hasLength(3));
-        expect(barChart.data.barGroups[0].barRods.single.toY, 0.0);
-        expect(barChart.data.barGroups[1].barRods.single.toY, 7.5);
-        expect(barChart.data.barGroups[2].barRods.single.toY, 9.0);
+        expect(find.byType(DashboardPerformanceChartCard), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('dashboard_chart_bar_1')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('dashboard_chart_bar_2')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('dashboard_chart_bar_3')),
+          findsOneWidget,
+        );
+        expect(find.text('0.0'), findsOneWidget);
+        expect(find.text('7.5'), findsOneWidget);
+        expect(find.text('9.0'), findsOneWidget);
 
         expect(
           find.byWidgetPredicate(
@@ -142,10 +152,19 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final barChart = tester.widget<BarChart>(find.byType(BarChart));
-        expect(barChart.data.barGroups[0].barRods.single.toY, 8.0);
-        expect(barChart.data.barGroups[1].barRods, isEmpty);
-        expect(barChart.data.barGroups[2].barRods.single.toY, 6.0);
+        expect(find.byType(DashboardPerformanceChartCard), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('dashboard_chart_bar_1')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('dashboard_chart_invalid_2')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('dashboard_chart_bar_3')),
+          findsOneWidget,
+        );
 
         expect(find.textContaining('sin polígono de cierre'), findsOneWidget);
         expect(find.textContaining('N/D'), findsWidgets);
@@ -186,8 +205,17 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(BarChart), findsNothing);
+        expect(find.byType(DashboardPerformanceChartCard), findsOneWidget);
         expect(
-          find.text('Sin puntuaciones válidas disponibles para graficar.'),
+          find.byKey(const ValueKey('dashboard_chart_invalid_1')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('dashboard_chart_invalid_2')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('dashboard_chart_invalid_3')),
           findsOneWidget,
         );
         expect(find.textContaining('N/D'), findsWidgets);
@@ -594,7 +622,8 @@ void main() {
             await tester.pumpAndSettle();
 
             expect(tester.takeException(), isNull);
-            expect(find.byType(BarChart), findsNWidgets(2));
+            expect(find.byType(DashboardPerformanceChartCard), findsOneWidget);
+            expect(find.byType(BarChart), findsOneWidget);
             expect(find.byType(LineChart), findsOneWidget);
             expect(
               find.byWidgetPredicate(

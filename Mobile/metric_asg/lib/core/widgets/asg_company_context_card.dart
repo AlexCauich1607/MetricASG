@@ -14,10 +14,16 @@ class AsgCompanyContextCard extends StatelessWidget {
     super.key,
     required this.companyName,
     this.evaluatedPeriod,
+    this.companyLabel = 'Empresa activa',
+    this.periodCaption = 'Última evaluación empresarial',
+    this.trailingAction,
   });
 
   final String companyName;
   final String? evaluatedPeriod;
+  final String companyLabel;
+  final String periodCaption;
+  final Widget? trailingAction;
 
   @override
   Widget build(BuildContext context) {
@@ -43,9 +49,9 @@ class AsgCompanyContextCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  'Empresa activa',
-                  style: TextStyle(
+                Text(
+                  companyLabel,
+                  style: const TextStyle(
                     color: AsgColors.textMuted,
                     fontSize: AsgTypography.metadataSize,
                     fontWeight: FontWeight.w600,
@@ -144,8 +150,8 @@ class AsgCompanyContextCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
-                          'Última evaluación empresarial',
+                        Text(
+                          periodCaption,
                           softWrap: true,
                           style: AsgTypography.bodySecondary,
                         ),
@@ -162,21 +168,66 @@ class AsgCompanyContextCard extends StatelessWidget {
         padding: const EdgeInsets.all(AsgSpacing.lg),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            if (periodRegion == null) {
-              return identityRegion;
-            }
             final showSideBySide =
                 constraints.maxWidth >= 540 && textScale <= 1.5;
+            final showInlineAction =
+                trailingAction != null &&
+                constraints.maxWidth >= 780 &&
+                textScale <= 1.35;
+
+            if (periodRegion == null) {
+              if (trailingAction == null) return identityRegion;
+              if (showSideBySide) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(child: identityRegion),
+                    const SizedBox(width: AsgSpacing.lg),
+                    trailingAction!,
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  identityRegion,
+                  const SizedBox(height: AsgSpacing.md),
+                  trailingAction!,
+                ],
+              );
+            }
+
             if (showSideBySide) {
-              return Row(
+              final regionsRow = Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(child: identityRegion),
                   const SizedBox(width: AsgSpacing.lg),
                   Expanded(child: periodRegion),
+                  if (showInlineAction) ...[
+                    const SizedBox(width: AsgSpacing.lg),
+                    trailingAction!,
+                  ],
+                ],
+              );
+              if (trailingAction == null || showInlineAction) {
+                return regionsRow;
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  regionsRow,
+                  const SizedBox(height: AsgSpacing.md),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: trailingAction!,
+                  ),
                 ],
               );
             }
+
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
@@ -184,6 +235,10 @@ class AsgCompanyContextCard extends StatelessWidget {
                 identityRegion,
                 const SizedBox(height: AsgSpacing.md),
                 periodRegion,
+                if (trailingAction != null) ...[
+                  const SizedBox(height: AsgSpacing.md),
+                  trailingAction!,
+                ],
               ],
             );
           },

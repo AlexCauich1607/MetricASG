@@ -1065,6 +1065,7 @@ class AsgGlobalHeroCard extends StatelessWidget {
     this.variant = AsgGlobalHeroVariant.standard,
     this.title = 'Desempeño global ASG',
     this.maxWidthHint,
+    this.footerContent,
   });
 
   final EvaluationResult result;
@@ -1073,6 +1074,7 @@ class AsgGlobalHeroCard extends StatelessWidget {
   final AsgGlobalHeroVariant variant;
   final String title;
   final double? maxWidthHint;
+  final Widget? footerContent;
 
   @override
   Widget build(BuildContext context) {
@@ -1153,20 +1155,24 @@ class AsgGlobalHeroCard extends StatelessWidget {
           const SizedBox(height: AsgSpacing.sm),
           scoreBlock,
           const SizedBox(height: AsgSpacing.sm),
-          const Text(
-            'Nivel de madurez',
-            style: TextStyle(
-              color: AsgColors.surfaceBlueSoft,
-              fontSize: AsgTypography.metadataSize,
-              fontWeight: FontWeight.w500,
+          if (footerContent != null)
+            footerContent!
+          else ...[
+            const Text(
+              'Nivel de madurez',
+              style: TextStyle(
+                color: AsgColors.surfaceBlueSoft,
+                fontSize: AsgTypography.metadataSize,
+                fontWeight: FontWeight.w500,
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          AsgMaturityBadge(
-            label: maturityLabel,
-            colorHex: result.globalMaturityColor,
-            onDarkBackground: true,
-          ),
+            const SizedBox(height: 6),
+            AsgMaturityBadge(
+              label: maturityLabel,
+              colorHex: result.globalMaturityColor,
+              onDarkBackground: true,
+            ),
+          ],
           if (periodLabel != null && periodLabel!.isNotEmpty) ...[
             const SizedBox(height: AsgSpacing.sm),
             Text(
@@ -1398,12 +1404,14 @@ class AsgAmbitMetricCard extends StatelessWidget {
     this.feedbackSummary,
     this.onTap,
     this.expandVerticalDistribution = false,
+    this.footerContent,
   });
 
   final ResultAmbit ambit;
   final String? feedbackSummary;
   final VoidCallback? onTap;
   final bool expandVerticalDistribution;
+  final Widget? footerContent;
 
   @override
   Widget build(BuildContext context) {
@@ -1495,35 +1503,40 @@ class AsgAmbitMetricCard extends StatelessWidget {
             )
             : null;
 
-    final maturitySection = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Text(
-          'Nivel de madurez',
-          style: TextStyle(
-            color: AsgColors.textMuted,
-            fontSize: AsgTypography.metadataSize,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: 6),
-        AsgMaturityBadge(label: maturityLabel, colorHex: ambit.maturityColor),
-        if (feedbackSummary != null && feedbackSummary!.isNotEmpty) ...[
-          const SizedBox(height: AsgSpacing.md),
-          Text(
-            feedbackSummary!,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AsgColors.textSecondary,
-              fontSize: 12.5,
-              height: 1.35,
+    final maturitySection =
+        footerContent ??
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Nivel de madurez',
+              style: TextStyle(
+                color: AsgColors.textMuted,
+                fontSize: AsgTypography.metadataSize,
+                fontWeight: FontWeight.w500,
+              ),
             ),
-          ),
-        ],
-      ],
-    );
+            const SizedBox(height: 6),
+            AsgMaturityBadge(
+              label: maturityLabel,
+              colorHex: ambit.maturityColor,
+            ),
+            if (feedbackSummary != null && feedbackSummary!.isNotEmpty) ...[
+              const SizedBox(height: AsgSpacing.md),
+              Text(
+                feedbackSummary!,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AsgColors.textSecondary,
+                  fontSize: 12.5,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ],
+        );
 
     final cardContent = Padding(
       padding: const EdgeInsets.all(AsgSpacing.lg),
