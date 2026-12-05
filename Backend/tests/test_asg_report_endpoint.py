@@ -26,7 +26,7 @@ def url(evaluation_id):
 
 def auth(user):
     token = jwt.encode(
-        {"id": user.id, "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
+        {"id": user.id, "token_use": "access", "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
         settings.jwt_secret_key,
         algorithm=settings.jwt_algorithm,
     )
