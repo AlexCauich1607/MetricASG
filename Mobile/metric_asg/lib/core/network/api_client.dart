@@ -7,6 +7,7 @@ import 'cookie_parser.dart';
 import '../session/session_store.dart';
 
 typedef SessionExpiredCallback = Future<void> Function();
+typedef StorageSerializer = Future<T> Function<T>(Future<T> Function() action);
 
 /// Cliente HTTP centralizado con manejo de Bearer JWT, cookie `refresh_token`,
 /// renovación single-flight, aislamiento de origen e invalidación por generación.
@@ -17,8 +18,10 @@ class ApiClient {
     Dio? dio,
     Dio? refreshDio,
     this.onSessionExpired,
+    StorageSerializer? runSerializedStorage,
   }) : _baseUri = baseUri,
        _sessionStore = sessionStore,
+       _runSerializedStorage = runSerializedStorage,
        _dio =
            dio ??
            Dio(
@@ -48,16 +51,40 @@ class ApiClient {
   final Dio _dio;
   final Dio _refreshDio;
   final SessionExpiredCallback? onSessionExpired;
+  final StorageSerializer? _runSerializedStorage;
 
   int _authGeneration = 0;
-  bool _isLoggingOut = false;
-  Completer<String?>? _refreshCompleter;
+  int _logoutDepth = 0;
+  ({int generation, Completer<String?> completer})? _inFlightRefresh;
+  Future<void> _internalStorageChain = Future<void>.value();
 
   final Set<CancelToken> _activeTokens = <CancelToken>{};
 
   int get authGeneration => _authGeneration;
+  bool get _isLoggingOut => _logoutDepth > 0;
   bool get isLoggingOut => _isLoggingOut;
   bool get isConfigured => _baseUri != null;
+
+  Future<T> _runSerialized<T>(Future<T> Function() action) {
+    final external = _runSerializedStorage;
+    if (external != null) {
+      return external<T>(action);
+    }
+    final completer = Completer<T>();
+    _internalStorageChain = _internalStorageChain.then((_) async {
+      try {
+        final result = await action();
+        if (!completer.isCompleted) {
+          completer.complete(result);
+        }
+      } catch (e, st) {
+        if (!completer.isCompleted) {
+          completer.completeError(e, st);
+        }
+      }
+    });
+    return completer.future;
+  }
 
   Dio get rawDio => _dio;
 
@@ -84,13 +111,15 @@ class ApiClient {
   }
 
   void beginLogout() {
-    _isLoggingOut = true;
+    _logoutDepth++;
     _authGeneration++;
     cancelAllPending('Logout started');
   }
 
   void finishLogout() {
-    _isLoggingOut = false;
+    if (_logoutDepth > 0) {
+      _logoutDepth--;
+    }
   }
 
   void bumpGeneration() {
@@ -234,13 +263,17 @@ class ApiClient {
       return null;
     }
 
-    final existing = _refreshCompleter;
-    if (existing != null) {
-      return existing.future;
+    final existing = _inFlightRefresh;
+    if (existing != null && existing.generation == requestGeneration) {
+      return existing.completer.future;
     }
 
     final completer = Completer<String?>();
-    _refreshCompleter = completer;
+    final currentRefresh = (
+      generation: requestGeneration,
+      completer: completer,
+    );
+    _inFlightRefresh = currentRefresh;
 
     try {
       final refreshToken = await _sessionStore.readRefreshToken();
@@ -280,15 +313,21 @@ class ApiClient {
         return null;
       }
 
-      if (_isLoggingOut || requestGeneration != _authGeneration) {
+      final persisted = await _runSerialized(() async {
+        if (_isLoggingOut || requestGeneration != _authGeneration) {
+          return false;
+        }
+        await _sessionStore.writeTokens(
+          accessToken: newAccess,
+          refreshToken: rotatedRefresh,
+        );
+        return true;
+      });
+
+      if (!persisted || _isLoggingOut || requestGeneration != _authGeneration) {
         completer.complete(null);
         return null;
       }
-
-      await _sessionStore.writeTokens(
-        accessToken: newAccess,
-        refreshToken: rotatedRefresh,
-      );
 
       completer.complete(newAccess);
       return newAccess;
@@ -299,39 +338,57 @@ class ApiClient {
       }
       return null;
     } finally {
-      if (identical(_refreshCompleter, completer)) {
-        _refreshCompleter = null;
+      if (!completer.isCompleted) {
+        completer.complete(null);
+      }
+      if (identical(_inFlightRefresh, currentRefresh)) {
+        _inFlightRefresh = null;
       }
     }
   }
 
   Future<void> _handleRefreshFailure(int requestGeneration) async {
-    if (_isLoggingOut || requestGeneration != _authGeneration) {
-      return;
-    }
-    await _sessionStore.clearAll();
-    if (!_isLoggingOut &&
-        requestGeneration == _authGeneration &&
-        onSessionExpired != null) {
+    final shouldExpire = await _runSerialized(() async {
+      if (_isLoggingOut || requestGeneration != _authGeneration) {
+        return false;
+      }
+      await _sessionStore.clearAll();
+      return !_isLoggingOut && requestGeneration == _authGeneration;
+    });
+    if (shouldExpire && onSessionExpired != null) {
       await onSessionExpired!.call();
     }
   }
 
-  Future<void> persistCookiesFromResponse(Response<dynamic> response) async {
+  Future<void> persistCookiesFromResponse(
+    Response<dynamic> response, {
+    int? requestGeneration,
+  }) {
     if (!isAuthorizedTarget(response.requestOptions.uri)) {
-      return;
+      return Future<void>.value();
     }
     final refreshCookie = extractCookieValue(
       response.headers.map['set-cookie'],
       'refresh_token',
     );
-    if (refreshCookie != null && refreshCookie.isNotEmpty) {
+    if (refreshCookie == null || refreshCookie.isEmpty) {
+      return Future<void>.value();
+    }
+    return _runSerialized(() async {
+      if (_isLoggingOut ||
+          (requestGeneration != null && requestGeneration != _authGeneration)) {
+        return;
+      }
       final access = await _sessionStore.readAccessToken() ?? '';
+      if (_isLoggingOut ||
+          (requestGeneration != null && requestGeneration != _authGeneration)) {
+        return;
+      }
       await _sessionStore.writeTokens(
         accessToken: access,
         refreshToken: refreshCookie,
       );
-    }
+    });
   }
 }
 
@@ -395,6 +452,18 @@ class _AuthInterceptor extends Interceptor {
       }
     }
 
+    if (!options.path.endsWith('/api/auth/logout') &&
+        (_client.isLoggingOut || generation != _client.authGeneration)) {
+      handler.reject(
+        DioException(
+          requestOptions: options,
+          type: DioExceptionType.cancel,
+          message: 'Request cancelled due to session change',
+        ),
+      );
+      return;
+    }
+
     handler.next(options);
   }
 
@@ -416,7 +485,21 @@ class _AuthInterceptor extends Interceptor {
       return;
     }
 
-    await _client.persistCookiesFromResponse(response);
+    await _client.persistCookiesFromResponse(
+      response,
+      requestGeneration: requestGen,
+    );
+    if (_client.isLoggingOut ||
+        (requestGen != null && requestGen != _client.authGeneration)) {
+      handler.reject(
+        DioException(
+          requestOptions: response.requestOptions,
+          type: DioExceptionType.cancel,
+          message: 'Response discarded due to session change',
+        ),
+      );
+      return;
+    }
     handler.next(response);
   }
 
