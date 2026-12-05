@@ -1,4 +1,5 @@
 from typing import Optional
+from uuid import UUID
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -14,6 +15,62 @@ from ..models.user_model import User
 security = HTTPBearer(auto_error=False)
 
 
+def decode_token_for_use(token: str, expected_use: str) -> dict:
+    if expected_use not in ("access", "refresh"):
+        raise ValueError("Unsupported token use")
+
+    try:
+        payload = jwt.decode(
+            token,
+            settings.jwt_secret_key,
+            algorithms=[settings.jwt_algorithm],
+            options={"require_exp": True},
+        )
+
+        if payload.get("token_use") != expected_use:
+            raise JWTError("Invalid token purpose")
+
+        exp = payload.get("exp")
+
+        if type(exp) is not int:
+            raise JWTError("Invalid expiration")
+
+        raw_id = payload.get("id")
+
+        if type(raw_id) is int:
+            user_id = raw_id
+        elif (
+            type(raw_id) is str
+            and raw_id.isascii()
+            and raw_id.isdecimal()
+            and len(raw_id) <= 10
+        ):
+            user_id = int(raw_id)
+        else:
+            raise JWTError("Invalid user identity")
+
+        if not 0 < user_id <= 2147483647:
+            raise JWTError("Invalid user identity")
+
+        if expected_use == "refresh":
+            jti = payload.get("jti")
+
+            if type(jti) is not str or len(jti) != 36:
+                raise JWTError("Invalid refresh identifier")
+
+            if str(UUID(jti)) != jti:
+                raise JWTError("Invalid refresh identifier")
+
+        payload["id"] = user_id
+        return payload
+
+    except (JWTError, ValueError, TypeError, OverflowError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+        ) from None
+
+
 def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
     db: Session = Depends(get_db)
@@ -26,26 +83,8 @@ def get_current_user(
 
     token = credentials.credentials
 
-    try:
-        payload = jwt.decode(
-            token,
-            settings.jwt_secret_key,
-            algorithms=[settings.jwt_algorithm]
-        )
-
-        user_id = payload.get("id")
-
-        if not user_id:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid token"
-            )
-
-    except JWTError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token"
-        ) from exc
+    payload = decode_token_for_use(token, "access")
+    user_id = payload["id"]
 
     user = db.query(User).filter(User.id == user_id).first()
 
