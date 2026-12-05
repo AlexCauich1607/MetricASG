@@ -54,7 +54,7 @@ class UsersController:
 
         @self.router.post(
             "/",
-            response_model=self.Schema,
+            response_model=UserResponse,
             dependencies=[Depends(require_admin)],
         )
         def create(
@@ -69,7 +69,7 @@ class UsersController:
 
         @self.router.put(
             "/{item_id}",
-            response_model=self.Schema,
+            response_model=UserResponse,
             dependencies=[Depends(require_admin)],
         )
 

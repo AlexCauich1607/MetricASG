@@ -74,7 +74,7 @@ class AuthController:
             return result
 
   
-        @self.router.post("/register")
+        @self.router.post("/register", response_model=UserResponse)
         def register(payload: RegisterRequest, db: Session = Depends(get_db)):
             return auth_service.create_user(payload.dict(), db)
      
