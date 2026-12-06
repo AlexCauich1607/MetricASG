@@ -22,6 +22,11 @@ final apiClientProvider = Provider<ApiClient>((ref) {
     onSessionExpired: () async {
       await ref.read(authStateProvider.notifier).forceExpireSession();
     },
+    runSerializedStorage: <T>(action) {
+      return ref.read(authStateProvider.notifier).runSerializedStorage<T>(
+        action,
+      );
+    },
   );
 });
 
@@ -65,6 +70,10 @@ class AuthStateNotifier extends StateNotifier<AuthState> {
   final Ref _ref;
   Future<void> _storageChain = Future<void>.value();
   int _sessionEpoch = 0;
+
+  Future<T> runSerializedStorage<T>(Future<T> Function() action) {
+    return _runSerializedStorage(action);
+  }
 
   Future<T> _runSerializedStorage<T>(Future<T> Function() action) {
     final completer = Completer<T>();
@@ -165,9 +174,9 @@ class AuthStateNotifier extends StateNotifier<AuthState> {
   Future<void> logout() {
     final epoch = ++_sessionEpoch;
     final apiClient = _ref.read(apiClientProvider);
+    apiClient.beginLogout();
     return _runSerializedStorage(() async {
       final store = _ref.read(sessionStoreProvider);
-      apiClient.beginLogout();
       try {
         if (apiClient.isConfigured) {
           try {
@@ -193,9 +202,9 @@ class AuthStateNotifier extends StateNotifier<AuthState> {
   Future<void> forceExpireSession() {
     final epoch = ++_sessionEpoch;
     final apiClient = _ref.read(apiClientProvider);
+    apiClient.beginLogout();
     return _runSerializedStorage(() async {
       final store = _ref.read(sessionStoreProvider);
-      apiClient.beginLogout();
       try {
         if (!mounted || _sessionEpoch != epoch) return;
         await store.clearAll();
