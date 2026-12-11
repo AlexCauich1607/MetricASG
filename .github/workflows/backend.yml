@@ -14,13 +14,13 @@ jobs:
       postgres:
         image: postgres:15
         env:
-          POSTGRES_USER: metricasg
-          POSTGRES_PASSWORD: metricasg_password
-          POSTGRES_DB: metricasg_test_db
+          POSTGRES_USER: metricasg_ci_admin
+          POSTGRES_PASSWORD: ci_admin_test_only
+          POSTGRES_DB: metricasg_ci_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U metricasg -d metricasg_test_db"
+          --health-cmd "pg_isready -U metricasg_ci_admin -d metricasg_ci_test"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -31,7 +31,13 @@ jobs:
 
     env:
       APP_ENV: test
-      DATABASE_URL: postgresql://metricasg:metricasg_password@localhost:5432/metricasg_test_db
+      DATABASE_URL: postgresql://metricasg_ci_tester:ci_tester_test_only@127.0.0.1:5432/metricasg_ci_test
+      TEST_DATABASE_URL: postgresql://metricasg_ci_tester:ci_tester_test_only@127.0.0.1:5432/metricasg_ci_test
+      TEST_DB_EXPECTED_HOST: "127.0.0.1"
+      TEST_DB_EXPECTED_PORT: "5432"
+      TEST_DB_EXPECTED_NAME: metricasg_ci_test
+      TEST_DB_EXPECTED_USER: metricasg_ci_tester
+      TEST_DB_RUN_ID: "ci-${{ github.run_id }}-${{ github.run_attempt }}"
       JWT_SECRET_KEY: ci-test-secret-key
       JWT_ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 30
@@ -95,8 +101,254 @@ jobs:
           print("PDF rendering smoke test: OK")
           PY
 
+      - name: Provision isolated PostgreSQL test environment
+        run: |
+          python - <<'PY'
+          import os
+
+          from sqlalchemy import create_engine, text
+
+          admin_engine = create_engine(
+              "postgresql://metricasg_ci_admin:"
+              "ci_admin_test_only@127.0.0.1:5432/metricasg_ci_test"
+          )
+
+          try:
+              with admin_engine.begin() as connection:
+                  identity = connection.execute(text(
+                      "SELECT current_database(), current_user, "
+                      "inet_server_port()"
+                  )).one()
+
+                  assert tuple(identity) == (
+                      "metricasg_ci_test",
+                      "metricasg_ci_admin",
+                      5432,
+                  )
+
+                  tables = connection.execute(text(
+                      "SELECT COUNT(*) FROM pg_tables "
+                      "WHERE schemaname = 'public'"
+                  )).scalar_one()
+
+                  assert tables == 0, "Expected a fresh CI database"
+
+                  statements = [
+                      '''
+                      CREATE ROLE metricasg_ci_tester
+                          LOGIN
+                          NOSUPERUSER
+                          NOCREATEDB
+                          NOCREATEROLE
+                          NOREPLICATION
+                          NOBYPASSRLS
+                          PASSWORD 'ci_tester_test_only'
+                      ''',
+                      "REVOKE ALL ON DATABASE metricasg_ci_test FROM PUBLIC",
+                      '''
+                      GRANT CONNECT, CREATE, TEMPORARY
+                      ON DATABASE metricasg_ci_test
+                      TO metricasg_ci_tester
+                      ''',
+                      "REVOKE CREATE ON SCHEMA public FROM PUBLIC",
+                      '''
+                      GRANT USAGE, CREATE ON SCHEMA public
+                      TO metricasg_ci_tester
+                      ''',
+                      '''
+                      CREATE TABLE public._test_environment_guard (
+                          id INTEGER PRIMARY KEY
+                              DEFAULT 1 CHECK (id = 1),
+                          run_id TEXT NOT NULL,
+                          environment_tag TEXT NOT NULL,
+                          provisioned_at TIMESTAMPTZ
+                              NOT NULL DEFAULT NOW()
+                      )
+                      ''',
+                      '''
+                      REVOKE ALL
+                      ON TABLE public._test_environment_guard
+                      FROM PUBLIC, metricasg_ci_tester
+                      ''',
+                      '''
+                      GRANT SELECT
+                      ON TABLE public._test_environment_guard
+                      TO metricasg_ci_tester
+                      ''',
+                  ]
+
+                  for statement in statements:
+                      connection.execute(text(statement))
+
+                  connection.execute(
+                      text(
+                          "INSERT INTO public._test_environment_guard "
+                          "(id, run_id, environment_tag) "
+                          "VALUES (1, :run_id, 'github_actions_ci')"
+                      ),
+                      {"run_id": os.environ["TEST_DB_RUN_ID"]},
+                  )
+
+              print("CI PostgreSQL provisioning: OK")
+
+          finally:
+              admin_engine.dispose()
+          PY
+
+      - name: Verify isolated PostgreSQL identity
+        run: |
+          python - <<'PY'
+          import os
+
+          from sqlalchemy import text
+
+          from tests.postgres_test_guard import (
+              validate_test_environment,
+              assert_app_settings_match_test_target,
+              create_guarded_engine,
+              verify_engine_identity,
+          )
+
+          validate_test_environment()
+
+          from app.core.config import settings
+
+          assert_app_settings_match_test_target(
+              settings.database_url
+          )
+
+          engine = create_guarded_engine(
+              os.environ["TEST_DATABASE_URL"]
+          )
+
+          try:
+              verify_engine_identity(engine)
+
+              with engine.connect() as connection:
+                  privileges = connection.execute(text(
+                      '''
+                      SELECT
+                          has_table_privilege(
+                              current_user,
+                              'public._test_environment_guard',
+                              'SELECT'
+                          ),
+                          has_table_privilege(
+                              current_user,
+                              'public._test_environment_guard',
+                              'INSERT'
+                          ),
+                          has_table_privilege(
+                              current_user,
+                              'public._test_environment_guard',
+                              'UPDATE'
+                          ),
+                          has_table_privilege(
+                              current_user,
+                              'public._test_environment_guard',
+                              'DELETE'
+                          ),
+                          has_table_privilege(
+                              current_user,
+                              'public._test_environment_guard',
+                              'TRUNCATE'
+                          )
+                      '''
+                  )).one()
+
+                  assert tuple(privileges) == (
+                      True, False, False, False, False
+                  )
+
+                  role = connection.execute(text(
+                      '''
+                      SELECT
+                          rolsuper,
+                          rolcreatedb,
+                          rolcreaterole,
+                          rolreplication,
+                          rolbypassrls
+                      FROM pg_roles
+                      WHERE rolname = current_user
+                      '''
+                  )).one()
+
+                  assert not any(role)
+
+                  owner = connection.execute(text(
+                      '''
+                      SELECT tableowner
+                      FROM pg_tables
+                      WHERE schemaname = 'public'
+                        AND tablename = '_test_environment_guard'
+                      '''
+                  )).scalar_one()
+
+                  assert owner == "metricasg_ci_admin"
+
+              print("CI PostgreSQL identity and privileges: OK")
+
+          finally:
+              engine.dispose()
+          PY
+
       - name: Apply database migrations
         run: alembic upgrade head
 
-      - name: Run tests
-        run: python -m pytest
+      - name: Verify database migration result
+        run: |
+          python - <<'PY'
+          import os
+
+          from sqlalchemy import text
+          from alembic.config import Config
+          from alembic.script import ScriptDirectory
+
+          from tests.postgres_test_guard import (
+              create_guarded_engine,
+              verify_engine_identity,
+          )
+
+          engine = create_guarded_engine(
+              os.environ["TEST_DATABASE_URL"]
+          )
+
+          try:
+              verify_engine_identity(engine)
+
+              expected = sorted(
+                  ScriptDirectory.from_config(
+                      Config("alembic.ini")
+                  ).get_heads()
+              )
+
+              with engine.connect() as connection:
+                  actual = sorted(
+                      connection.execute(text(
+                          "SELECT version_num "
+                          "FROM public.alembic_version"
+                      )).scalars().all()
+                  )
+
+                  assert actual == expected
+
+              print("Alembic heads:", ",".join(actual))
+              print("CI migration validation: OK")
+
+          finally:
+              engine.dispose()
+          PY
+
+      - name: Run HU-069 security unit tests
+        run: |
+          python -m pytest --noconftest -q tests/test_hu069_auth_security_unit.py
+
+      - name: Run PostgreSQL guard unit tests
+        run: |
+          python -m pytest --noconftest -q tests/test_postgres_test_guard_unit.py
+
+      - name: Run backend regression tests
+        run: |
+          python -m pytest -ra \
+            --ignore=tests/test_hu069_auth_security_unit.py \
+            --ignore=tests/test_postgres_test_guard_unit.py
