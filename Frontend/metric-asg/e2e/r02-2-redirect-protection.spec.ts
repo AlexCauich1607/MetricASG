@@ -436,23 +436,64 @@ test.describe('R-02.2 Angular HTTP 307/308 Redirect Protection & Transport Regre
   });
 
   test('verifies effective HttpBackend in compiled Angular AppModule', async ({ page }) => {
-    await page.goto(`${appOrigin}/login`);
-    await page.waitForSelector('app-login');
+    await page.addInitScript(() => {
+      const calls: { transport: 'fetch' | 'xhr'; url: string; redirect?: string }[] = [];
+      (window as unknown as { __r02TransportCalls: typeof calls }).__r02TransportCalls = calls;
 
-    const backendName = await page.evaluate(() => {
-      const ng = (window as unknown as { ng?: { getComponent: (el: Element) => any } }).ng;
-      const loginEl = document.querySelector('app-login');
-      if (!ng || !loginEl) {
-        return 'NG_OR_LOGIN_NOT_FOUND';
-      }
-      const comp = ng.getComponent(loginEl);
-      const handler = comp?.authService?.http?.handler;
-      return handler?.backend?.constructor?.name || 'BACKEND_NOT_FOUND';
+      const origFetch = window.fetch.bind(window);
+      window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input instanceof Request ? input.url : String(input);
+        const redirect = input instanceof Request ? input.redirect : init?.redirect;
+        calls.push({ transport: 'fetch', url, redirect });
+        return origFetch(input, init);
+      }) as typeof window.fetch;
+
+      const origXhrOpen = XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open = function (
+        method: string,
+        url: string | URL,
+        ...rest: unknown[]
+      ) {
+        calls.push({ transport: 'xhr', url: String(url) });
+        return (origXhrOpen as (...args: unknown[]) => unknown).apply(this, [method, url, ...rest]);
+      } as typeof XMLHttpRequest.prototype.open;
     });
 
+    await page.route('http://localhost:8000/api/auth/login', async route => {
+      await route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: JSON.stringify({ detail: 'Synthetic probe intercepted' })
+      });
+    });
+
+    await page.goto(`${appOrigin}/login`);
+    await page.locator('#email').fill('ci-probe@example.test');
+    await page.locator('#password').fill('DummyProbePassword123!');
+    await page.getByRole('button', { name: /Iniciar sesión/i }).click();
+
+    await page.waitForFunction(() => {
+      const calls = (window as unknown as { __r02TransportCalls?: { url: string }[] }).__r02TransportCalls || [];
+      return calls.some(c => c.url.includes('/api/auth/login'));
+    });
+
+    const loginCalls = await page.evaluate(() => {
+      const calls = (window as unknown as { __r02TransportCalls?: { transport: string; url: string; redirect?: string }[] }).__r02TransportCalls || [];
+      return calls.filter(c => c.url.includes('/api/auth/login'));
+    });
+
+    const usedFetch = loginCalls.some(c => c.transport === 'fetch');
+    const usedXhr = loginCalls.some(c => c.transport === 'xhr');
+    const actualBackend = usedFetch && !usedXhr ? 'FetchBackend' : usedXhr ? 'HttpXhrBackend' : 'UNKNOWN';
     const expectedBackend = isRedMode ? 'HttpXhrBackend' : 'FetchBackend';
-    console.log(`[COMPILED_APP_BACKEND] expected=${expectedBackend} actual=${backendName}`);
-    expect(backendName.replace(/^_/, '')).toBe(expectedBackend);
+
+    console.log(
+      `[COMPILED_APP_BACKEND] expected=${expectedBackend} actual=${actualBackend} calls=${JSON.stringify(loginCalls)}`
+    );
+    expect(actualBackend).toBe(expectedBackend);
+    if (!isRedMode) {
+      expect(loginCalls[0].redirect).toBe('error');
+    }
   });
 
   test('positive control: cross-origin and same-origin target instrumentation (including OPTIONS) record followed redirects', async ({ page }) => {
