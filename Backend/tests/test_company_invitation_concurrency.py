@@ -40,11 +40,10 @@ def test_independent_database_connections(
 
     assert first_pid != second_pid
 
-    database_name = first_connection.execute(
-        text("SELECT current_database()")
-    ).scalar_one()
+    from tests.postgres_test_guard import assert_authorized_test_database
 
-    assert database_name == "metricasg_test_db"
+    assert_authorized_test_database(first_connection)
+    assert_authorized_test_database(second_connection)
 
 
 def test_postgresql_for_update_blocks_concurrent_transaction(

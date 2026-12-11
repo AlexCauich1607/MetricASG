@@ -693,20 +693,18 @@ def test_duplicate_filter_uses_current_database_history(
 @pytest.fixture
 def isolated_generation_engine():
     from tests.conftest import engine
+    from tests.postgres_test_guard import (
+        assert_authorized_test_database,
+        create_guarded_derived_engine,
+        verify_engine_target,
+    )
 
-    if engine.url.database != "metricasg_test_db":
-        raise RuntimeError(
-            "Concurrency tests require metricasg_test_db"
-        )
+    verify_engine_target(engine)
 
     schema_name = f"test_ai_generation_{uuid4().hex}"
 
     with engine.begin() as connection:
-        database_name = connection.execute(
-            text("SELECT current_database()")
-        ).scalar_one()
-
-        assert database_name == "metricasg_test_db"
+        assert_authorized_test_database(connection)
 
         isolation_level = connection.execute(
             text("SHOW transaction_isolation")
@@ -721,8 +719,8 @@ def isolated_generation_engine():
     isolated_engine = None
 
     try:
-        isolated_engine = create_engine(
-            engine.url,
+        isolated_engine = create_guarded_derived_engine(
+            engine,
             connect_args={
                 "options": (
                     f"-csearch_path={schema_name} "

@@ -681,12 +681,10 @@ def test_methodology_lock_prevents_concurrent_catalog_change(
 
     first, second = independent_db_connections
 
-    for connection in (first, second):
-        database = connection.execute(
-            text("SELECT current_database()")
-        ).scalar_one()
+    from tests.postgres_test_guard import assert_authorized_test_database
 
-        assert database == "metricasg_test_db"
+    for connection in (first, second):
+        assert_authorized_test_database(connection)
         connection.rollback()
 
     version = uuid4().hex

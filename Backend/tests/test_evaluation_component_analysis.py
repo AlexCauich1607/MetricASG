@@ -36,11 +36,11 @@ from tests.test_evaluation import (
 @pytest.fixture
 def enriched(db_session):
 
+    from tests.postgres_test_guard import assert_authorized_test_database
+
     db = db_session
 
-    assert db.execute(
-        text("SELECT current_database()")
-    ).scalar_one() == "metricasg_test_db"
+    assert_authorized_test_database(db)
 
     data = create_evaluation_data(db)
 
