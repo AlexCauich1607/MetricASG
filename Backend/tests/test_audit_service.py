@@ -180,6 +180,36 @@ def test_methodology_update_audit_only_on_changes(db_session):
     assert len(audit_events) == 1
 
 
+def _populate_valid_methodology_structure(db_session: Session, methodology_id: int) -> None:
+    from app.models.ambit_model import Ambit
+    from app.models.indicator_model import Indicator
+    from app.models.maturity_level_model import MaturityLevel
+
+    ambit = Ambit(
+        name="Ambiental",
+        letter="A",
+        color="#37AB48",
+        methodology_id=methodology_id,
+    )
+    maturity = MaturityLevel(
+        name="Básico",
+        value=6,
+        min_score=6,
+        max_score=10,
+        color="#a6074c",
+        methodology_id=methodology_id,
+    )
+    db_session.add_all([ambit, maturity])
+    db_session.flush()
+
+    indicator = Indicator(
+        ambit_id=ambit.id,
+        question="Audit test indicator question",
+    )
+    db_session.add(indicator)
+    db_session.flush()
+
+
 def test_methodology_publish_audit_and_invalid_state(db_session):
     version = f"audit-publish-{uuid4().hex}"
 
@@ -192,6 +222,7 @@ def test_methodology_publish_audit_and_invalid_state(db_session):
         },
         actor_id=1,
     )
+    _populate_valid_methodology_structure(db_session, methodology.id)
 
     methodology_id = methodology.id
 
@@ -250,6 +281,9 @@ def test_methodology_activation_records_audit_event(db_session):
         actor_id=1,
     )
 
+    _populate_valid_methodology_structure(db_session, first.id)
+    _populate_valid_methodology_structure(db_session, second.id)
+
     service.publish(first.id, actor_id=1)
     service.publish(second.id, actor_id=1)
 
@@ -297,6 +331,9 @@ def test_methodology_archive_audit_and_active_rejection(db_session):
         },
         actor_id=1,
     )
+
+    _populate_valid_methodology_structure(db_session, first.id)
+    _populate_valid_methodology_structure(db_session, second.id)
 
     service.publish(first.id, actor_id=1)
     service.publish(second.id, actor_id=1)

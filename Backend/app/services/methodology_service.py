@@ -1,5 +1,9 @@
 from fastapi import HTTPException
 
+from ..models.ambit_model import Ambit
+from ..models.indicator_answer_model import IndicatorAnswer
+from ..models.indicator_model import Indicator
+from ..models.maturity_level_model import MaturityLevel
 from ..models.methodology_model import Methodology, MethodologyStatus
 from .audit_service import AuditService
 
@@ -50,23 +54,27 @@ class MethodologyService:
             is_active=False,
         )
 
-        self.db.add(methodology)
-        self.db.flush()
+        try:
+            self.db.add(methodology)
+            self.db.flush()
 
-        AuditService.record(
-            db=self.db,
-            action="methodology.created",
-            resource_type="methodology",
-            resource_id=methodology.id,
-            actor_id=actor_id,
-            context={
-                "version": methodology.version,
-            },
-        )
+            AuditService.record(
+                db=self.db,
+                action="methodology.created",
+                resource_type="methodology",
+                resource_id=methodology.id,
+                actor_id=actor_id,
+                context={
+                    "version": methodology.version,
+                },
+            )
 
-        self.db.commit()
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
         self.db.refresh(methodology)
-
         return methodology
 
     def update(
@@ -119,24 +127,28 @@ class MethodologyService:
             if getattr(methodology, key) != value
         ]
 
-        for key, value in data.items():
-            setattr(methodology, key, value)
+        try:
+            for key, value in data.items():
+                setattr(methodology, key, value)
 
-        if changed_fields:
-            AuditService.record(
-                db=self.db,
-                action="methodology.updated",
-                resource_type="methodology",
-                resource_id=methodology.id,
-                actor_id=actor_id,
-                context={
-                    "changed_fields": sorted(changed_fields),
-                },
-            )
+            if changed_fields:
+                AuditService.record(
+                    db=self.db,
+                    action="methodology.updated",
+                    resource_type="methodology",
+                    resource_id=methodology.id,
+                    actor_id=actor_id,
+                    context={
+                        "changed_fields": sorted(changed_fields),
+                    },
+                )
 
-        self.db.commit()
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
         self.db.refresh(methodology)
-
         return methodology
 
 
@@ -149,22 +161,28 @@ class MethodologyService:
                 detail="Only draft methodologies can be published",
             )
 
-        methodology.status = MethodologyStatus.PUBLISHED
+        self._validate_structural_readiness(methodology)
 
-        AuditService.record(
-            db=self.db,
-            action="methodology.published",
-            resource_type="methodology",
-            resource_id=methodology.id,
-            actor_id=actor_id,
-            context={
-                "status": MethodologyStatus.PUBLISHED.value,
-            },
-        )
+        try:
+            methodology.status = MethodologyStatus.PUBLISHED
 
-        self.db.commit()
+            AuditService.record(
+                db=self.db,
+                action="methodology.published",
+                resource_type="methodology",
+                resource_id=methodology.id,
+                actor_id=actor_id,
+                context={
+                    "status": MethodologyStatus.PUBLISHED.value,
+                },
+            )
+
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
         self.db.refresh(methodology)
-
         return methodology
 
 
@@ -177,37 +195,43 @@ class MethodologyService:
                 detail="Only published methodologies can be activated",
             )
 
-        (
-            self.db.query(Methodology)
-            .filter(
-                Methodology.is_active.is_(True),
-                Methodology.id != methodology.id,
+        self._validate_structural_readiness(methodology)
+
+        try:
+            (
+                self.db.query(Methodology)
+                .filter(
+                    Methodology.is_active.is_(True),
+                    Methodology.id != methodology.id,
+                )
+                .update(
+                    {Methodology.is_active: False},
+                    synchronize_session=False,
+                )
             )
-            .update(
-                {Methodology.is_active: False},
-                synchronize_session=False,
+
+            self.db.flush()
+
+            methodology.is_active = True
+
+            AuditService.record(
+                db=self.db,
+                action="methodology.activated",
+                resource_type="methodology",
+                resource_id=methodology.id,
+                actor_id=actor_id,
+                context={
+                    "is_active": True,
+                    "version": methodology.version,
+                },
             )
-        )
 
-        self.db.flush()
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
 
-        methodology.is_active = True
-
-        AuditService.record(
-            db=self.db,
-            action="methodology.activated",
-            resource_type="methodology",
-            resource_id=methodology.id,
-            actor_id=actor_id,
-            context={
-                "is_active": True,
-                "version": methodology.version,
-            },
-        )
-
-        self.db.commit()
         self.db.refresh(methodology)
-
         return methodology
 
     def archive(self, methodology_id: int, *, actor_id: int):
@@ -228,23 +252,27 @@ class MethodologyService:
                 ),
             )
 
-        methodology.status = MethodologyStatus.ARCHIVED
+        try:
+            methodology.status = MethodologyStatus.ARCHIVED
 
-        AuditService.record(
-            db=self.db,
-            action="methodology.archived",
-            resource_type="methodology",
-            resource_id=methodology.id,
-            actor_id=actor_id,
-            context={
-                "status": MethodologyStatus.ARCHIVED.value,
-                "version": methodology.version,
-            },
-        )
+            AuditService.record(
+                db=self.db,
+                action="methodology.archived",
+                resource_type="methodology",
+                resource_id=methodology.id,
+                actor_id=actor_id,
+                context={
+                    "status": MethodologyStatus.ARCHIVED.value,
+                    "version": methodology.version,
+                },
+            )
 
-        self.db.commit()
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
         self.db.refresh(methodology)
-
         return methodology
 
     def get_active(self):
@@ -270,6 +298,120 @@ class MethodologyService:
             )
 
         return methodologies[0]
+
+    def _validate_structural_readiness(self, methodology: Methodology) -> None:
+        """Ensure a methodology has the minimum structure required for evaluation."""
+        ambits = (
+            self.db.query(Ambit)
+            .filter(Ambit.methodology_id == methodology.id)
+            .all()
+        )
+        if not ambits:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Methodology must define at least one ambit "
+                    "before publishing or activating"
+                ),
+            )
+
+        ambit_ids = [ambit.id for ambit in ambits]
+        indicators = (
+            self.db.query(Indicator)
+            .filter(Indicator.ambit_id.in_(ambit_ids))
+            .all()
+        )
+        if not indicators:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Methodology must define at least one indicator "
+                    "before publishing or activating"
+                ),
+            )
+
+        maturity_levels = (
+            self.db.query(MaturityLevel)
+            .filter(MaturityLevel.methodology_id == methodology.id)
+            .order_by(MaturityLevel.min_score.asc())
+            .all()
+        )
+        if not maturity_levels:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Methodology must define at least one maturity level "
+                    "before publishing or activating"
+                ),
+            )
+
+        for level in maturity_levels:
+            if level.min_score > level.max_score:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Maturity level score range is invalid",
+                )
+
+        last_index = len(maturity_levels) - 1
+        for level in maturity_levels:
+            score = level.value
+            covered = any(
+                (
+                    candidate.min_score <= score <= candidate.max_score
+                    if idx == last_index
+                    else candidate.min_score <= score < candidate.max_score
+                )
+                for idx, candidate in enumerate(maturity_levels)
+            )
+            if not covered:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "Maturity level values must be covered by "
+                        "configured score ranges"
+                    ),
+                )
+
+        min_value = min(level.value for level in maturity_levels)
+        max_value = max(level.value for level in maturity_levels)
+        covered_up_to = maturity_levels[0].max_score
+        for level in maturity_levels[1:]:
+            if (
+                level.min_score > covered_up_to
+                and covered_up_to <= max_value
+                and level.min_score >= min_value
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "Maturity level score ranges must be contiguous "
+                        "without gaps"
+                    ),
+                )
+            if level.max_score > covered_up_to:
+                covered_up_to = level.max_score
+
+        indicator_ids = [indicator.id for indicator in indicators]
+        maturity_level_ids = [level.id for level in maturity_levels]
+        answered_indicator_ids = {
+            row[0]
+            for row in (
+                self.db.query(IndicatorAnswer.indicator_id)
+                .filter(
+                    IndicatorAnswer.indicator_id.in_(indicator_ids),
+                    IndicatorAnswer.maturity_level_id.in_(maturity_level_ids),
+                )
+                .all()
+            )
+        }
+        if set(indicator_ids) - answered_indicator_ids:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Every indicator must have at least one valid answer "
+                    "before publishing or activating"
+                ),
+            )
 
     def get_or_error(self, methodology_id: int):
         methodology = self.read(methodology_id)
