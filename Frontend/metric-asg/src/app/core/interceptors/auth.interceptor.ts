@@ -56,6 +56,8 @@ export const authInterceptor: HttpInterceptorFn = (
     return next(req);
   }
 
+  req = req.clone({ redirect: 'error' });
+
   if (
     isAuthorizedAuthEndpoint(
       req.url,
