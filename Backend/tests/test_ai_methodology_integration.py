@@ -49,10 +49,11 @@ from tests.test_evaluation_component_analysis import (
 )
 
 
+from tests.postgres_test_guard import assert_authorized_test_database
+
+
 def assert_test_database(db):
-    assert db.execute(
-        text("SELECT current_database()")
-    ).scalar_one() == "metricasg_test_db"
+    assert_authorized_test_database(db)
 
 
 def create_registered_gap(db, data, indicator_id):

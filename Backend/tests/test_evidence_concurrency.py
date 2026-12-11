@@ -38,6 +38,9 @@ SessionLocal = sessionmaker(
 
 
 def test_concurrent_evidence_creation_respects_limit():
+    from tests.postgres_test_guard import verify_engine_identity
+
+    verify_engine_identity(engine)
     unique_id = uuid.uuid4().hex
     ids = {}
     barrier = Barrier(2)

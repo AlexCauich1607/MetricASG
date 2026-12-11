@@ -395,16 +395,24 @@ def test_acceptance_rolls_back_when_commit_fails(db_session):
 
 
 def test_concurrent_acceptance_creates_only_one_action():
+    from tests.postgres_test_guard import (
+        assert_authorized_test_database,
+        create_guarded_derived_engine,
+        verify_engine_target,
+    )
+
+    verify_engine_target(engine)
     schema_name = f"test_ai_review_{uuid4().hex}"
 
     # Crear un esquema independiente dentro de la base de pruebas.
     with engine.begin() as connection:
+        assert_authorized_test_database(connection)
         connection.exec_driver_sql(
             f'CREATE SCHEMA "{schema_name}"'
         )
 
-    isolated_engine = create_engine(
-        engine.url,
+    isolated_engine = create_guarded_derived_engine(
+        engine,
         connect_args={
             "options": f"-csearch_path={schema_name}",
         },

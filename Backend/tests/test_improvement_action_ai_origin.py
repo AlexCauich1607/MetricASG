@@ -39,10 +39,11 @@ def manual_payload():
     }
 
 
+from tests.postgres_test_guard import assert_authorized_test_database
+
+
 def assert_test_database(db):
-    assert db.execute(
-        text("SELECT current_database()")
-    ).scalar_one() == "metricasg_test_db"
+    assert_authorized_test_database(db)
 
 
 @pytest.fixture

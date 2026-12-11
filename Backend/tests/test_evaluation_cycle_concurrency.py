@@ -39,7 +39,9 @@ SessionLocal = sessionmaker(
 
 
 def test_concurrent_company_submissions_allow_only_one():
-    assert engine.url.database == "metricasg_test_db"
+    from tests.postgres_test_guard import verify_engine_identity
+
+    verify_engine_identity(engine)
 
     unique_id = uuid.uuid4().hex
     barrier = Barrier(2)
