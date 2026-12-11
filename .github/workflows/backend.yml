@@ -347,8 +347,13 @@ jobs:
         run: |
           python -m pytest --noconftest -q tests/test_postgres_test_guard_unit.py
 
+      - name: Run HU-070 audit and seed unit tests
+        run: |
+          python -m pytest --noconftest -q tests/test_hu070_audit_and_seed_unit.py
+
       - name: Run backend regression tests
         run: |
           python -m pytest -ra \
             --ignore=tests/test_hu069_auth_security_unit.py \
-            --ignore=tests/test_postgres_test_guard_unit.py
+            --ignore=tests/test_postgres_test_guard_unit.py \
+            --ignore=tests/test_hu070_audit_and_seed_unit.py
