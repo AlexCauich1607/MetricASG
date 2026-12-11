@@ -179,9 +179,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               if (value == null || value.isEmpty) {
                 return 'Ingresa tu contraseña.';
               }
-              if (value.length < 8) {
-                return 'La contraseña debe tener mínimo 8 caracteres.';
-              }
               return null;
             },
           ),

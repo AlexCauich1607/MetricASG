@@ -27,6 +27,7 @@ class ApiClient {
            Dio(
              BaseOptions(
                baseUrl: baseUri?.toString() ?? '',
+               followRedirects: false,
                connectTimeout: const Duration(seconds: 15),
                receiveTimeout: const Duration(seconds: 30),
                sendTimeout: const Duration(seconds: 30),
@@ -38,6 +39,7 @@ class ApiClient {
            Dio(
              BaseOptions(
                baseUrl: baseUri?.toString() ?? '',
+               followRedirects: false,
                connectTimeout: const Duration(seconds: 15),
                receiveTimeout: const Duration(seconds: 20),
                headers: const {'Accept': 'application/json'},
@@ -131,15 +133,31 @@ class ApiClient {
     if (base == null) {
       return false;
     }
-    if (!target.hasScheme || target.host.isEmpty) {
-      // Rutas relativas resueltas contra baseUrl de Dio.
-      return true;
+    if (!target.hasScheme && target.hasAuthority) {
+      // Bloquear referencias relativas al esquema (p. ej. //evil.com/path).
+      return false;
+    }
+    if (target.hasScheme && target.host.isEmpty) {
+      // Rechazar URIs malformadas con esquema presente pero host vacío.
+      return false;
+    }
+    final resolved = !target.hasScheme ? base.resolveUri(target) : target;
+    final scheme = resolved.scheme.toLowerCase();
+    if (scheme != 'http' && scheme != 'https') {
+      return false;
+    }
+    if (resolved.host.isEmpty || resolved.userInfo.isNotEmpty) {
+      return false;
     }
     final targetPort =
-        target.hasPort ? target.port : _defaultPort(target.scheme);
-    final basePort = base.hasPort ? base.port : _defaultPort(base.scheme);
-    return target.scheme.toLowerCase() == base.scheme.toLowerCase() &&
-        target.host.toLowerCase() == base.host.toLowerCase() &&
+        resolved.hasPort ? resolved.port : _defaultPort(scheme);
+    final baseScheme = base.scheme.toLowerCase();
+    if (baseScheme != 'http' && baseScheme != 'https') {
+      return false;
+    }
+    final basePort = base.hasPort ? base.port : _defaultPort(baseScheme);
+    return scheme == baseScheme &&
+        resolved.host.toLowerCase() == base.host.toLowerCase() &&
         targetPort == basePort;
   }
 

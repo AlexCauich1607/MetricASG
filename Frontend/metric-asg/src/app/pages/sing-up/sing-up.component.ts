@@ -13,6 +13,7 @@ import {
 import { MatStepperModule } from '@angular/material/stepper';
 import { MatButtonModule } from '@angular/material/button';
 import { phoneValidate } from '../../shared/class/validators';
+import { unicodePasswordLengthValidator } from '../../shared/class/password-validators';
 
 @Component({
   selector: 'app-sing-up',
@@ -59,7 +60,7 @@ export class SingUpComponent {
       position: ['', [Validators.minLength(3), Validators.required]],
       email: ['', [Validators.email, Validators.required]],
       phone: ['', [Validators.required]],
-      password: ['', [Validators.minLength(8), Validators.required]],
+      password: ['', [Validators.required, unicodePasswordLengthValidator()]],
     });
   }
 

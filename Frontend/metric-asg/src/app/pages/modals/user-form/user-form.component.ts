@@ -4,6 +4,7 @@ import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 import { AuthService } from '../../../services/auth.service';
+import { unicodePasswordLengthValidator } from '../../../shared/class/password-validators';
 
 @Component({
   selector: 'app-user-form', standalone: true,
@@ -21,7 +22,7 @@ export class UserFormComponent {
     name: ['', [Validators.required, Validators.minLength(3), Validators.pattern(/.*\S.*/)]],
     lastname: ['', [Validators.required, Validators.minLength(3), Validators.pattern(/.*\S.*/)]],
     email: ['', [Validators.required, Validators.email]],
-    password: ['', [Validators.required, Validators.minLength(8), Validators.maxLength(72)]],
+    password: ['', [Validators.required, unicodePasswordLengthValidator()]],
     confirmation: ['', Validators.required]
   });
   saving = false;

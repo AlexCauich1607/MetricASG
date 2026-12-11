@@ -24,7 +24,7 @@ export class LoginComponent {
     private sesionService: SessionService, private fb: FormBuilder) {
     this.form = fb.group({
       email: ['', [Validators.email, Validators.required]],
-      password: ['', [Validators.minLength(8), Validators.required]]
+      password: ['', [Validators.required]]
     })
   }
 

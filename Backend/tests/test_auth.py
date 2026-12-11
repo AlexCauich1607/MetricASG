@@ -104,8 +104,8 @@ def test_login_user_not_found(client, db_session):
         },
     )
 
-    assert response.status_code == 404
-    assert response.json()["detail"] == "User not found"
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid credentials"
 
     # No debe existir un evento de inicio de sesión exitoso.
     successful_events = (
@@ -148,7 +148,7 @@ def test_login_incorrect_password(client, db_session):
     )
 
     assert response.status_code == 401
-    assert response.json()["detail"] == "Incorrect password"
+    assert response.json()["detail"] == "Invalid credentials"
 
     audit_events = (
         db_session.query(AuditLog)
@@ -199,7 +199,7 @@ def test_login_inactive_account(client, db_session):
     )
 
     assert response.status_code == 401
-    assert response.json()["detail"] == "The account is not active"
+    assert response.json()["detail"] == "Invalid credentials"
 
     successful_events = (
         db_session.query(AuditLog)
