@@ -1,12 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import {
+  HttpErrorResponse,
   HttpRequest,
   HttpResponse,
   HttpHandlerFn
 } from '@angular/common/http';
 import { AuthService } from '../../services/auth.service';
 import { SessionService } from '../../shared/class/temporalStorage';
-import { authInterceptor } from './auth.interceptor';
+import { API_ORIGIN, authInterceptor } from './auth.interceptor';
+import { DEFAULT_API_ORIGIN } from '../config/api-origin';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { LogoutStateService } from '../../services/logout-state.service';
 
@@ -27,6 +29,10 @@ describe('AuthInterceptor', () => {
         {
           provide: AuthService,
           useValue: authService
+        },
+        {
+          provide: API_ORIGIN,
+          useValue: window.location.origin
         }
       ]
     });
@@ -656,6 +662,144 @@ describe('AuthInterceptor', () => {
 
     pendingRefresh.complete();
     secondSubscription.unsubscribe();
+  });
+
+  describe('Origin destination protection (HU-069-T03)', () => {
+    beforeEach(() => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: AuthService,
+            useValue: authService
+          },
+          {
+            provide: API_ORIGIN,
+            useValue: DEFAULT_API_ORIGIN
+          }
+        ]
+      });
+      logoutState = TestBed.inject(LogoutStateService);
+    });
+
+    it('attaches Bearer token for authorized absolute URL (including case and normalized port)', () => {
+      SessionService.setSessionItem('token', 'secret-jwt');
+
+      for (const url of [
+        'http://localhost:8000/api/users/profile/me',
+        'http://LOCALHOST:8000/api/users/profile/me'
+      ]) {
+        let forwardedHeaders = '' as string | null;
+        const next: HttpHandlerFn = req => {
+          forwardedHeaders = req.headers.get('Authorization');
+          return of(new HttpResponse({ status: 200, body: {} }));
+        };
+
+        executeInterceptor(new HttpRequest('GET', url), next).subscribe();
+        expect(forwardedHeaders).toBe('Bearer secret-jwt');
+      }
+    });
+
+    it('does not attach Authorization and does not trigger refresh on unauthorized external, similar-host, wrong-port, wrong-scheme, malformed, or credential-embedded URLs', () => {
+      SessionService.setSessionItem('token', 'secret-jwt');
+      authService.refreshToken.and.returnValue(of({ token: 'new-token' }));
+
+      const unauthorizedUrls = [
+        'https://evil.example.com/api/data',
+        'http://localhost:8000.evil.com/api/data',
+        'http://my-localhost:8000/api/data',
+        'http://localhost:8001/api/data',
+        'https://localhost:8000/api/data',
+        'http://localhost/api/data',
+        'ftp://localhost:8000/api/data',
+        'http://user:pass@localhost:8000/api/data',
+        '//evil.example.com/api/data',
+        'http://[::1',
+        '/api/relative-on-non-api-origin'
+      ];
+
+      for (const url of unauthorizedUrls) {
+        let sawAuthHeader = false;
+        const next: HttpHandlerFn = req => {
+          sawAuthHeader = req.headers.has('Authorization');
+          return throwError(() => new HttpErrorResponse({ status: 401, url }));
+        };
+
+        executeInterceptor(new HttpRequest('GET', url), next).subscribe({
+          error: () => { }
+        });
+
+        expect(sawAuthHeader).toBeFalse();
+        expect(authService.refreshToken).not.toHaveBeenCalled();
+      }
+    });
+
+    it('matches refresh-token and logout only on authorized origin and exact pathname (including query strings)', () => {
+      SessionService.setSessionItem('token', 'secret-jwt');
+      authService.refreshToken.and.returnValue(of({ token: 'new-token' }));
+
+      // Legitimate refresh-token with query string: should not attach Authorization
+      let refreshSawAuth = true;
+      executeInterceptor(
+        new HttpRequest('POST', 'http://localhost:8000/api/auth/refresh-token?attempt=1', {}),
+        req => {
+          refreshSawAuth = req.headers.has('Authorization');
+          return of(new HttpResponse({ status: 200, body: {} }));
+        }
+      ).subscribe();
+      expect(refreshSawAuth).toBeFalse();
+
+      // External /refresh-token must not be treated as authorized refresh endpoint and must not get Authorization
+      let externalRefreshSawAuth = true;
+      executeInterceptor(
+        new HttpRequest('POST', 'https://evil.example.com/api/auth/refresh-token', {}),
+        req => {
+          externalRefreshSawAuth = req.headers.has('Authorization');
+          return of(new HttpResponse({ status: 200, body: {} }));
+        }
+      ).subscribe();
+      expect(externalRefreshSawAuth).toBeFalse();
+
+      // Legitimate logout with query string returning 401 must not trigger refresh
+      executeInterceptor(
+        new HttpRequest('POST', 'http://localhost:8000/api/auth/logout?reason=manual', {}),
+        () => throwError(() => new HttpErrorResponse({ status: 401 }))
+      ).subscribe({
+        error: () => { }
+      });
+      expect(authService.refreshToken).not.toHaveBeenCalled();
+    });
+
+    it('does not trigger refreshToken when /api/auth/login returns 401 (OBS-C01)', () => {
+      authService.refreshToken.and.returnValue(of({ token: 'new-token' }));
+
+      for (const loginUrl of [
+        'http://localhost:8000/api/auth/login',
+        'http://localhost:8000/api/auth/login?next=/user'
+      ]) {
+        const loginError = new HttpErrorResponse({
+          status: 401,
+          error: { detail: 'Invalid credentials' },
+          url: loginUrl
+        });
+        let receivedError: unknown = null;
+
+        executeInterceptor(
+          new HttpRequest('POST', loginUrl, {
+            email: 'u@test.local',
+            password: 'WrongPassword1!'
+          }),
+          () => throwError(() => loginError)
+        ).subscribe({
+          error: err => {
+            receivedError = err;
+          }
+        });
+
+        expect(authService.refreshToken).not.toHaveBeenCalled();
+        expect(receivedError).toBe(loginError);
+      }
+    });
   });
 
 });

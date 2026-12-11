@@ -69,7 +69,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   String? _validatePassword(String? value) {
     final text = value ?? '';
-    if (text.length < 8 || text.length > 72) {
+    final codePoints = text.runes.length;
+    if (codePoints < 8 || codePoints > 72) {
       return 'La contraseña debe tener entre 8 y 72 caracteres.';
     }
     final hasUpper = RegExp(r'[A-Z]').hasMatch(text);

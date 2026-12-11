@@ -8,6 +8,7 @@ from jose import jwt
 from passlib.hash import argon2
 
 from app.core.config import settings
+from app.core.password_policy import ensure_valid_new_password
 from app.models.user_model import User
 
 from app.models.refresh_session_model import RefreshSession
@@ -18,6 +19,10 @@ from app.services.audit_service import AuditService
 from app.services.token_service import decode_token_for_use
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+# Precomputed once at module load with standard Argon2id cost parameters
+# to avoid timing differences when a login email does not exist.
+_DUMMY_PASSWORD_HASH = argon2.hash("metricasg-dummy-timing-mitigation")
 
 
 class AuthService:
@@ -34,7 +39,7 @@ class AuthService:
 
 
     def hash_password(self, password: str) -> str:
-        return argon2.hash(password[:72])
+        return argon2.hash(password)
 
     def verify_password(self, plain: str, hashed: str) -> bool:
         return argon2.verify(plain, hashed)
@@ -163,6 +168,7 @@ class AuthService:
             )
 
             if not user:
+                self.verify_password(password, _DUMMY_PASSWORD_HASH)
                 AuditService.record(
                     db=db,
                     action="auth.login_failed",
@@ -170,7 +176,7 @@ class AuthService:
                     context={"reason": "user_not_found"},
                 )
                 db.commit()
-                raise HTTPException(404, "User not found")
+                raise HTTPException(401, "Invalid credentials")
 
             if not self.verify_password(password, user.password):
                 AuditService.record(
@@ -181,7 +187,7 @@ class AuthService:
                     context={"reason": "invalid_credentials"},
                 )
                 db.commit()
-                raise HTTPException(401, "Incorrect password")
+                raise HTTPException(401, "Invalid credentials")
 
             if not user.active:
                 AuditService.record(
@@ -192,7 +198,7 @@ class AuthService:
                     context={"reason": "inactive_account"},
                 )
                 db.commit()
-                raise HTTPException(401, "The account is not active")
+                raise HTTPException(401, "Invalid credentials")
 
             user.last_login = datetime.utcnow()
             data = {"id": str(user.id), "role": user.role}
@@ -219,6 +225,7 @@ class AuthService:
             raise
 
     def create_user(self, data: dict, db: Session):
+        validated_password = ensure_valid_new_password(data.get("password"))
         if db.query(User).filter(User.email == data["email"]).first():
             raise HTTPException(400, "Email already registered")
 
@@ -228,7 +235,7 @@ class AuthService:
             "position": data["position"],
             "email": data["email"],
             "phone": data["phone"],
-            "password": self.hash_password(data["password"]),
+            "password": self.hash_password(validated_password),
             "role": UserRole.USER.value,
         }
 
@@ -264,12 +271,13 @@ class AuthService:
         db: Session,
         actor_id: int,
     ):
+        validated_password = ensure_valid_new_password(data.get("password"))
         if db.query(User).filter(User.email == data["email"]).first():
             raise HTTPException(400, "Email already registered")
 
         admin_data = data.copy()
         admin_data["password"] = self.hash_password(
-            admin_data["password"]
+            validated_password
         )
 
         admin_data["role"] = UserRole.ADMIN.value
@@ -307,6 +315,7 @@ class AuthService:
         bf_password: str,
         db: Session
     ):
+        validated_new_password = ensure_valid_new_password(new_password)
         try:
             user = self._lock_user(db, user_id)
 
@@ -319,7 +328,7 @@ class AuthService:
             if not self.verify_password(bf_password, user.password):
                 raise HTTPException(401, "Incorrect password")
 
-            user.password = self.hash_password(new_password)
+            user.password = self.hash_password(validated_new_password)
 
             revoked_at = datetime.utcnow()
 

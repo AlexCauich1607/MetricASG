@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
+from app.core.password_policy import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH
 
 from app.database.database import get_db
 from app.services.auth_service import AuthService
@@ -22,7 +23,10 @@ class LoginRequest(BaseModel):
     password: str
 
 class ChangePasswordRequest(BaseModel):
-    new_password: str = Field(min_length=8, max_length=72)
+    new_password: str = Field(
+        min_length=PASSWORD_MIN_LENGTH,
+        max_length=PASSWORD_MAX_LENGTH,
+    )
     bf_password: str
 
 class RegisterRequest(BaseModel):
@@ -32,14 +36,20 @@ class RegisterRequest(BaseModel):
 
     email: str
     phone: str
-    password: str
+    password: str = Field(
+        min_length=PASSWORD_MIN_LENGTH,
+        max_length=PASSWORD_MAX_LENGTH,
+    )
 
 
 class AdminRequest(BaseModel):
     name: str
     lastname: str
     email: str
-    password: str
+    password: str = Field(
+        min_length=PASSWORD_MIN_LENGTH,
+        max_length=PASSWORD_MAX_LENGTH,
+    )
 
 
 

@@ -1,4 +1,4 @@
-import { inject } from '@angular/core';
+import { inject, InjectionToken } from '@angular/core';
 import {
   HttpEvent,
   HttpHandlerFn,
@@ -19,6 +19,24 @@ import {
 import { SessionService } from '../../shared/class/temporalStorage';
 import { AuthService } from '../../services/auth.service';
 import { LogoutStateService } from '../../services/logout-state.service';
+import {
+  DEFAULT_API_ORIGIN,
+  isAuthorizedApiUrl,
+  isAuthorizedAuthEndpoint
+} from '../config/api-origin';
+
+export const API_ORIGIN = new InjectionToken<string>('API_ORIGIN');
+
+function getBrowserBaseOrigin(): string | undefined {
+  if (
+    typeof window !== 'undefined' &&
+    window.location?.origin &&
+    window.location.origin !== 'null'
+  ) {
+    return window.location.origin;
+  }
+  return undefined;
+}
 
 let isRefreshing = false;
 let refreshSubject = new BehaviorSubject<string | null>(null);
@@ -29,10 +47,23 @@ export const authInterceptor: HttpInterceptorFn = (
 ): Observable<HttpEvent<unknown>> => {
   const auth = inject(AuthService);
   const logoutState = inject(LogoutStateService);
+  const allowedOrigin = inject(API_ORIGIN, { optional: true }) ?? DEFAULT_API_ORIGIN;
 
   const requestGeneration = logoutState.generation;
+  const baseOrigin = getBrowserBaseOrigin();
 
-  if (req.url.endsWith('/refresh-token')) {
+  if (!isAuthorizedApiUrl(req.url, allowedOrigin, baseOrigin)) {
+    return next(req);
+  }
+
+  if (
+    isAuthorizedAuthEndpoint(
+      req.url,
+      '/api/auth/refresh-token',
+      allowedOrigin,
+      baseOrigin
+    )
+  ) {
     return next(req);
   }
 
@@ -48,9 +79,29 @@ export const authInterceptor: HttpInterceptorFn = (
 
   return next(req).pipe(
     catchError(err => {
+      const isNoRefreshAuthEndpoint =
+        isAuthorizedAuthEndpoint(
+          req.url,
+          '/api/auth/logout',
+          allowedOrigin,
+          baseOrigin
+        ) ||
+        isAuthorizedAuthEndpoint(
+          req.url,
+          '/api/auth/login',
+          allowedOrigin,
+          baseOrigin
+        ) ||
+        isAuthorizedAuthEndpoint(
+          req.url,
+          '/api/auth/register',
+          allowedOrigin,
+          baseOrigin
+        );
+
       if (
         err.status === 401 &&
-        !req.url.endsWith('/logout') &&
+        !isNoRefreshAuthEndpoint &&
         !logoutState.isLoggingOut() &&
         requestGeneration === logoutState.generation
       ) {
@@ -59,7 +110,9 @@ export const authInterceptor: HttpInterceptorFn = (
           next,
           auth,
           logoutState,
-          requestGeneration
+          requestGeneration,
+          allowedOrigin,
+          baseOrigin
         );
       }
 
@@ -73,8 +126,14 @@ function handle401(
   next: HttpHandlerFn,
   auth: AuthService,
   logoutState: LogoutStateService,
-  requestGeneration: number
+  requestGeneration: number,
+  allowedOrigin: string,
+  baseOrigin?: string
 ): Observable<HttpEvent<unknown>> {
+  if (!isAuthorizedApiUrl(req.url, allowedOrigin, baseOrigin)) {
+    return next(req);
+  }
+
   const isRequestInvalidated = (): boolean =>
     logoutState.isLoggingOut() ||
     requestGeneration !== logoutState.generation;

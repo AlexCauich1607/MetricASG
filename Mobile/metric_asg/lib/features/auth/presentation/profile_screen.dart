@@ -1086,8 +1086,9 @@ class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog>
       setState(() => _error = 'Ingresa tu contraseña actual.');
       return;
     }
-    if (next.length < 8 ||
-        next.length > 72 ||
+    final nextCodePoints = next.runes.length;
+    if (nextCodePoints < 8 ||
+        nextCodePoints > 72 ||
         !RegExp(r'[A-Z]').hasMatch(next) ||
         !RegExp(r'[a-z]').hasMatch(next) ||
         !RegExp(r'[0-9]').hasMatch(next) ||

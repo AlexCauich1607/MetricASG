@@ -1,3 +1,4 @@
+from app.core.password_policy import ensure_valid_new_password
 from app.services.auth_service import AuthService
 from app.services.audit_service import AuditService
 from app.services.base_service import BaseService
@@ -14,11 +15,12 @@ class UserService(BaseService):
     })
 
     def create(self, data: dict, actor_id: int):
+        validated_password = ensure_valid_new_password(data.get("password"))
         try:
             user_data = data.copy()
 
             user_data["password"] = AuthService().hash_password(
-                user_data["password"]
+                validated_password
             )
 
             user = self.model(**user_data)
