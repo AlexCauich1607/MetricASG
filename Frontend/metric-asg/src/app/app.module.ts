@@ -6,8 +6,7 @@ import { AppComponent } from './app.component';
 import { NavbarComponent } from './shared/navbar/navbar.component';
 import {
   provideHttpClient,
-  withInterceptors,
-  withXhr
+  withInterceptors
 } from '@angular/common/http';
 
 import { MatIconRegistry } from '@angular/material/icon';
@@ -33,8 +32,7 @@ import { authInterceptor } from './core/interceptors/auth.interceptor';
 
   providers: [
     provideHttpClient(
-      withInterceptors([authInterceptor]),
-      withXhr()
+      withInterceptors([authInterceptor])
     )
   ],
   bootstrap: [AppComponent]

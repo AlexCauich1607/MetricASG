@@ -802,4 +802,166 @@ describe('AuthInterceptor', () => {
     });
   });
 
+  describe('Redirect protection policy (R-02.2 / B2-T04)', () => {
+    beforeEach(() => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: AuthService,
+            useValue: authService
+          },
+          {
+            provide: API_ORIGIN,
+            useValue: DEFAULT_API_ORIGIN
+          }
+        ]
+      });
+      logoutState = TestBed.inject(LogoutStateService);
+    });
+
+    it('applies redirect: "error" to all authorized API endpoints including auth, invitations, and Bearer/non-Bearer requests', () => {
+      const endpoints = [
+        { method: 'POST', url: 'http://localhost:8000/api/auth/login', body: { email: 'u@test.local', password: 'p' }, withCredentials: true, withToken: false },
+        { method: 'POST', url: 'http://localhost:8000/api/auth/register', body: { email: 'u@test.local' }, withCredentials: false, withToken: false },
+        { method: 'POST', url: 'http://localhost:8000/api/auth/create-admin', body: { email: 'a@test.local' }, withCredentials: false, withToken: true },
+        { method: 'POST', url: 'http://localhost:8000/api/auth/change-password', body: { password: 'new' }, withCredentials: false, withToken: true },
+        { method: 'POST', url: 'http://localhost:8000/api/auth/refresh-token', body: {}, withCredentials: true, withToken: false },
+        { method: 'POST', url: 'http://localhost:8000/api/auth/logout', body: {}, withCredentials: true, withToken: true },
+        { method: 'POST', url: 'http://localhost:8000/api/company-invitations', body: { email: 'i@test.local' }, withCredentials: false, withToken: true },
+        { method: 'GET', url: 'http://LOCALHOST:8000/api/evaluations/1/evidences', body: null, withCredentials: false, withToken: true },
+        { method: 'GET', url: 'http://localhost:8000/api/public-catalog', body: null, withCredentials: false, withToken: false }
+      ];
+
+      for (const ep of endpoints) {
+        sessionStorage.clear();
+        if (ep.withToken) {
+          SessionService.setSessionItem('token', 'jwt-r022');
+        }
+
+        let forwardedReq: HttpRequest<unknown> | null = null;
+        const req = new HttpRequest(ep.method as 'GET' | 'POST', ep.url, ep.body, {
+          withCredentials: ep.withCredentials
+        }).clone({
+          setHeaders: { 'X-Custom-Header': 'preserved' }
+        });
+
+        executeInterceptor(req, r => {
+          forwardedReq = r;
+          return of(new HttpResponse({ status: 200 }));
+        }).subscribe();
+
+        expect(forwardedReq).not.toBeNull();
+        expect(forwardedReq!.redirect).withContext(ep.url).toBe('error');
+        expect(forwardedReq!.withCredentials).withContext(ep.url).toBe(ep.withCredentials);
+        expect(forwardedReq!.body).withContext(ep.url).toEqual(ep.body);
+        expect(forwardedReq!.headers.get('X-Custom-Header')).toBe('preserved');
+
+        if (ep.url.endsWith('/refresh-token')) {
+          expect(forwardedReq!.headers.has('Authorization')).toBeFalse();
+        } else if (ep.withToken) {
+          expect(forwardedReq!.headers.get('Authorization')).toBe('Bearer jwt-r022');
+        } else {
+          expect(forwardedReq!.headers.has('Authorization')).toBeFalse();
+        }
+      }
+    });
+
+    it('does not alter redirect or attach credentials for unauthorized origins or relative URLs on non-API baseOrigin', () => {
+      SessionService.setSessionItem('token', 'jwt-r022');
+
+      const unauthorized = [
+        'https://evil.example.com/api/auth/login',
+        'http://localhost:8001/api/auth/login',
+        'https://localhost:8000/api/auth/login',
+        'http://localhost/api/auth/login',
+        '/api/relative-on-app-origin'
+      ];
+
+      for (const url of unauthorized) {
+        let forwardedReq: HttpRequest<unknown> | null = null;
+        const req = new HttpRequest('POST', url, { secret: 'no-leak' });
+
+        executeInterceptor(req, r => {
+          forwardedReq = r;
+          return of(new HttpResponse({ status: 200 }));
+        }).subscribe();
+
+        expect(forwardedReq).not.toBeNull();
+        expect(forwardedReq!.redirect).not.toBe('error');
+        expect(forwardedReq!.headers.has('Authorization')).toBeFalse();
+      }
+    });
+
+    it('preserves redirect: "error" across 401 single-flight refresh and subsequent retries', () => {
+      SessionService.setSessionItem('token', 'expired-jwt');
+      const pendingRefresh = new Subject<{ token: string }>();
+      authService.refreshToken.and.returnValue(pendingRefresh.asObservable());
+
+      const seenRedirectsFirst: string[] = [];
+      const seenRedirectsSecond: string[] = [];
+      let call1 = 0;
+      let call2 = 0;
+
+      const next1: HttpHandlerFn = req => {
+        call1++;
+        seenRedirectsFirst.push(req.redirect);
+        if (call1 === 1) {
+          return throwError(() => new HttpErrorResponse({ status: 401 }));
+        }
+        return of(new HttpResponse({ status: 200 }));
+      };
+
+      const next2: HttpHandlerFn = req => {
+        call2++;
+        seenRedirectsSecond.push(req.redirect);
+        if (call2 === 1) {
+          return throwError(() => new HttpErrorResponse({ status: 401 }));
+        }
+        return of(new HttpResponse({ status: 200 }));
+      };
+
+      executeInterceptor(
+        new HttpRequest('POST', 'http://localhost:8000/api/evaluations/1/evidences', { data: 1 }),
+        next1
+      ).subscribe();
+      executeInterceptor(
+        new HttpRequest('POST', 'http://localhost:8000/api/evaluations/1/evidences', { data: 2 }),
+        next2
+      ).subscribe();
+
+      pendingRefresh.next({ token: 'fresh-jwt' });
+      pendingRefresh.complete();
+
+      expect(authService.refreshToken).toHaveBeenCalledTimes(1);
+      expect(seenRedirectsFirst).toEqual(['error', 'error']);
+      expect(seenRedirectsSecond).toEqual(['error', 'error']);
+    });
+
+    it('does not trigger recursive refresh or mutate session when redirect-blocked network error (status 0) occurs', () => {
+      SessionService.setSessionItem('token', 'active-jwt');
+      authService.refreshToken.and.returnValue(of({ token: 'should-not-happen' }));
+
+      const networkError = new HttpErrorResponse({
+        status: 0,
+        statusText: 'Unknown Error',
+        url: 'http://localhost:8000/api/evaluations/1/evidences'
+      });
+
+      let receivedError: unknown = null;
+      executeInterceptor(
+        new HttpRequest('POST', 'http://localhost:8000/api/evaluations/1/evidences', { data: 1 }),
+        () => throwError(() => networkError)
+      ).subscribe({
+        error: err => {
+          receivedError = err;
+        }
+      });
+
+      expect(receivedError).toBe(networkError);
+      expect(authService.refreshToken).not.toHaveBeenCalled();
+      expect(SessionService.getSessionItem('token')).toBe('active-jwt');
+    });
+  });
+
 });
