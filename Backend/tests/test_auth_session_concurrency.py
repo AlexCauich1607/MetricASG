@@ -430,33 +430,36 @@ def test_committed_guard_rejects_mismatched_and_protected_targets(monkeypatch):
     """OBS-HU069R-02/04: closed failure on mismatched opt-in or protected DB."""
     from tests.postgres_test_guard import PostgresTestGuardError
 
-    monkeypatch.setenv("ESTAB_A_TEST_DB", "wrong_db_name")
+    def _set_target_env(*, opt_in: str, db_name: str, user: str = "u", run_id: str = "run-guard-test"):
+        url = f"postgresql://{user}:p@db:5432/{db_name}"
+        monkeypatch.setenv("ESTAB_A_TEST_DB", opt_in)
+        monkeypatch.setenv("TEST_DB_EXPECTED_HOST", "db")
+        monkeypatch.setenv("TEST_DB_EXPECTED_PORT", "5432")
+        monkeypatch.setenv("TEST_DB_EXPECTED_NAME", db_name)
+        monkeypatch.setenv("TEST_DB_EXPECTED_USER", user)
+        monkeypatch.setenv("TEST_DB_RUN_ID", run_id)
+        monkeypatch.setenv("TEST_DATABASE_URL", url)
+        monkeypatch.setenv("DATABASE_URL", url)
+
+    _set_target_env(opt_in="wrong_db_name", db_name="metricasg_hu069r_committed")
     with pytest.raises(RuntimeError, match="Unexpected dedicated database name"):
         _resolve_committed_engine()
 
-    monkeypatch.setenv("ESTAB_A_TEST_DB", "metricasg_hu069r_b2")
-    monkeypatch.setenv("TEST_DB_EXPECTED_USER", "u")
-    monkeypatch.setenv("TEST_DB_EXPECTED_NAME", "metricasg_hu069r_b2")
-    monkeypatch.setenv("TEST_DATABASE_URL", "postgresql://u:p@db:5432/metricasg_hu069r_b2")
-    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@db:5432/metricasg_hu069r_b2")
+    _set_target_env(opt_in="metricasg_hu069r_b2", db_name="metricasg_hu069r_b2")
     with pytest.raises(RuntimeError, match="savepoint DB"):
         _resolve_committed_engine()
 
-    monkeypatch.setenv("ESTAB_A_TEST_DB", "metricasg_test_db")
-    monkeypatch.setenv("TEST_DB_EXPECTED_USER", "u")
-    monkeypatch.setenv("TEST_DB_EXPECTED_NAME", "metricasg_test_db")
-    monkeypatch.setenv("TEST_DATABASE_URL", "postgresql://u:p@db:5432/metricasg_test_db")
-    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@db:5432/metricasg_test_db")
+    _set_target_env(opt_in="metricasg_test_db", db_name="metricasg_test_db")
     with pytest.raises(PostgresTestGuardError, match="protected database"):
         _resolve_committed_engine()
 
     # Empty TEST_DB_RUN_ID fails closed
-    monkeypatch.setenv("ESTAB_A_TEST_DB", "metricasg_hu069r_committed")
-    monkeypatch.setenv("TEST_DB_EXPECTED_NAME", "metricasg_hu069r_committed")
-    monkeypatch.setenv("TEST_DB_EXPECTED_USER", "hu069r_tester_committed")
-    monkeypatch.setenv("TEST_DATABASE_URL", "postgresql://hu069r_tester_committed:p@db:5432/metricasg_hu069r_committed")
-    monkeypatch.setenv("DATABASE_URL", "postgresql://hu069r_tester_committed:p@db:5432/metricasg_hu069r_committed")
-    monkeypatch.setenv("TEST_DB_RUN_ID", "")
+    _set_target_env(
+        opt_in="metricasg_hu069r_committed",
+        db_name="metricasg_hu069r_committed",
+        user="hu069r_tester_committed",
+        run_id="",
+    )
     with pytest.raises(PostgresTestGuardError, match="TEST_DB_RUN_ID"):
         _resolve_committed_engine()
 
