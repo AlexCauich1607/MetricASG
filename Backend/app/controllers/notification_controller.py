@@ -43,13 +43,43 @@ from app.models.notification_center_response import (
     NotificationUnreadCountResponse,
 )
 from fastapi import HTTPException, status
-from sqlalchemy import update
+from sqlalchemy import exists, or_, update
 
 from app.models.company_model import Company
 from app.models.company_membership_model import (
     CompanyMembership,
     CompanyMembershipStatus,
 )
+
+_INVITATION_EVENT_TYPES = (
+    NotificationEventType.COMPANY_INVITATION_CREATED.value,
+    NotificationEventType.COMPANY_INVITATION_RESENT.value,
+)
+
+
+def _authorized_notification_filters(user_id: int):
+    """Return SQLAlchemy filter predicates enforcing DEC-HU069R-01."""
+    active_membership_exists = exists().where(
+        CompanyMembership.user_id == user_id,
+        CompanyMembership.company_id == Notification.company_id,
+        CompanyMembership.status == CompanyMembershipStatus.ACTIVE,
+    )
+    return (
+        Notification.user_id == user_id,
+        Notification.channel == NotificationChannel.IN_APP,
+        Notification.status.in_(
+            [
+                NotificationStatus.PENDING,
+                NotificationStatus.SENT,
+            ]
+        ),
+        or_(
+            Notification.company_id.is_(None),
+            Notification.event_type.in_(_INVITATION_EVENT_TYPES),
+            active_membership_exists,
+        ),
+    )
+
 
 class NotificationController:
 
@@ -247,16 +277,7 @@ class NotificationController:
         ):
             return (
                 db.query(Notification)
-                .filter(
-                    Notification.user_id == current_user.id,
-                    Notification.channel == NotificationChannel.IN_APP,
-                    Notification.status.in_(
-                        [
-                            NotificationStatus.PENDING,
-                            NotificationStatus.SENT,
-                        ]
-                    ),
-                )
+                .filter(*_authorized_notification_filters(current_user.id))
                 .order_by(
                     Notification.created_at.desc(),
                     Notification.id.desc(),
@@ -277,14 +298,7 @@ class NotificationController:
             unread_count = (
                 db.query(Notification)
                 .filter(
-                    Notification.user_id == current_user.id,
-                    Notification.channel == NotificationChannel.IN_APP,
-                    Notification.status.in_(
-                        [
-                            NotificationStatus.PENDING,
-                            NotificationStatus.SENT,
-                        ]
-                    ),
+                    *_authorized_notification_filters(current_user.id),
                     Notification.read_at.is_(None),
                 )
                 .count()
@@ -307,14 +321,7 @@ class NotificationController:
                 update(Notification)
                 .where(
                     Notification.id == notification_id,
-                    Notification.user_id == current_user.id,
-                    Notification.channel == NotificationChannel.IN_APP,
-                    Notification.status.in_(
-                        [
-                            NotificationStatus.PENDING,
-                            NotificationStatus.SENT,
-                        ]
-                    ),
+                    *_authorized_notification_filters(current_user.id),
                 )
                 .values(
                     read_at=func.coalesce(
