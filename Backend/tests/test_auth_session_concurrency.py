@@ -10,9 +10,10 @@ from time import monotonic
 from uuid import uuid4
 
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from fastapi import HTTPException
-from sqlalchemy import create_engine, text, or_, and_
-from sqlalchemy.engine import make_url
+from sqlalchemy import text, or_, and_
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -22,43 +23,71 @@ from app.models.refresh_session_model import RefreshSession
 from app.models.user_model import User
 from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService
+from tests.postgres_test_guard import (
+    assert_app_settings_match_test_target,
+    create_guarded_engine,
+    load_expected_test_config,
+    verify_engine_identity,
+)
 from tests.test_auth_transaction_atomicity import refresh_request
 from tests.test_token_purpose_and_sessions import PASSWORD, NEW_PASSWORD
 
-EXPECTED = ("metricasg-estab-a-db", "metricasg_estab_a_t01", "estab_a_user", 5432)
+
+def _verify_committed_database_ready(engine, config) -> None:
+    """Verify committed-DB identity, non-savepoint marker tag, and Alembic heads."""
+    expected_heads = sorted(
+        ScriptDirectory.from_config(Config("alembic.ini")).get_heads()
+    )
+    with engine.connect() as conn:
+        identity = conn.execute(text(
+            "SELECT current_database(), current_user"
+        )).one()
+        if tuple(identity) != (config.expected_name, config.expected_user):
+            raise RuntimeError("Unexpected database identity")
+        env_tag = conn.execute(text(
+            "SELECT environment_tag FROM public._test_environment_guard WHERE id = 1"
+        )).scalar_one_or_none()
+        if env_tag is None or "savepoint" in env_tag.lower():
+            raise RuntimeError(
+                "Committed concurrency suite cannot run on savepoint DB"
+            )
+        applied = sorted(
+            conn.execute(text(
+                "SELECT version_num FROM public.alembic_version"
+            )).scalars().all()
+        )
+        if applied != expected_heads:
+            raise RuntimeError(
+                f"Unexpected migration heads: {applied} != {expected_heads}"
+            )
+
+
+def _resolve_committed_engine():
+    explicit_db = os.environ.get("ESTAB_A_TEST_DB")
+    if explicit_db is None:
+        pytest.skip("Dedicated committed-transaction test database required")
+    config = load_expected_test_config()
+    if explicit_db != config.expected_name:
+        raise RuntimeError("Unexpected dedicated database name")
+    if explicit_db == "metricasg_hu069r_b2":
+        raise RuntimeError("Committed concurrency suite cannot run on savepoint DB")
+    assert_app_settings_match_test_target(settings.database_url)
+    engine = create_guarded_engine(settings.database_url)
+    try:
+        verify_engine_identity(engine)
+        _verify_committed_database_ready(engine, config)
+    except Exception:
+        engine.dispose()
+        raise
+    return engine, config
 
 
 @pytest.fixture
 def committed_account():
-    explicit_db = os.environ.get("ESTAB_A_TEST_DB")
-    if explicit_db is None:
-        pytest.skip("Dedicated committed-transaction test database required")
-    if explicit_db != EXPECTED[1]:
-        raise RuntimeError("Unexpected dedicated database name")
-    url = make_url(settings.database_url)
-    if (url.host, url.database, url.username, url.port) != EXPECTED:
-        raise RuntimeError("Unexpected application database target")
-    engine = create_engine(
-        url,
-        isolation_level="READ COMMITTED",
-        connect_args={"connect_timeout": 5, "options":
-                      "-c lock_timeout=15000 -c statement_timeout=20000 "
-                      "-c idle_in_transaction_session_timeout=30000"},
-    )
+    engine, _ = _resolve_committed_engine()
     uid = None
     email = f"hu068-con-{uuid4().hex}@test.local"
     try:
-        with engine.connect() as conn:
-            identity = conn.execute(text(
-                "SELECT current_database(), current_user"
-            )).one()
-            if tuple(identity) != (EXPECTED[1], EXPECTED[2]):
-                raise RuntimeError("Unexpected database identity")
-            head = conn.execute(text(
-                "SELECT version_num FROM alembic_version"
-            )).scalar_one()
-            if head != "c60b8a2f419e":
-                raise RuntimeError("Unexpected migration head")
         with Session(engine, autoflush=False) as db:
             account = User(name="HU068 concurrency synthetic", email=email,
                            password=AuthService().hash_password(PASSWORD),
@@ -99,6 +128,8 @@ def run_race(engine, first_op, second_op, reached, release):
 
     def worker(label, operation):
         with Session(engine, autoflush=False) as db:
+            db.execute(text("SET LOCAL lock_timeout = '15000'"))
+            db.execute(text("SET LOCAL statement_timeout = '20000'"))
             pids[label] = db.execute(text("SELECT pg_backend_pid()")).scalar_one()
             if label == "B":
                 second_started.set()
@@ -274,3 +305,202 @@ def test_con05_refresh_first_logout_old_session_is_idempotent(committed_account,
     report("CON-05", outcome, counts)
     assert outcome[:2] == (200, 200)
     assert counts == (1, 2, 0)
+
+
+def _cleanup_synthetic_users(engine, user_ids):
+    if not user_ids:
+        return
+    with Session(engine, autoflush=False) as db:
+        db.query(AuditLog).filter(or_(
+            AuditLog.actor_id.in_(user_ids),
+            and_(AuditLog.resource_type == "user",
+                 AuditLog.resource_id.in_(user_ids)),
+        )).delete(synchronize_session=False)
+        db.query(RefreshSession).filter(
+            RefreshSession.user_id.in_(user_ids)
+        ).delete(synchronize_session=False)
+        db.query(User).filter(User.id.in_(user_ids)).delete(
+            synchronize_session=False
+        )
+        db.commit()
+
+
+def test_committed_persistence_visible_from_independent_physical_connection():
+    """OBS-HU069R-03: verify real commits and audit logs from a distinct pg_backend_pid."""
+    engine, _ = _resolve_committed_engine()
+    service = AuthService()
+    created_ids = []
+    user_email = f"hu069r-persist-{uuid4().hex}@test.local"
+    admin_email = f"hu069r-admin-{uuid4().hex}@test.local"
+
+    try:
+        with engine.connect() as reader_conn:
+            reader_pid = reader_conn.execute(text("SELECT pg_backend_pid()")).scalar_one()
+
+            # 1. create_user commits user + user.created audit
+            with Session(engine, autoflush=False) as wdb:
+                writer_pid = wdb.execute(text("SELECT pg_backend_pid()")).scalar_one()
+                assert writer_pid != reader_pid
+                created_user = service.create_user({
+                    "name": "Persist",
+                    "lastname": "User",
+                    "position": "Analyst",
+                    "email": user_email,
+                    "phone": "9991112233",
+                    "password": PASSWORD,
+                }, wdb)
+                created_ids.append(created_user.id)
+
+            # 2. create_admin commits admin + user.created audit
+            with Session(engine, autoflush=False) as wdb:
+                assert wdb.execute(text("SELECT pg_backend_pid()")).scalar_one() != reader_pid
+                created_admin = service.create_admin({
+                    "name": "Persist",
+                    "lastname": "Admin",
+                    "email": admin_email,
+                    "password": PASSWORD,
+                }, wdb, actor_id=created_user.id)
+                created_ids.append(created_admin.id)
+
+            # 3. Failed login commits auth.login_failed despite HTTPException(401)
+            with Session(engine, autoflush=False) as wdb:
+                with pytest.raises(HTTPException) as exc:
+                    service.login(user_email, "WrongPassword!99", wdb)
+                assert exc.value.status_code == 401
+
+            # 4. Successful login commits last_login, RefreshSession, auth.login_succeeded
+            with Session(engine, autoflush=False) as wdb:
+                login_res = service.login(user_email, PASSWORD, wdb)
+                refresh_tok = login_res["refresh_token"]
+
+            # 5. Refresh rotates RefreshSession
+            with Session(engine, autoflush=False) as wdb:
+                refresh_res = service.refresh(refresh_request(refresh_tok), wdb)
+                rotated_tok = refresh_res["refresh_token"]
+
+            # 6. Logout revokes session + auth.logout_succeeded
+            with Session(engine, autoflush=False) as wdb:
+                service.logout(refresh_request(rotated_tok), wdb)
+
+            # 7. Password change updates hash, revokes sessions + user.password_changed
+            with Session(engine, autoflush=False) as wdb:
+                service.chage_password(created_user.id, NEW_PASSWORD, PASSWORD, wdb)
+
+            # Verify from independent physical connection (fresh READ COMMITTED txn)
+            reader_conn.rollback()
+            with Session(bind=reader_conn, autoflush=False) as rdb:
+                u = rdb.get(User, created_user.id)
+                assert u is not None
+                assert u.last_login is not None
+                assert service.verify_password(NEW_PASSWORD, u.password)
+
+                sessions = rdb.query(RefreshSession).filter_by(
+                    user_id=created_user.id
+                ).all()
+                assert len(sessions) == 2
+                assert all(s.revoked_at is not None for s in sessions)
+
+                user_audits = {
+                    row.action
+                    for row in rdb.query(AuditLog).filter_by(
+                        resource_type="user", resource_id=created_user.id
+                    ).all()
+                }
+                assert {
+                    "user.created",
+                    "auth.login_failed",
+                    "auth.login_succeeded",
+                    "auth.logout_succeeded",
+                    "user.password_changed",
+                }.issubset(user_audits)
+
+                admin_audits = rdb.query(AuditLog).filter_by(
+                    resource_type="user",
+                    resource_id=created_admin.id,
+                    action="user.created",
+                ).all()
+                assert len(admin_audits) == 1
+                assert admin_audits[0].actor_id == created_user.id
+    finally:
+        _cleanup_synthetic_users(engine, created_ids)
+        engine.dispose()
+
+
+def test_committed_guard_rejects_mismatched_and_protected_targets(monkeypatch):
+    """OBS-HU069R-02/04: closed failure on mismatched opt-in or protected DB."""
+    from tests.postgres_test_guard import PostgresTestGuardError
+
+    def _set_target_env(*, opt_in: str, db_name: str, user: str = "u", run_id: str = "run-guard-test"):
+        url = f"postgresql://{user}:p@db:5432/{db_name}"
+        monkeypatch.setenv("ESTAB_A_TEST_DB", opt_in)
+        monkeypatch.setenv("TEST_DB_EXPECTED_HOST", "db")
+        monkeypatch.setenv("TEST_DB_EXPECTED_PORT", "5432")
+        monkeypatch.setenv("TEST_DB_EXPECTED_NAME", db_name)
+        monkeypatch.setenv("TEST_DB_EXPECTED_USER", user)
+        monkeypatch.setenv("TEST_DB_RUN_ID", run_id)
+        monkeypatch.setenv("TEST_DATABASE_URL", url)
+        monkeypatch.setenv("DATABASE_URL", url)
+
+    _set_target_env(opt_in="wrong_db_name", db_name="metricasg_hu069r_committed")
+    with pytest.raises(RuntimeError, match="Unexpected dedicated database name"):
+        _resolve_committed_engine()
+
+    _set_target_env(opt_in="metricasg_hu069r_b2", db_name="metricasg_hu069r_b2")
+    with pytest.raises(RuntimeError, match="savepoint DB"):
+        _resolve_committed_engine()
+
+    _set_target_env(opt_in="metricasg_test_db", db_name="metricasg_test_db")
+    with pytest.raises(PostgresTestGuardError, match="protected database"):
+        _resolve_committed_engine()
+
+    # Empty TEST_DB_RUN_ID fails closed
+    _set_target_env(
+        opt_in="metricasg_hu069r_committed",
+        db_name="metricasg_hu069r_committed",
+        user="hu069r_tester_committed",
+        run_id="",
+    )
+    with pytest.raises(PostgresTestGuardError, match="TEST_DB_RUN_ID"):
+        _resolve_committed_engine()
+
+    # Savepoint-tagged _test_environment_guard fails closed even with another DB name
+    class _FakeScalar:
+        def __init__(self, val):
+            self._val = val
+
+        def one(self):
+            return self._val
+
+        def scalar_one_or_none(self):
+            return self._val
+
+    class _FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, stmt):
+            sql = str(stmt)
+            if "current_database()" in sql:
+                return _FakeScalar(("custom_savepoint_db", "tester"))
+            if "environment_tag" in sql:
+                return _FakeScalar("ci_savepoint_env")
+            return _FakeScalar(None)
+
+    class _FakeEngine:
+        def connect(self):
+            return _FakeConn()
+
+    fake_cfg = load_expected_test_config({
+        "DATABASE_URL": "postgresql://tester:p@db:5432/custom_savepoint_db",
+        "TEST_DATABASE_URL": "postgresql://tester:p@db:5432/custom_savepoint_db",
+        "TEST_DB_EXPECTED_HOST": "db",
+        "TEST_DB_EXPECTED_PORT": "5432",
+        "TEST_DB_EXPECTED_NAME": "custom_savepoint_db",
+        "TEST_DB_EXPECTED_USER": "tester",
+        "TEST_DB_RUN_ID": "run-1",
+    })
+    with pytest.raises(RuntimeError, match="savepoint DB"):
+        _verify_committed_database_ready(_FakeEngine(), fake_cfg)

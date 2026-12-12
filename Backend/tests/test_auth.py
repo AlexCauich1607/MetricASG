@@ -946,3 +946,183 @@ def test_create_admin_rolls_back_on_audit_failure(db_session):
     )
 
     assert audit_events == []
+
+
+# ---------------------------------------------------------------------------
+# HU-069-R02.3: Positive write paths and legacy login compatibility
+# ---------------------------------------------------------------------------
+
+
+def _login_http(client, email: str, password: str):
+    return client.post(
+        "/api/auth/login",
+        json={"email": email, "password": password},
+    )
+
+
+def test_r02_3_register_8_and_72_unicode_codepoints_preserves_exact_password(
+    client, db_session
+):
+    pw_8 = "Ab1!áéíó"
+    assert len(pw_8) == 8
+    email_8 = "r023-reg-8@test.local"
+
+    resp_8 = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Reg",
+            "lastname": "Eight",
+            "position": "Analyst",
+            "email": email_8,
+            "phone": "9990000001",
+            "password": pw_8,
+        },
+    )
+    assert resp_8.status_code == 200, resp_8.text
+    assert _login_http(client, email_8, pw_8).status_code == 200
+
+    # 72 Unicode code points exceeding 72 UTF-8 bytes, with leading/trailing spaces (no trim)
+    pw_72 = " " + ("á" * 70) + " "
+    assert len(pw_72) == 72
+    assert len(pw_72.encode("utf-8")) == 142
+    email_72 = "r023-reg-72@test.local"
+
+    resp_72 = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Reg",
+            "lastname": "SeventyTwo",
+            "position": "Analyst",
+            "email": email_72,
+            "phone": "9990000002",
+            "password": pw_72,
+        },
+    )
+    assert resp_72.status_code == 200, resp_72.text
+    assert _login_http(client, email_72, pw_72).status_code == 200
+    assert _login_http(client, email_72, pw_72.strip()).status_code == 401
+    # Valid Unicode prefix whose UTF-8 byte length <= 72 must not match
+    assert _login_http(client, email_72, pw_72[:36]).status_code == 401
+
+
+def test_r02_3_create_admin_72_unicode_codepoints_and_login(
+    client, db_session
+):
+    auth_service = AuthService()
+    admin = User(
+        name="Root",
+        lastname="Admin",
+        position="Admin",
+        email="r023-root-admin@test.local",
+        phone="9990000003",
+        password=auth_service.hash_password(TEST_PASSWORD),
+        role=UserRole.ADMIN,
+        active=True,
+    )
+    db_session.add(admin)
+    db_session.flush()
+
+    login_admin = _login_http(client, admin.email, TEST_PASSWORD)
+    assert login_admin.status_code == 200
+    token = login_admin.json()["access_token"]
+
+    pw_72 = "ñ" * 72
+    assert len(pw_72) == 72
+    assert len(pw_72.encode("utf-8")) == 144
+    new_admin_email = "r023-new-admin@test.local"
+
+    resp = client.post(
+        "/api/auth/create-admin",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "name": "New",
+            "lastname": "Admin",
+            "email": new_admin_email,
+            "password": pw_72,
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    assert _login_http(client, new_admin_email, pw_72).status_code == 200
+
+
+def test_r02_3_change_password_72_unicode_and_from_legacy_short_password(
+    client, db_session
+):
+    auth_service = AuthService()
+    legacy_pw = "abc123"
+    assert len(legacy_pw) < 8
+
+    user = User(
+        name="Legacy",
+        lastname="User",
+        position="Analyst",
+        email="r023-legacy-change@test.local",
+        phone="9990000004",
+        password=auth_service.hash_password(legacy_pw),
+        role=UserRole.USER,
+        active=True,
+    )
+    db_session.add(user)
+    db_session.flush()
+
+    # Legacy <8 char password can log in
+    legacy_login = _login_http(client, user.email, legacy_pw)
+    assert legacy_login.status_code == 200
+    access_token = legacy_login.json()["access_token"]
+
+    pw_72 = "é" * 71 + "Z"
+    assert len(pw_72) == 72
+    assert len(pw_72.encode("utf-8")) == 143
+
+    change_resp = client.post(
+        "/api/auth/change-password",
+        headers={"Authorization": f"Bearer {access_token}"},
+        json={
+            "bf_password": legacy_pw,
+            "new_password": pw_72,
+        },
+    )
+    assert change_resp.status_code == 200, change_resp.text
+
+    assert _login_http(client, user.email, pw_72).status_code == 200
+    # Valid Unicode prefix (36 code points = 72 UTF-8 bytes) must be rejected
+    assert _login_http(client, user.email, pw_72[:36]).status_code == 401
+    assert _login_http(client, user.email, legacy_pw).status_code == 401
+
+
+def test_r02_3_admin_users_create_72_unicode_and_login(client, db_session):
+    auth_service = AuthService()
+    admin = User(
+        name="Users",
+        lastname="Admin",
+        position="Admin",
+        email="r023-users-admin@test.local",
+        phone="9990000005",
+        password=auth_service.hash_password(TEST_PASSWORD),
+        role=UserRole.ADMIN,
+        active=True,
+    )
+    db_session.add(admin)
+    db_session.flush()
+
+    token = _login_http(client, admin.email, TEST_PASSWORD).json()["access_token"]
+    pw_72 = "ó" * 72
+    assert len(pw_72) == 72
+    assert len(pw_72.encode("utf-8")) == 144
+    target_email = "r023-created-user@test.local"
+
+    resp = client.post(
+        "/api/users/",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "name": "Created",
+            "lastname": "User",
+            "position": "Analyst",
+            "email": target_email,
+            "phone": "9990000006",
+            "password": pw_72,
+            "role": UserRole.USER.value,
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    assert _login_http(client, target_email, pw_72).status_code == 200
