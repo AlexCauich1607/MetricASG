@@ -6,7 +6,7 @@ from pydantic import create_model
 from ..services.token_service import get_current_user, require_admin
 from ..database.database import get_db
 from ..services.base_service import BaseService
-from .base_controller import generate_schema
+from .base_controller import generate_schema, parse_filters_query
 from ..models.user_model import User
 from ..utils.orm import orm_to_dict
 from ..models.user_response_model import UserResponse
@@ -28,8 +28,7 @@ class UsersController:
             order_dir: str = Query("asc"),
             filters: Optional[str] = Query(None)
         ):
-            import json
-            filters_dict = json.loads(filters) if filters else {}
+            filters_dict = parse_filters_query(filters, self.model)
             return BaseService(self.model, db).read_all(
                 filters=filters_dict,
                 order_by=order_by,

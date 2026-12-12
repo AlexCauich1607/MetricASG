@@ -69,6 +69,13 @@ class Methodology(Base):
         server_default="false",
     )
 
+    is_bootstrap = Column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default="false",
+    )
+
     created_at = Column(
         DateTime,
         nullable=False,

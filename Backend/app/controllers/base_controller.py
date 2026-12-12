@@ -1,11 +1,161 @@
+from datetime import date, datetime
 from decimal import Decimal
+import json
+import math
 from fastapi import APIRouter, Depends, Query, HTTPException
+from sqlalchemy import BigInteger, Enum as SqlEnum
 from sqlalchemy.orm import Session
 from typing import Optional, Type, List, Any, Dict
 from pydantic import create_model
 from ..services.token_service import get_current_user, require_admin
 from app.database.database import get_db
 from app.services.base_service import BaseService
+
+_PG_INT32_MIN = -2147483648
+_PG_INT32_MAX = 2147483647
+
+
+def _reject_json_constant(constant: str) -> None:
+    raise ValueError(f"Unsupported JSON constant: {constant}")
+
+
+def _validate_scalar_filter_value(
+    field: str,
+    value: Any,
+    python_type: Any,
+    column: Any = None,
+) -> None:
+    if column is not None and isinstance(column.type, SqlEnum):
+        allowed_values = set(column.type.enums or ())
+        if not isinstance(value, str) or (allowed_values and value not in allowed_values):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid enum filter value for '{field}'",
+            )
+        return
+
+    if python_type is bool:
+        if not isinstance(value, bool):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid boolean filter value for '{field}'",
+            )
+    elif python_type is int:
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid integer filter value for '{field}'",
+            )
+        if column is None or not isinstance(column.type, BigInteger):
+            if not (_PG_INT32_MIN <= value <= _PG_INT32_MAX):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Integer filter value out of range for '{field}'",
+                )
+    elif python_type in (float, Decimal):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid numeric filter value for '{field}'",
+            )
+        if isinstance(value, float) and not math.isfinite(value):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid numeric filter value for '{field}'",
+            )
+    elif python_type is datetime:
+        if not isinstance(value, str):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid datetime filter value for '{field}'",
+            )
+        try:
+            datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid datetime filter value for '{field}'",
+            ) from exc
+    elif python_type is date:
+        if not isinstance(value, str):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid date filter value for '{field}'",
+            )
+        try:
+            date.fromisoformat(value)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid date filter value for '{field}'",
+            ) from exc
+    elif python_type is str:
+        if not isinstance(value, str):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid string filter value for '{field}'",
+            )
+    elif isinstance(value, (dict, list)):
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid filter value for '{field}'",
+        )
+
+
+def parse_filters_query(
+    filters: Optional[str],
+    model: Optional[Type] = None,
+) -> Dict[str, Any]:
+    """Parse and validate the JSON `filters` query parameter."""
+    if filters is None or filters == "":
+        return {}
+
+    try:
+        parsed = json.loads(filters, parse_constant=_reject_json_constant)
+    except (json.JSONDecodeError, TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Invalid filters JSON",
+        ) from exc
+
+    if not isinstance(parsed, dict):
+        raise HTTPException(
+            status_code=422,
+            detail="Filters must be a JSON object",
+        )
+
+    if model is None:
+        return parsed
+
+    table_columns = model.__table__.columns
+    for field, value in parsed.items():
+        if value is None or field not in table_columns:
+            continue
+
+        column = table_columns[field]
+        try:
+            python_type = column.type.python_type
+        except NotImplementedError:
+            python_type = None
+
+        if isinstance(value, dict):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid filter value for '{field}'",
+            )
+
+        if isinstance(value, list):
+            for item in value:
+                if item is None or isinstance(item, (dict, list)):
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"Invalid filter value for '{field}'",
+                    )
+                _validate_scalar_filter_value(field, item, python_type, column)
+        else:
+            _validate_scalar_filter_value(field, value, python_type, column)
+
+    return parsed
 
 def generate_schema(model: Type):
     fields = {}
@@ -93,8 +243,7 @@ class BaseController:
             order_dir: str = Query("asc"),
             filters: Optional[str] = Query(None)
         ):
-            import json
-            filters_dict = json.loads(filters) if filters else {}
+            filters_dict = parse_filters_query(filters, self.model)
             return self.service_class(self.model, db).read_all(
                 filters=filters_dict,
                 order_by=order_by,

@@ -271,14 +271,14 @@ def test_seed_is_idempotent_across_draft_published_and_archived(db_session):
         assert snap_archived_after["methodology"][3] == "ARCHIVED"
         assert snap_archived_after["methodology"][4] is False
 
-        # 5. Repeated execution on DRAFT performs legitimate draft score update
+        # 5. Repeated execution on already-initialized DRAFT must NOT overwrite existing values
         existing_initial.status = MethodologyStatus.DRAFT
         db_session.flush()
 
         seed_database(db=db_session)
         db_session.expire_all()
         snap_draft_after = _snapshot_methodology_state(db_session, initial_id)
-        assert snap_draft_after["maturity_levels"][0][3] == 6
+        assert snap_draft_after["maturity_levels"][0][3] == custom_min
         assert len(snap_draft_after["maturity_levels"]) == 3
 
 
@@ -333,6 +333,7 @@ def test_seed_completes_post_migration_bootstrap_and_preserves_committed_state()
                 version=synthetic_version,
                 status=MethodologyStatus.PUBLISHED,
                 is_active=True,
+                is_bootstrap=True,
             )
             migration_db.add(shell)
             migration_db.commit()
@@ -351,13 +352,11 @@ def test_seed_completes_post_migration_bootstrap_and_preserves_committed_state()
             assert len(snap_before["ambits"]) == 3
             assert len(snap_before["maturity_levels"]) == 3
 
-            # Bootstrap alone creates ambits + maturity levels (partial catalog);
-            # structural readiness still requires indicators before activation.
-            with pytest.raises(HTTPException) as exc_info:
-                MethodologyService(verify_db_1)._validate_structural_readiness(
-                    verify_db_1.get(Methodology, methodology_ids[0])
-                )
-            assert exc_info.value.status_code == 409
+            # Bootstrap now populates the complete initial catalog;
+            # structural readiness must pass without raising 409.
+            MethodologyService(verify_db_1)._validate_structural_readiness(
+                verify_db_1.get(Methodology, methodology_ids[0])
+            )
 
         # 4. Repeat seed_database in another committed session -> must be strict no-op
         with patch("app.database.seed.INITIAL_METHODOLOGY_VERSION", synthetic_version):

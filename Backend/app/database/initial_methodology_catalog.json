@@ -1,0 +1,904 @@
+{
+  "methodology": {
+    "id": 1,
+    "name": "Metodología ASG",
+    "status": "PUBLISHED",
+    "version": "1.0.0",
+    "is_active": true
+  },
+  "ambits": [
+    {
+      "id": 1,
+      "name": "Ambiental",
+      "color": "#37AB48",
+      "letter": "A",
+      "description": "",
+      "is_removable": false,
+      "methodology_id": 1
+    },
+    {
+      "id": 2,
+      "name": "Social",
+      "color": "#1565C0",
+      "letter": "S",
+      "description": "",
+      "is_removable": false,
+      "methodology_id": 1
+    },
+    {
+      "id": 3,
+      "name": "Gobernanza",
+      "color": "#4527A0",
+      "letter": "G",
+      "description": "",
+      "is_removable": false,
+      "methodology_id": 1
+    }
+  ],
+  "components": [],
+  "maturity_levels": [
+    {
+      "id": 1,
+      "name": "Básico",
+      "color": "#6ea96a",
+      "value": 6,
+      "max_score": 7.5,
+      "min_score": 6,
+      "description": "",
+      "is_removable": false,
+      "methodology_id": 1
+    },
+    {
+      "id": 2,
+      "name": "Intermedio",
+      "color": "#13b46e",
+      "value": 8,
+      "max_score": 9.5,
+      "min_score": 7.5,
+      "description": "",
+      "is_removable": false,
+      "methodology_id": 1
+    },
+    {
+      "id": 3,
+      "name": "Avanzado",
+      "color": "#0a4057",
+      "value": 10,
+      "max_score": 10,
+      "min_score": 9.5,
+      "description": "",
+      "is_removable": false,
+      "methodology_id": 1
+    }
+  ],
+  "score_ranges": [
+    {
+      "id": 1,
+      "max_score": 100,
+      "min_score": 0,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 2,
+      "max_score": 100,
+      "min_score": 0,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 3,
+      "max_score": 100,
+      "min_score": 0,
+      "maturity_level_id": 3
+    }
+  ],
+  "indicators": [
+    {
+      "id": 12,
+      "title": null,
+      "ambit_id": 1,
+      "question": "¿La empresa ha implementado un sistema de gestión ambiental formal?",
+      "component_id": null
+    },
+    {
+      "id": 13,
+      "title": null,
+      "ambit_id": 1,
+      "question": "¿La empresa mide de manera sistemática su huella de carbono?",
+      "component_id": null
+    },
+    {
+      "id": 15,
+      "title": null,
+      "ambit_id": 1,
+      "question": "¿La empresa cuenta con políticas y prácticas de gestión de residuos y reciclaje?",
+      "component_id": null
+    },
+    {
+      "id": 16,
+      "title": null,
+      "ambit_id": 1,
+      "question": "¿La empresa promueve o utiliza fuentes de energía renovable en sus operaciones?",
+      "component_id": null
+    },
+    {
+      "id": 17,
+      "title": null,
+      "ambit_id": 1,
+      "question": "¿La empresa implementa acciones para reducir y hacer más eficiente el consumo de agua?",
+      "component_id": null
+    },
+    {
+      "id": 18,
+      "title": null,
+      "ambit_id": 1,
+      "question": "¿La empresa cumple y monitorea de manera sistemática la normativa ambiental aplicable?",
+      "component_id": null
+    },
+    {
+      "id": 19,
+      "title": null,
+      "ambit_id": 1,
+      "question": "¿La empresa integra criterios ambientales en la selección y evaluación de proveedores?",
+      "component_id": null
+    },
+    {
+      "id": 20,
+      "title": null,
+      "ambit_id": 1,
+      "question": "¿La empresa monitorea y gestiona sus emisiones y contaminantes ambientales?",
+      "component_id": null
+    },
+    {
+      "id": 21,
+      "title": null,
+      "ambit_id": 1,
+      "question": "¿La empresa evalúa los impactos ambientales de sus operaciones o proyectos?",
+      "component_id": null
+    },
+    {
+      "id": 22,
+      "title": null,
+      "ambit_id": 1,
+      "question": "¿La empresa promueve una cultura ambiental entre su personal?",
+      "component_id": null
+    },
+    {
+      "id": 23,
+      "title": null,
+      "ambit_id": 2,
+      "question": "¿La empresa cuenta con políticas que promuevan la diversidad, equidad e inclusión?",
+      "component_id": null
+    },
+    {
+      "id": 24,
+      "title": null,
+      "ambit_id": 2,
+      "question": "¿La empresa garantiza condiciones laborales dignas y seguras?",
+      "component_id": null
+    },
+    {
+      "id": 25,
+      "title": null,
+      "ambit_id": 2,
+      "question": "¿La empresa ofrece programas de capacitación y desarrollo profesional?",
+      "component_id": null
+    },
+    {
+      "id": 26,
+      "title": null,
+      "ambit_id": 2,
+      "question": "¿La empresa evalúa y promueve la equidad salarial?",
+      "component_id": null
+    },
+    {
+      "id": 27,
+      "title": null,
+      "ambit_id": 2,
+      "question": "¿La empresa promueve el bienestar físico y emocional de su personal?",
+      "component_id": null
+    },
+    {
+      "id": 28,
+      "title": null,
+      "ambit_id": 2,
+      "question": " ¿La empresa desarrolla acciones de vinculación e impacto social en la comunidad?",
+      "component_id": null
+    },
+    {
+      "id": 29,
+      "title": null,
+      "ambit_id": 2,
+      "question": "¿La empresa cuenta con políticas de respeto y protección de los derechos humanos?",
+      "component_id": null
+    },
+    {
+      "id": 30,
+      "title": null,
+      "ambit_id": 2,
+      "question": "¿La empresa mide y gestiona el clima laboral?",
+      "component_id": null
+    },
+    {
+      "id": 31,
+      "title": null,
+      "ambit_id": 2,
+      "question": "¿La empresa promueve esquemas de conciliación vida personal–laboral?",
+      "component_id": null
+    },
+    {
+      "id": 32,
+      "title": null,
+      "ambit_id": 2,
+      "question": "¿La empresa considera los impactos sociales hacia clientes y usuarios? ",
+      "component_id": null
+    },
+    {
+      "id": 33,
+      "title": null,
+      "ambit_id": 3,
+      "question": "¿La empresa cuenta con un código de ética y conducta formal?",
+      "component_id": null
+    },
+    {
+      "id": 34,
+      "title": null,
+      "ambit_id": 3,
+      "question": "¿La empresa divulga información financiera y no financiera relacionada con ASG?",
+      "component_id": null
+    },
+    {
+      "id": 35,
+      "title": null,
+      "ambit_id": 3,
+      "question": "¿La empresa cuenta con una estructura formal de gobierno corporativo?",
+      "component_id": null
+    },
+    {
+      "id": 36,
+      "title": null,
+      "ambit_id": 3,
+      "question": "¿Los órganos de gobierno cuentan con diversidad e independencia?",
+      "component_id": null
+    },
+    {
+      "id": 37,
+      "title": null,
+      "ambit_id": 3,
+      "question": "¿La empresa identifica y gestiona sus riesgos estratégicos y operativos?",
+      "component_id": null
+    },
+    {
+      "id": 38,
+      "title": null,
+      "ambit_id": 3,
+      "question": "¿La empresa cuenta con políticas para prevenir corrupción y soborno?",
+      "component_id": null
+    },
+    {
+      "id": 39,
+      "title": null,
+      "ambit_id": 3,
+      "question": "¿La empresa asegura el cumplimiento legal y normativo?",
+      "component_id": null
+    },
+    {
+      "id": 40,
+      "title": null,
+      "ambit_id": 3,
+      "question": "¿La empresa integra criterios ASG en la toma de decisiones estratégicas?",
+      "component_id": null
+    },
+    {
+      "id": 41,
+      "title": null,
+      "ambit_id": 3,
+      "question": "¿La empresa cuenta con canales de denuncia confidenciales y protegidos?",
+      "component_id": null
+    },
+    {
+      "id": 42,
+      "title": null,
+      "ambit_id": 3,
+      "question": "¿La empresa evalúa periódicamente su desempeño ASG para mejorar?",
+      "component_id": null
+    }
+  ],
+  "indicator_answers": [
+    {
+      "id": 45,
+      "text": "Sistema implementado parcialmente en la empresa.",
+      "indicator_id": 12,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 46,
+      "text": "Sistema de gestión ambiental certificado (ej. ISO 14001). ",
+      "indicator_id": 12,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 47,
+      "text": "No se ha implementado un sistema de gestión ambiental.",
+      "indicator_id": 12,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 48,
+      "text": "Medición anual.",
+      "indicator_id": 13,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 49,
+      "text": "Medición periódica con metas de reducción.",
+      "indicator_id": 13,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 50,
+      "text": "No se realiza medición.",
+      "indicator_id": 13,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 54,
+      "text": "Política básica con aplicación parcial.",
+      "indicator_id": 15,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 55,
+      "text": "Gestión integral y monitoreada.",
+      "indicator_id": 15,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 56,
+      "text": "No existe política formal.",
+      "indicator_id": 15,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 57,
+      "text": "Uso parcial.",
+      "indicator_id": 16,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 58,
+      "text": "Uso mayoritario o total.",
+      "indicator_id": 16,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 59,
+      "text": "No utiliza energías renovables.",
+      "indicator_id": 16,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 60,
+      "text": "Acciones aisladas.",
+      "indicator_id": 17,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 61,
+      "text": "Plan integral con metas e indicadores.",
+      "indicator_id": 17,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 62,
+      "text": "No existen acciones.",
+      "indicator_id": 17,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 63,
+      "text": "Cumplimiento documentado.",
+      "indicator_id": 18,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 64,
+      "text": "Cumplimiento proactivo.",
+      "indicator_id": 18,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 65,
+      "text": "Cumplimiento mínimo.",
+      "indicator_id": 18,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 66,
+      "text": "Aplicación parcial.",
+      "indicator_id": 19,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 67,
+      "text": "Política formal de compras responsables.",
+      "indicator_id": 19,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 68,
+      "text": "No se consideran criterios ambientales.",
+      "indicator_id": 19,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 69,
+      "text": "Monitoreo básico.",
+      "indicator_id": 20,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 70,
+      "text": "Planes de reducción.",
+      "indicator_id": 20,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 71,
+      "text": "No se controlan.",
+      "indicator_id": 20,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 72,
+      "text": "Evaluaciones puntuales.",
+      "indicator_id": 21,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 73,
+      "text": "Evaluación continua y mitigación.",
+      "indicator_id": 21,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 74,
+      "text": "No se realizan evaluaciones.",
+      "indicator_id": 21,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 75,
+      "text": "Capacitaciones ocasionales.",
+      "indicator_id": 22,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 76,
+      "text": "Programas permanentes.",
+      "indicator_id": 22,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 77,
+      "text": "No hay sensibilización.",
+      "indicator_id": 22,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 78,
+      "text": "Políticas parciales.",
+      "indicator_id": 23,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 79,
+      "text": "Estrategia DEI con indicadores.",
+      "indicator_id": 23,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 80,
+      "text": "No existen políticas.",
+      "indicator_id": 23,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 81,
+      "text": "Implementación parcial.",
+      "indicator_id": 24,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 82,
+      "text": "Estándares elevados y monitoreo.",
+      "indicator_id": 24,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 83,
+      "text": "Sin políticas claras.",
+      "indicator_id": 24,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 84,
+      "text": "Programas limitados.",
+      "indicator_id": 25,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 85,
+      "text": "Programas continuos y evaluados.",
+      "indicator_id": 25,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 86,
+      "text": "No existen programas.",
+      "indicator_id": 25,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 87,
+      "text": "Revisión básica.",
+      "indicator_id": 26,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 88,
+      "text": "Política activa de equidad.",
+      "indicator_id": 26,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 89,
+      "text": "No se evalúa.",
+      "indicator_id": 26,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 90,
+      "text": "Programas básicos.",
+      "indicator_id": 27,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 91,
+      "text": "Estrategia integral de bienestar.",
+      "indicator_id": 27,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 92,
+      "text": "Solo prestaciones legales.",
+      "indicator_id": 27,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 93,
+      "text": "Acciones aisladas principalmente filatrópicas.",
+      "indicator_id": 28,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 94,
+      "text": "Programas estructurados más allá de la filantropía.",
+      "indicator_id": 28,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 95,
+      "text": "No existen acciones.",
+      "indicator_id": 28,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 96,
+      "text": "Política declarativa.",
+      "indicator_id": 29,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 97,
+      "text": "Política con debida diligencia.",
+      "indicator_id": 29,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 98,
+      "text": "No existe política.",
+      "indicator_id": 29,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 99,
+      "text": "Encuestas ocasionales.",
+      "indicator_id": 30,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 100,
+      "text": "Medición continua y planes de mejora.",
+      "indicator_id": 30,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 101,
+      "text": "No se mide.",
+      "indicator_id": 30,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 102,
+      "text": "Flexibilidad parcial.",
+      "indicator_id": 31,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 103,
+      "text": "Flexibilidad parcial.",
+      "indicator_id": 31,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 104,
+      "text": "No existen esquemas.",
+      "indicator_id": 31,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 105,
+      "text": "Gestión básica de riesgos.",
+      "indicator_id": 32,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 106,
+      "text": "Estrategia de experiencia responsable.",
+      "indicator_id": 32,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 107,
+      "text": "No se consideran.",
+      "indicator_id": 32,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 108,
+      "text": "Código sin monitoreo.",
+      "indicator_id": 33,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 109,
+      "text": "Código con capacitación y sanciones.",
+      "indicator_id": 33,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 110,
+      "text": "No existe código.",
+      "indicator_id": 33,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 111,
+      "text": "Divulgación parcial.",
+      "indicator_id": 34,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 112,
+      "text": "Divulgación bajo estándares internacionales.",
+      "indicator_id": 34,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 113,
+      "text": "No  información.",
+      "indicator_id": 34,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 114,
+      "text": "Órganos definidos.",
+      "indicator_id": 35,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 115,
+      "text": "Consejo evaluado periódicamente.",
+      "indicator_id": 35,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 116,
+      "text": "Gobierno informal.",
+      "indicator_id": 35,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 117,
+      "text": "Diversidad incipiente.",
+      "indicator_id": 36,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 118,
+      "text": "Diversidad e independencia consolidadas.",
+      "indicator_id": 36,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 119,
+      "text": "Sin diversidad.",
+      "indicator_id": 36,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 120,
+      "text": "Identificación básica.",
+      "indicator_id": 37,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 121,
+      "text": "Gestión integral de riesgos.",
+      "indicator_id": 37,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 122,
+      "text": "No identifica riesgos.",
+      "indicator_id": 37,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 123,
+      "text": "Política declarativa.",
+      "indicator_id": 38,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 124,
+      "text": "Programa anticorrupción.",
+      "indicator_id": 38,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 125,
+      "text": "No existen políticas.",
+      "indicator_id": 38,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 126,
+      "text": "Cumplimiento documentado.",
+      "indicator_id": 39,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 127,
+      "text": "Cumplimiento preventivo y auditado.",
+      "indicator_id": 39,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 128,
+      "text": "Cumplimiento reactivo.",
+      "indicator_id": 39,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 129,
+      "text": "Consideración parcial.",
+      "indicator_id": 40,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 130,
+      "text": "ASG integrado a la estrategia.",
+      "indicator_id": 40,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 131,
+      "text": "No se consideran criterios ASG.",
+      "indicator_id": 40,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 132,
+      "text": "Canal informal.",
+      "indicator_id": 41,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 133,
+      "text": "Canal formal y protegido.",
+      "indicator_id": 41,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 134,
+      "text": "No existen canales.",
+      "indicator_id": 41,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 135,
+      "text": "Evaluaciones internas básicas.",
+      "indicator_id": 42,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 136,
+      "text": "Evaluaciones externas y mejora continua.",
+      "indicator_id": 42,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 137,
+      "text": "No se evalúa.",
+      "indicator_id": 42,
+      "maturity_level_id": 1
+    }
+  ],
+  "feedback_ambit": [
+    {
+      "id": 1,
+      "text": "Priorizar cumplimiento normativo y sensibilización interna.",
+      "ambit_id": 1,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 2,
+      "text": "Garantizar condiciones laborales dignas y derechos humanos.",
+      "ambit_id": 2,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 3,
+      "text": "Establecer reglas claras y código ético.",
+      "ambit_id": 3,
+      "maturity_level_id": 1
+    },
+    {
+      "id": 4,
+      "text": "Medir impactos ambientales y definir metas claras.",
+      "ambit_id": 1,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 5,
+      "text": "Profesionalizar programas de talento y comunidad.",
+      "ambit_id": 2,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 6,
+      "text": "Fortalecer controles y transparencia.",
+      "ambit_id": 3,
+      "maturity_level_id": 2
+    },
+    {
+      "id": 7,
+      "text": "Integrar la sostenibilidad ambiental a la estrategia del negocio.",
+      "ambit_id": 1,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 8,
+      "text": "Generar impacto social medible y compartido.",
+      "ambit_id": 2,
+      "maturity_level_id": 3
+    },
+    {
+      "id": 9,
+      "text": "Alinear el gobierno corporativo con la estrategia ASG.",
+      "ambit_id": 3,
+      "maturity_level_id": 3
+    }
+  ]
+}

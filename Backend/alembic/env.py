@@ -1,7 +1,7 @@
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import create_engine, pool
+from sqlalchemy import create_engine, inspect, pool, text
 
 from app.core.config import settings
 from app.database.database import Base
@@ -60,6 +60,20 @@ def run_migrations_online() -> None:
         settings.database_url,
         poolclass=pool.NullPool,
     )
+
+    with connectable.connect() as probe_connection:
+        inspector = inspect(probe_connection)
+        has_alembic_version = inspector.has_table("alembic_version")
+        has_methodologies = inspector.has_table("methodologies")
+        alembic_rows = 0
+        if has_alembic_version:
+            alembic_rows = probe_connection.execute(
+                text("SELECT COUNT(*) FROM alembic_version")
+            ).scalar_one()
+
+        config.attributes["is_fresh_install"] = (
+            not has_methodologies and alembic_rows == 0
+        )
 
     with connectable.connect() as connection:
         context.configure(

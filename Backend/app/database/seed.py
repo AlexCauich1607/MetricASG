@@ -1,20 +1,33 @@
+import json
+from functools import lru_cache
+from pathlib import Path
+
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.database.database import SessionLocal
 from app.models.ambit_model import Ambit
-from app.models.evaluation_ambit_score_model import EvaluationAmbitScore
-from app.models.evaluation_indicator_response_model import EvaluationIndicatorResponse
 from app.models.evaluation_model import Evaluation
 from app.models.feedback_ambit_model import FeedbackAmbit
 from app.models.indicator_answer_model import IndicatorAnswer
 from app.models.indicator_model import Indicator
 from app.models.maturity_level_model import MaturityLevel
-from app.models.maturity_level_score_range_model import MaturityLevelScoreRange
 from app.models.methodology_model import Methodology, MethodologyStatus
+from app.services.methodology_service import MethodologyService
 
 
 INITIAL_METHODOLOGY_VERSION = "1.0.0"
 INITIAL_METHODOLOGY_NAME = "Metodología ASG"
+# Derived from authorized source SHA-256:
+# 841bf2e4c586f3d4dc5caaaacfee656fb620e6c52bd65a329d569badb774c59a
+CATALOG_FILE_PATH = Path(__file__).with_name("initial_methodology_catalog.json")
+_BOOTSTRAP_ADVISORY_LOCK_ID = 71007101
+
+
+@lru_cache(maxsize=1)
+def load_initial_methodology_catalog() -> dict:
+    with CATALOG_FILE_PATH.open("r", encoding="utf-8") as handle:
+        return json.load(handle)
 
 
 def seed_database(db: Session | None = None):
@@ -22,12 +35,20 @@ def seed_database(db: Session | None = None):
     session: Session = SessionLocal() if db is None else db
 
     try:
+        dialect_name = getattr(
+            getattr(getattr(session, "bind", None), "dialect", None),
+            "name",
+            None,
+        )
+        if dialect_name == "postgresql":
+            session.execute(
+                text("SELECT pg_advisory_xact_lock(:lock_id)"),
+                {"lock_id": _BOOTSTRAP_ADVISORY_LOCK_ID},
+            )
+
         methodology = (
             session.query(Methodology)
-            .filter(
-                Methodology.version
-                == INITIAL_METHODOLOGY_VERSION
-            )
+            .filter(Methodology.version == INITIAL_METHODOLOGY_VERSION)
             .first()
         )
 
@@ -45,18 +66,35 @@ def seed_database(db: Session | None = None):
                 version=INITIAL_METHODOLOGY_VERSION,
                 status=MethodologyStatus.PUBLISHED,
                 is_active=active_methodology is None,
+                is_bootstrap=True,
             )
 
             session.add(methodology)
             session.flush()
             created_methodology = True
 
-        # Allow initial bootstrap only when creating the methodology from scratch,
-        # when it is in DRAFT, or when migration ab81f5a292c8 created the initial
-        # PUBLISHED 1.0.0 shell with an empty catalog and no evaluations.
-        # Preserve already-initialized PUBLISHED methodologies, ARCHIVED
-        # methodologies, and all historical evaluations untouched.
-        if not created_methodology and methodology.status != MethodologyStatus.DRAFT:
+        # Explicit state classification for existing methodology records:
+        # 1. Manual or historical without bootstrap provenance -> untouched.
+        # 2. ARCHIVED or with existing evaluations -> untouched.
+        # 3. Complete bootstrap catalog -> strict idempotent no-op (no overwrites).
+        # 4. Unexpected partial bootstrap -> fail explicitly without overwriting.
+        # 5. Empty bootstrap (no ambits, no levels, no indicators, no evaluations) -> populate.
+        if not created_methodology:
+            if methodology.is_bootstrap is not True:
+                return methodology
+
+            if methodology.status == MethodologyStatus.ARCHIVED:
+                return methodology
+
+            has_evaluations = (
+                session.query(Evaluation.id)
+                .filter(Evaluation.methodology_id == methodology.id)
+                .first()
+                is not None
+            )
+            if has_evaluations:
+                return methodology
+
             has_ambits = (
                 session.query(Ambit.id)
                 .filter(Ambit.methodology_id == methodology.id)
@@ -69,50 +107,31 @@ def seed_database(db: Session | None = None):
                 .first()
                 is not None
             )
-            has_evaluations = (
-                session.query(Evaluation.id)
-                .filter(Evaluation.methodology_id == methodology.id)
+            has_indicators = (
+                session.query(Indicator.id)
+                .join(Ambit, Indicator.ambit_id == Ambit.id)
+                .filter(Ambit.methodology_id == methodology.id)
                 .first()
                 is not None
             )
-            is_uninitialized_bootstrap = (
-                methodology.version == INITIAL_METHODOLOGY_VERSION
-                and methodology.name == INITIAL_METHODOLOGY_NAME
-                and methodology.status == MethodologyStatus.PUBLISHED
-                and methodology.is_active is True
-                and not has_ambits
-                and not has_maturity_levels
-                and not has_evaluations
-            )
-            if not is_uninitialized_bootstrap:
+
+            if has_ambits and has_maturity_levels and has_indicators:
                 return methodology
 
-        ambits_data = [
-            {
-                "name": "Ambiental",
-                "description": "",
-                "letter": "A",
-                "color": "#37AB48",
-                "is_removable": False,
-            },
-            {
-                "name": "Social",
-                "description": "",
-                "letter": "S",
-                "color": "#1565C0",
-                "is_removable": False,
-            },
-            {
-                "name": "Gobernanza",
-                "description": "",
-                "letter": "G",
-                "color": "#4527A0",
-                "is_removable": False,
-            },
-        ]
+            if has_ambits or has_maturity_levels or has_indicators:
+                raise RuntimeError(
+                    "Unexpected partial bootstrap methodology state; "
+                    "refusing to overwrite existing catalog"
+                )
 
-        for data in ambits_data:
-            exists = (
+            if methodology.status == MethodologyStatus.PUBLISHED and methodology.is_active is not True:
+                return methodology
+
+        catalog = load_initial_methodology_catalog()
+
+        ambit_map: dict[int, Ambit] = {}
+        for data in catalog["ambits"]:
+            ambit = (
                 session.query(Ambit)
                 .filter(
                     Ambit.letter == data["letter"],
@@ -120,67 +139,116 @@ def seed_database(db: Session | None = None):
                 )
                 .first()
             )
-
-            if not exists:
-                session.add(
-                    Ambit(
-                        **data,
-                        methodology_id=methodology.id,
-                    )
+            if not ambit:
+                ambit = Ambit(
+                    name=data["name"],
+                    description=data["description"],
+                    letter=data["letter"],
+                    color=data["color"],
+                    is_removable=data["is_removable"],
+                    methodology_id=methodology.id,
                 )
+                session.add(ambit)
+                session.flush()
+            ambit_map[data["id"]] = ambit
 
-        maturity_levels_data = [
-            {
-                "name": "Básico",
-                "value": 6,
-                "description": "",
-                "min_score": 6,
-                "max_score": 7.5,
-                "color": "#a6074c",
-                "is_removable": False,
-            },
-            {
-                "name": "Intermedio",
-                "value": 8,
-                "description": "",
-                "min_score": 7.5,
-                "max_score": 9.5,
-                "color": "#13b46e",
-                "is_removable": False,
-            },
-            {
-                "name": "Avanzado",
-                "value": 10,
-                "description": "",
-                "min_score": 9.5,
-                "max_score": 10,
-                "color": "#0a4057",
-                "is_removable": False,
-            },
-        ]
-
-        for data in maturity_levels_data:
-            existing = (
+        level_map: dict[int, MaturityLevel] = {}
+        for data in catalog["maturity_levels"]:
+            level = (
                 session.query(MaturityLevel)
                 .filter(
                     MaturityLevel.value == data["value"],
-                    MaturityLevel.methodology_id
-                    == methodology.id,
+                    MaturityLevel.methodology_id == methodology.id,
                 )
                 .first()
             )
-
-            if existing:
+            if level:
                 if methodology.status == MethodologyStatus.DRAFT:
-                    existing.min_score = data["min_score"]
-                    existing.max_score = data["max_score"]
+                    level.min_score = data["min_score"]
+                    level.max_score = data["max_score"]
+            else:
+                level = MaturityLevel(
+                    name=data["name"],
+                    value=data["value"],
+                    description=data["description"],
+                    min_score=data["min_score"],
+                    max_score=data["max_score"],
+                    color=data["color"],
+                    is_removable=data["is_removable"],
+                    methodology_id=methodology.id,
+                )
+                session.add(level)
+                session.flush()
+            level_map[data["id"]] = level
+
+        indicator_map: dict[int, Indicator] = {}
+        for data in catalog["indicators"]:
+            db_ambit = ambit_map[data["ambit_id"]]
+            indicator = (
+                session.query(Indicator)
+                .filter(
+                    Indicator.ambit_id == db_ambit.id,
+                    Indicator.question == data["question"],
+                )
+                .first()
+            )
+            if not indicator:
+                indicator = Indicator(
+                    ambit_id=db_ambit.id,
+                    component_id=data["component_id"],
+                    title=data["title"],
+                    question=data["question"],
+                )
+                session.add(indicator)
+                session.flush()
+            indicator_map[data["id"]] = indicator
+
+        for fb in catalog["feedback_ambit"]:
+            db_ambit = ambit_map[fb["ambit_id"]]
+            db_level = level_map[fb["maturity_level_id"]]
+            existing_fb = (
+                session.query(FeedbackAmbit)
+                .filter(
+                    FeedbackAmbit.ambit_id == db_ambit.id,
+                    FeedbackAmbit.maturity_level_id == db_level.id,
+                )
+                .first()
+            )
+            if existing_fb:
+                existing_fb.text = fb["text"]
             else:
                 session.add(
-                    MaturityLevel(
-                        **data,
-                        methodology_id=methodology.id,
+                    FeedbackAmbit(
+                        ambit_id=db_ambit.id,
+                        maturity_level_id=db_level.id,
+                        text=fb["text"],
                     )
                 )
+
+        for ans in catalog["indicator_answers"]:
+            db_indicator = indicator_map[ans["indicator_id"]]
+            db_level = level_map[ans["maturity_level_id"]]
+            existing_ans = (
+                session.query(IndicatorAnswer)
+                .filter(
+                    IndicatorAnswer.indicator_id == db_indicator.id,
+                    IndicatorAnswer.maturity_level_id == db_level.id,
+                )
+                .first()
+            )
+            if existing_ans:
+                existing_ans.text = ans["text"]
+            else:
+                session.add(
+                    IndicatorAnswer(
+                        indicator_id=db_indicator.id,
+                        maturity_level_id=db_level.id,
+                        text=ans["text"],
+                    )
+                )
+
+        session.flush()
+        MethodologyService(session)._validate_structural_readiness(methodology)
 
         session.commit()
         return methodology
