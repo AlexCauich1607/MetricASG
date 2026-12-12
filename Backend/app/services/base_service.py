@@ -10,10 +10,11 @@ class BaseService:
 
     def read_all(self, filters=None, order_by=None, order_dir="asc"):
         query = self.db.query(self.model)
+        table_columns = self.model.__table__.columns
 
         if filters:
             for field, value in filters.items():
-                if value is not None and hasattr(self.model, field):
+                if value is not None and field in table_columns:
                     column = getattr(self.model, field)
                     if isinstance(value, (list, tuple, set)):
                         query = query.filter(column.in_(value))
@@ -21,8 +22,8 @@ class BaseService:
                         query = query.filter(column.ilike(f"{value}%"))
                     else:
                         query = query.filter(column == value)
-                    
-        if order_by and hasattr(self.model, order_by):
+
+        if order_by and order_by in table_columns:
             order_col = getattr(self.model, order_by)
             query = query.order_by(asc(order_col) if order_dir == "asc" else desc(order_col))
 

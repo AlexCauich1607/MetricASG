@@ -26,6 +26,12 @@ class MethodologyService:
         )
 
     def create(self, data: dict, *, actor_id: int):
+        if "is_bootstrap" in data:
+            raise HTTPException(
+                status_code=422,
+                detail="is_bootstrap cannot be set manually",
+            )
+
         name = data.get("name")
         version = data.get("version")
 
@@ -52,6 +58,7 @@ class MethodologyService:
             version=version,
             status=MethodologyStatus.DRAFT,
             is_active=False,
+            is_bootstrap=False,
         )
 
         try:
