@@ -97,18 +97,37 @@ class AuthStateNotifier extends StateNotifier<AuthState> {
     return _runSerializedStorage(() async {
       if (!mounted || _sessionEpoch != epoch) return;
       final store = _ref.read(sessionStoreProvider);
-      final accessToken = await store.readAccessToken();
-      final user = await store.readUserSummary();
+
+      String? accessToken;
+      StoredUserSummary? user;
+      var readFailed = false;
+      try {
+        accessToken = await store.readAccessToken();
+        if (!mounted || _sessionEpoch != epoch) return;
+        user = await store.readUserSummary();
+      } catch (_) {
+        readFailed = true;
+      }
+
       if (!mounted || _sessionEpoch != epoch) return;
 
-      if (accessToken != null && accessToken.isNotEmpty && user != null) {
+      if (!readFailed &&
+          accessToken != null &&
+          accessToken.isNotEmpty &&
+          user != null) {
         state = AuthState(status: AuthStatus.authenticated, user: user);
-      } else {
-        await store.clearAll();
-        await clearSensitiveTempFiles();
-        if (!mounted || _sessionEpoch != epoch) return;
-        state = const AuthState(status: AuthStatus.unauthenticated);
+        return;
       }
+
+      try {
+        await store.clearAll();
+      } catch (_) {
+        // Si la limpieza del almacén falla, degradar a unauthenticated para
+        // evitar bloqueo indefinido en AuthStatus.initializing.
+      }
+      await clearSensitiveTempFiles();
+      if (!mounted || _sessionEpoch != epoch) return;
+      state = const AuthState(status: AuthStatus.unauthenticated);
     });
   }
 
