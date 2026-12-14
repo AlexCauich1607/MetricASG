@@ -24,6 +24,7 @@ ALEMBIC_INI = BACKEND_ROOT / "alembic.ini"
 
 def _make_alembic_config(database_url: str) -> Config:
     cfg = Config(str(ALEMBIC_INI))
+    cfg.attributes["configure_logging"] = False
     cfg.set_main_option("script_location", str(BACKEND_ROOT / "alembic"))
     cfg.set_main_option("sqlalchemy.url", database_url)
     return cfg
