@@ -205,6 +205,12 @@ void main() {
               latestAnalysisResultProvider.overrideWith(
                 (ref) async => _makeResult(10),
               ),
+              evaluationResultByIdProvider(10).overrideWith(
+                (ref) async => _makeResult(10),
+              ),
+              evaluationResultByIdProvider(20).overrideWith(
+                (ref) async => _makeResult(20),
+              ),
               aiRecommendationsProvider.overrideWith((ref, evalId) async => []),
             ],
             child: MaterialApp(
@@ -334,6 +340,12 @@ void main() {
               latestAnalysisResultProvider.overrideWith(
                 (ref) async => _makeResult(10),
               ),
+              evaluationResultByIdProvider(10).overrideWith(
+                (ref) async => _makeResult(10),
+              ),
+              evaluationResultByIdProvider(20).overrideWith(
+                (ref) async => _makeResult(20),
+              ),
               aiRecommendationsProvider.overrideWith((ref, evalId) async => []),
               improvementPlanBundleProvider.overrideWith(
                 (ref, evalId) async => null,
@@ -445,6 +457,12 @@ void main() {
               ),
               latestAnalysisResultProvider.overrideWith(
                 (ref) async => _makeResult(10),
+              ),
+              evaluationResultByIdProvider(10).overrideWith(
+                (ref) async => _makeResult(10),
+              ),
+              evaluationResultByIdProvider(20).overrideWith(
+                (ref) async => _makeResult(20),
               ),
               aiRecommendationsProvider.overrideWith(
                 (ref, evalId) async => [_makeRec(50)],
@@ -563,6 +581,12 @@ void main() {
               latestAnalysisResultProvider.overrideWith(
                 (ref) async => _makeResult(10),
               ),
+              evaluationResultByIdProvider(10).overrideWith(
+                (ref) async => _makeResult(10),
+              ),
+              evaluationResultByIdProvider(20).overrideWith(
+                (ref) async => _makeResult(20),
+              ),
               aiRecommendationsProvider.overrideWith((ref, evalId) async => []),
             ],
             child: MaterialApp(
@@ -630,6 +654,239 @@ void main() {
         expect(repo.statusCalls, 2);
 
         repo.statusCompleters[1].complete(_makeAction(10, 10));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'HU-076 T02 DT-M12-13: _openLinkedActionFromRecommendation ignora apertura obsoleta tras A->B->A y preserva lock de nueva operación',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(753, 1205));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final client = ApiClient(
+          baseUri: Uri.parse('https://api.metricasg.test'),
+          sessionStore: InMemorySessionStore(),
+        );
+        final repo = _QueuedImprovementRepo(client);
+        final bundleCompleters = <int, List<Completer<ImprovementPlanBundle>>>{
+          10: [],
+          20: [],
+        };
+        var bundleCalls10 = 0;
+
+        final membershipA = UserCompanyMembership(
+          membershipId: 1,
+          companyId: 1,
+          companyName: 'Empresa A',
+          role: CompanyRole.companyAdmin,
+          joinedAt: DateTime(2026, 1, 1),
+        );
+
+        final linkedRec10 = AiRecommendationItem(
+          id: 501,
+          title: 'Rec vinculada 10',
+          description: 'Detalle 10',
+          gapDescription: 'Brecha 10',
+          priority: ImprovementPriority.medium,
+          status: AiRecommendationStatus.accepted,
+          improvementActionId: 701,
+        );
+        final linkedAction10 = ImprovementAction.fromJson({
+          ...fixtureImprovementActionJson,
+          'id': 701,
+          'evaluation_id': 10,
+          'ai_recommendation_id': 501,
+          'title': 'Acción vinculada 701',
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionStoreProvider.overrideWithValue(InMemorySessionStore()),
+              apiClientProvider.overrideWithValue(client),
+              improvementRepositoryProvider.overrideWithValue(repo),
+              authStateProvider.overrideWith(
+                (ref) => _MutableAuthNotifier(
+                  ref,
+                  const AuthState(
+                    status: AuthStatus.authenticated,
+                    user: StoredUserSummary(
+                      id: 1,
+                      name: 'Alex',
+                      email: 'a@b.com',
+                      role: 'user',
+                    ),
+                  ),
+                ),
+              ),
+              companyContextProvider.overrideWith(
+                (ref) => _MutableCompanyNotifier(
+                  ref,
+                  CompanyContextState(
+                    memberships: [membershipA],
+                    selectedCompanyId: 1,
+                    contextRevision: 1,
+                  ),
+                ),
+              ),
+              completedEvaluationsForPlanProvider.overrideWith(
+                (ref) async => [_makeHistory(10), _makeHistory(20)],
+              ),
+              improvementPlanBundleProvider.overrideWith((ref, evalId) {
+                if (evalId == 10) {
+                  bundleCalls10++;
+                  final c = Completer<ImprovementPlanBundle>();
+                  bundleCompleters[10]!.add(c);
+                  return c.future;
+                }
+                return Future.value(
+                  ImprovementPlanBundle(
+                    evaluationId: evalId,
+                    actions: const [],
+                    progress: ImprovementProgress(
+                      evaluationId: evalId,
+                      total: 0,
+                      pending: 0,
+                      inProgress: 0,
+                      completed: 0,
+                      cancelled: 0,
+                      progressPercentage: 0,
+                    ),
+                  ),
+                );
+              }),
+              latestAnalysisResultProvider.overrideWith(
+                (ref) async => _makeResult(10),
+              ),
+              evaluationResultByIdProvider(10).overrideWith(
+                (ref) async => _makeResult(10),
+              ),
+              evaluationResultByIdProvider(20).overrideWith(
+                (ref) async => _makeResult(20),
+              ),
+              evaluationResultByIdProvider(10).overrideWith(
+                (ref) async => _makeResult(10),
+              ),
+              evaluationResultByIdProvider(20).overrideWith(
+                (ref) async => _makeResult(20),
+              ),
+              aiRecommendationsProvider(10).overrideWith(
+                (ref) async => [linkedRec10],
+              ),
+              aiRecommendationsProvider(20).overrideWith(
+                (ref) async => const <AiRecommendationItem>[],
+              ),
+            ],
+            child: MaterialApp(
+              theme: buildAsgTheme(),
+              home: const ImprovementScreen(
+                initialTab: ImprovementInitialTab.recommendations,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Iniciar apertura vinculada (op 1) en evaluación 10.
+        final recScrollable =
+            find
+                .descendant(
+                  of: find.byType(TabBarView),
+                  matching: find.byType(Scrollable),
+                )
+                .first;
+        await tester.drag(recScrollable, const Offset(0, -900));
+        await tester.pumpAndSettle();
+        final openLinkedBtn = find.text('Ver acción de mejora');
+        await tester.ensureVisible(openLinkedBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(openLinkedBtn);
+        await tester.pump();
+        expect(bundleCalls10, 1);
+
+        // Cambiar a Plan de mejora y hacer cambio de evaluación 10 -> 20 -> 10.
+        await tester.tap(find.text('Plan de mejora'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Cambiar evaluación'));
+        await tester.tap(find.text('Cambiar evaluación'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Evaluación #20'));
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.text('Cambiar evaluación'));
+        await tester.tap(find.text('Cambiar evaluación'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Evaluación #10'));
+        await tester.pump();
+
+        // Volver a Recomendaciones e iniciar op 2 en la revisión fresca de evaluación 10.
+        await tester.tap(find.text('Recomendaciones'));
+        await tester.pumpAndSettle();
+        final recScrollable2 =
+            find
+                .descendant(
+                  of: find.byType(TabBarView),
+                  matching: find.byType(Scrollable),
+                )
+                .first;
+        await tester.drag(recScrollable2, const Offset(0, -900));
+        await tester.pumpAndSettle();
+        final openLinkedBtn2 = find.text('Ver acción de mejora');
+        await tester.ensureVisible(openLinkedBtn2);
+        await tester.pumpAndSettle();
+        await tester.tap(openLinkedBtn2);
+        await tester.pump();
+
+        // Si el lock viejo no se limpió en cambio de evaluación, op 2 ni siquiera iniciará (RED).
+        expect(bundleCalls10, 2);
+
+        // Completar op 1 obsoleta con éxito -> NO debe abrir diálogo ni liberar el lock de op 2.
+        bundleCompleters[10]![0].complete(
+          ImprovementPlanBundle(
+            evaluationId: 10,
+            actions: [linkedAction10],
+            progress: const ImprovementProgress(
+              evaluationId: 10,
+              total: 1,
+              pending: 1,
+              inProgress: 0,
+              completed: 0,
+              cancelled: 0,
+              progressPercentage: 0,
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Detalles de la acción'), findsNothing);
+
+        // El lock de op 2 sigue activo: otro tap no debe disparar op 3.
+        await tester.tap(find.text('Ver acción de mejora'));
+        await tester.pump();
+        expect(bundleCalls10, 2);
+
+        // Completar op 2 vigente -> abre diálogo de detalle de la acción vinculada.
+        bundleCompleters[10]![1].complete(
+          ImprovementPlanBundle(
+            evaluationId: 10,
+            actions: [linkedAction10],
+            progress: const ImprovementProgress(
+              evaluationId: 10,
+              total: 1,
+              pending: 1,
+              inProgress: 0,
+              completed: 0,
+              cancelled: 0,
+              progressPercentage: 0,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Detalles de la acción'), findsOneWidget);
+        expect(find.text('Acción vinculada 701'), findsWidgets);
+
+        await tester.tap(find.text('Cerrar'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       },

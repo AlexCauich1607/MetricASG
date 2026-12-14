@@ -684,5 +684,79 @@ void main() {
         }
       },
     );
+
+    testWidgets(
+      'HU-076 T01: AsgSelectField<T> mantiene altura compacta (>=48 dp y <=58 dp) a escala 1.0x sin inflado por padding',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        int? selected;
+        bool compact = false;
+        late StateSetter updateHarness;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAsgTheme(),
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(AsgSpacing.lg),
+                child: StatefulBuilder(
+                  builder: (context, setState) {
+                    updateHarness = setState;
+                    return AsgSelectField<int?>(
+                      key: const ValueKey('compact_select'),
+                      compact: compact,
+                      label: 'Estado',
+                      value: selected,
+                      items: const [
+                        DropdownMenuItem<int?>(
+                          value: null,
+                          child: Text('Todos los estados'),
+                        ),
+                        DropdownMenuItem<int?>(
+                          value: 1,
+                          child: Text('En progreso'),
+                        ),
+                      ],
+                      onChanged: (v) => setState(() => selected = v),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final dropdownFinder = find.descendant(
+          of: find.byKey(const ValueKey('compact_select')),
+          matching: find.byType(DropdownButtonFormField<int?>),
+        );
+
+        final standardSize = tester.getSize(dropdownFinder);
+        expect(
+          standardSize.height,
+          greaterThan(58.0),
+          reason: 'La variante institucional conserva su altura original',
+        );
+
+        updateHarness(() => compact = true);
+        await tester.pumpAndSettle();
+
+        final size = tester.getSize(dropdownFinder);
+        expect(size.height, lessThan(standardSize.height));
+        expect(
+          size.height,
+          greaterThanOrEqualTo(AsgInteraction.minTouchTarget),
+        );
+        expect(
+          size.height,
+          lessThanOrEqualTo(58.0),
+          reason:
+              'AsgSelectField a 1.0x no debe inflarse a ~72 dp por padding redundante',
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
