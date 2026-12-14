@@ -1155,4 +1155,39 @@ describe('UserNavbarComponent', () => {
     expect(options[1].getAttribute('aria-current')).toBeNull();
     expect(options[2].getAttribute('aria-current')).toBeNull();
   });
+
+  it('should render each protected navigation link once when a membership is selected', () => {
+    const memberships = (companyContext as unknown as {
+      memberships: { set: (value: UserCompanyMembership[]) => void };
+      selectedCompanyId: { set: (value: number | null) => void };
+    });
+
+    memberships.memberships.set([
+      {
+        membership_id: 10,
+        company_id: 3,
+        company_name: 'Empresa A',
+        role: CompanyRole.COLLABORATOR,
+        joined_at: '2026-11-09T10:00:00'
+      }
+    ]);
+    memberships.selectedCompanyId.set(3);
+    fixture.detectChanges();
+
+    const navLinks = Array.from(
+      fixture.nativeElement.querySelectorAll('a.nav-link')
+    ) as HTMLAnchorElement[];
+    const labels = navLinks.map(link => link.textContent?.trim());
+
+    expect(labels.filter(label => label?.includes('Inicio')).length).toBe(1);
+    expect(labels.filter(label => label?.includes('Empresa')).length).toBe(1);
+    expect(labels.filter(label => label?.includes('Análisis ASG')).length).toBe(1);
+    expect(labels.filter(label => label?.includes('Mejora')).length).toBe(1);
+
+    memberships.selectedCompanyId.set(null);
+    fixture.detectChanges();
+
+    const clearedLinks = fixture.nativeElement.querySelectorAll('a.nav-link');
+    expect(clearedLinks.length).toBe(0);
+  });
 });
