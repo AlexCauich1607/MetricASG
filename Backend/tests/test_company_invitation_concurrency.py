@@ -359,3 +359,236 @@ def test_concurrent_accept_invitation_only_one_succeeds(
     assert len(memberships) == 1
 
     first_connection.rollback()
+
+
+
+def test_concurrent_accept_invitation_and_inviter_removal_preserve_invariant(
+    concurrent_invitation_data,
+    independent_db_connections,
+):
+    from app.services.company_membership_service import (
+        CompanyMembershipService,
+    )
+
+    first_connection, second_connection = independent_db_connections
+
+    token = concurrent_invitation_data["token"]
+    recipient_id = concurrent_invitation_data["recipient_id"]
+    company_id = concurrent_invitation_data["company_id"]
+    inviter_id = concurrent_invitation_data["inviter_id"]
+    invitation_id = concurrent_invitation_data["invitation_id"]
+
+    setup_session = Session(bind=first_connection, expire_on_commit=False)
+    second_admin_id = None
+
+    try:
+        second_admin = User(
+            name="Second",
+            lastname="Admin",
+            email=f"second-admin-{uuid.uuid4().hex}@test.local",
+            password="test-password",
+            role=UserRole.USER,
+            active=True,
+        )
+        setup_session.add(second_admin)
+        setup_session.flush()
+        second_admin_id = second_admin.id
+
+        setup_session.add(
+            CompanyMembership(
+                company_id=company_id,
+                user_id=second_admin_id,
+                role=CompanyRole.COMPANY_ADMIN,
+                status=CompanyMembershipStatus.ACTIVE,
+            )
+        )
+        inviter_membership = (
+            setup_session.query(CompanyMembership)
+            .filter(
+                CompanyMembership.company_id == company_id,
+                CompanyMembership.user_id == inviter_id,
+            )
+            .one()
+        )
+        inviter_membership_id = inviter_membership.id
+        setup_session.commit()
+        setup_session.rollback()
+
+        barrier = Barrier(2)
+
+        def accept_worker():
+            db = Session(bind=first_connection, expire_on_commit=False)
+            try:
+                barrier.wait(timeout=5)
+                membership = CompanyInvitationService().accept_invitation(
+                    db=db,
+                    token=token,
+                    current_user_id=recipient_id,
+                )
+                return ("success", membership.id)
+            except HTTPException as exc:
+                return ("http_error", exc.status_code)
+            finally:
+                db.close()
+
+        def revoke_worker():
+            db = Session(bind=second_connection, expire_on_commit=False)
+            try:
+                barrier.wait(timeout=5)
+                CompanyMembershipService().remove_member(
+                    db=db,
+                    company_id=company_id,
+                    membership_id=inviter_membership_id,
+                    current_user_id=second_admin_id,
+                )
+                db.commit()
+                return "removed"
+            finally:
+                db.close()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            accept_future = executor.submit(accept_worker)
+            revoke_future = executor.submit(revoke_worker)
+
+            accept_result = accept_future.result(timeout=15)
+            revoke_result = revoke_future.result(timeout=15)
+
+        assert revoke_result == "removed"
+        assert accept_result[0] in ("success", "http_error")
+
+        first_connection.rollback()
+        second_connection.rollback()
+
+        memberships = first_connection.execute(
+            text(
+                "SELECT id FROM company_memberships "
+                "WHERE user_id = :user_id "
+                "AND company_id = :company_id"
+            ),
+            {
+                "user_id": recipient_id,
+                "company_id": company_id,
+            },
+        ).fetchall()
+
+        invitation_status = first_connection.execute(
+            text(
+                "SELECT status FROM company_invitations "
+                "WHERE id = :invitation_id"
+            ),
+            {"invitation_id": invitation_id},
+        ).scalar_one()
+
+        if accept_result == ("http_error", 403):
+            assert memberships == []
+            assert invitation_status == "PENDING"
+        else:
+            assert accept_result[0] == "success"
+            assert len(memberships) == 1
+            assert invitation_status == "ACCEPTED"
+
+        first_connection.rollback()
+
+    finally:
+        setup_session.rollback()
+        if second_admin_id is not None:
+            setup_session.query(CompanyMembership).filter(
+                CompanyMembership.company_id == company_id,
+                CompanyMembership.user_id == second_admin_id,
+            ).delete(synchronize_session=False)
+            second_admin_row = setup_session.get(User, second_admin_id)
+            if second_admin_row is not None:
+                setup_session.delete(second_admin_row)
+            setup_session.commit()
+        setup_session.close()
+
+
+def test_accept_invitation_waits_for_in_flight_inviter_deactivation_and_rejects(
+    concurrent_invitation_data,
+    independent_db_connections,
+):
+    from app.services.account_membership_lock import (
+        lock_account_membership_changes,
+    )
+
+    first_connection, second_connection = independent_db_connections
+
+    token = concurrent_invitation_data["token"]
+    recipient_id = concurrent_invitation_data["recipient_id"]
+    company_id = concurrent_invitation_data["company_id"]
+    inviter_id = concurrent_invitation_data["inviter_id"]
+    invitation_id = concurrent_invitation_data["invitation_id"]
+
+    lock_acquired = Event()
+    release_deactivation = Event()
+
+    def deactivate_inviter_first():
+        db = Session(bind=first_connection, expire_on_commit=False)
+        try:
+            lock_account_membership_changes(db)
+            lock_acquired.set()
+            assert release_deactivation.wait(timeout=5)
+            db.execute(
+                text(
+                    "UPDATE users SET active = FALSE "
+                    "WHERE id = :inviter_id"
+                ),
+                {"inviter_id": inviter_id},
+            )
+            db.commit()
+        finally:
+            db.close()
+
+    def accept_after_lock():
+        db = Session(bind=second_connection, expire_on_commit=False)
+        try:
+            assert lock_acquired.wait(timeout=5)
+            CompanyInvitationService().accept_invitation(
+                db=db,
+                token=token,
+                current_user_id=recipient_id,
+            )
+            return ("success", None)
+        except HTTPException as exc:
+            return ("http_error", exc.status_code)
+        finally:
+            db.close()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        deactivate_future = executor.submit(deactivate_inviter_first)
+        accept_future = executor.submit(accept_after_lock)
+
+        assert lock_acquired.wait(timeout=5)
+        release_deactivation.set()
+
+        deactivate_future.result(timeout=15)
+        accept_result = accept_future.result(timeout=15)
+
+    assert accept_result == ("http_error", 403)
+
+    first_connection.rollback()
+    second_connection.rollback()
+
+    memberships = first_connection.execute(
+        text(
+            "SELECT id FROM company_memberships "
+            "WHERE user_id = :user_id "
+            "AND company_id = :company_id"
+        ),
+        {
+            "user_id": recipient_id,
+            "company_id": company_id,
+        },
+    ).fetchall()
+    assert memberships == []
+
+    invitation_status = first_connection.execute(
+        text(
+            "SELECT status FROM company_invitations "
+            "WHERE id = :invitation_id"
+        ),
+        {"invitation_id": invitation_id},
+    ).scalar_one()
+    assert invitation_status == "PENDING"
+
+    first_connection.rollback()

@@ -490,13 +490,36 @@ class CompanyInvitationService:
                     detail="Invitation belongs to another user",
                 )
 
-            company = db.get(Company, invitation.company_id)
+            company = db.get(
+                Company,
+                invitation.company_id,
+                populate_existing=True,
+            )
 
             if not company or not company.active:
                 raise HTTPException(
                     status_code=403,
                     detail="Company is not active",
                 )
+
+            inviter = db.get(
+                User,
+                invitation.invited_by_user_id,
+                populate_existing=True,
+            )
+
+            if not inviter or not inviter.active:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Invitation issuer is no longer authorized",
+                )
+
+            require_company_role(
+                db,
+                inviter,
+                invitation.company_id,
+                CompanyRole.COMPANY_ADMIN,
+            )
 
             membership = (
                 db.query(CompanyMembership)
