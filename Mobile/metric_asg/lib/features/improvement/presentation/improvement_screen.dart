@@ -185,6 +185,7 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
       );
       if (!mounted ||
           !scope.matchesSessionAndCompany(container) ||
+          _planEvaluationRevision != scope.evaluationRevision ||
           !identical(_openingLinkedActionToken, opToken)) {
         return;
       }
@@ -221,11 +222,9 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
       await _showActionDetailDialog(evaluationId, linkedAction, canManage);
     } on ApiException catch (e) {
       if (!mounted ||
-          !scope.matchesPlanEvaluation(
-            container,
-            _lastPlanEvaluationId,
-            _planEvaluationRevision,
-          )) {
+          !scope.matchesSessionAndCompany(container) ||
+          _planEvaluationRevision != scope.evaluationRevision ||
+          !identical(_openingLinkedActionToken, opToken)) {
         return;
       }
       ScaffoldMessenger.of(
@@ -233,11 +232,9 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
       ).showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
       if (!mounted ||
-          !scope.matchesPlanEvaluation(
-            container,
-            _lastPlanEvaluationId,
-            _planEvaluationRevision,
-          )) {
+          !scope.matchesSessionAndCompany(container) ||
+          _planEvaluationRevision != scope.evaluationRevision ||
+          !identical(_openingLinkedActionToken, opToken)) {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
@@ -468,6 +465,7 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
     final container = ProviderScope.containerOf(context, listen: false);
     final scope = _captureScope(container, evaluationId);
     String indicatorLabel = 'Sin indicador asociado';
+    String? indicatorQuestionDetail;
     if (action.indicatorId != null) {
       EvaluationResult? result;
       try {
@@ -485,8 +483,22 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
           )) {
         return;
       }
-      final resolvedTitle = _findIndicatorTitle(result, action.indicatorId!);
-      indicatorLabel = resolvedTitle ?? 'Indicador #${action.indicatorId}';
+      final indicator = _findIndicatorById(result, action.indicatorId!);
+      if (indicator != null) {
+        final title = indicator.title?.trim();
+        final question = indicator.question?.trim();
+        final hasTitle = title != null && title.isNotEmpty;
+        final hasQuestion = question != null && question.isNotEmpty;
+        indicatorLabel =
+            hasTitle
+                ? title
+                : (hasQuestion ? question : 'Indicador #${action.indicatorId}');
+        if (hasTitle && hasQuestion && title != question) {
+          indicatorQuestionDetail = question;
+        }
+      } else {
+        indicatorLabel = 'Indicador #${action.indicatorId}';
+      }
     }
 
     final (priorityBg, priorityFg) = switch (action.priority) {
@@ -715,6 +727,7 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
                 _DetailBlock(
                   label: 'Indicador asociado',
                   value: indicatorLabel,
+                  secondaryValue: indicatorQuestionDetail,
                 ),
                 _DetailBlock(
                   label: 'Última actualización',
@@ -793,6 +806,7 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
       _updatingActionToken = null;
       _openingActionDialogToken = null;
       _openingEvalSelectorToken = null;
+      _openingLinkedActionToken = null;
     }
 
     return Scaffold(
@@ -844,6 +858,16 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
                       }
 
                       final activeEvalId = resolvedEvalId!;
+                      final recommendationsEvalId =
+                          widget.initialEvaluationId == null
+                              ? null
+                              : (evaluations.any(
+                                    (e) =>
+                                        e.evaluationId ==
+                                        widget.initialEvaluationId,
+                                  )
+                                  ? widget.initialEvaluationId
+                                  : evaluations.first.evaluationId);
 
                       return Column(
                         children: [
@@ -867,6 +891,7 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
                               controller: _tabController,
                               children: [
                                 RecommendationsTab(
+                                  evaluationId: recommendationsEvalId,
                                   canManage: canManage,
                                   onOpenPlan: _openPlanForEvaluation,
                                   onOpenLinkedAction:
@@ -1049,10 +1074,15 @@ class _ImprovementScreenState extends ConsumerState<ImprovementScreen>
 }
 
 class _DetailBlock extends StatelessWidget {
-  const _DetailBlock({required this.label, required this.value});
+  const _DetailBlock({
+    required this.label,
+    required this.value,
+    this.secondaryValue,
+  });
 
   final String label;
   final String value;
+  final String? secondaryValue;
 
   @override
   Widget build(BuildContext context) {
@@ -1078,6 +1108,17 @@ class _DetailBlock extends StatelessWidget {
               height: 1.4,
             ),
           ),
+          if (secondaryValue != null && secondaryValue!.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              secondaryValue!,
+              style: const TextStyle(
+                color: AsgColors.textMuted,
+                fontSize: 12.5,
+                height: 1.4,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1568,6 +1609,7 @@ class _FiltersCard extends StatelessWidget {
     );
 
     final statusField = AsgSelectField<ImprovementStatus?>(
+      compact: true,
       label: 'Estado',
       value: statusFilter,
       onChanged: onStatusChanged,
@@ -2227,25 +2269,31 @@ class _IndicatorOption {
   final String label;
 }
 
-String? _findIndicatorTitle(EvaluationResult? result, int indicatorId) {
+ResultIndicator? _findIndicatorById(EvaluationResult? result, int indicatorId) {
   if (result == null) return null;
   for (final ambit in result.ambits) {
     for (final comp in ambit.components) {
       for (final ind in comp.indicators) {
         if (ind.indicatorId == indicatorId) {
-          final title = ind.title?.trim();
-          return (title != null && title.isNotEmpty) ? title : null;
+          return ind;
         }
       }
     }
     for (final ind in ambit.unassignedIndicators) {
       if (ind.indicatorId == indicatorId) {
-        final title = ind.title?.trim();
-        return (title != null && title.isNotEmpty) ? title : null;
+        return ind;
       }
     }
   }
   return null;
+}
+
+String _resolveIndicatorLabel(ResultIndicator indicator) {
+  final title = indicator.title?.trim();
+  if (title != null && title.isNotEmpty) return title;
+  final question = indicator.question?.trim();
+  if (question != null && question.isNotEmpty) return question;
+  return 'Indicador #${indicator.indicatorId}';
 }
 
 List<_IndicatorOption> _collectIndicatorOptions(EvaluationResult? result) {
@@ -2256,23 +2304,23 @@ List<_IndicatorOption> _collectIndicatorOptions(EvaluationResult? result) {
     for (final comp in ambit.components) {
       for (final ind in comp.indicators) {
         if (seen.add(ind.indicatorId)) {
-          final title = ind.title?.trim();
-          final label =
-              (title != null && title.isNotEmpty)
-                  ? '${ambit.ambitName} · $title'
-                  : '${ambit.ambitName} · Indicador #${ind.indicatorId}';
-          options.add(_IndicatorOption(id: ind.indicatorId, label: label));
+          options.add(
+            _IndicatorOption(
+              id: ind.indicatorId,
+              label: '${ambit.ambitName} · ${_resolveIndicatorLabel(ind)}',
+            ),
+          );
         }
       }
     }
     for (final ind in ambit.unassignedIndicators) {
       if (seen.add(ind.indicatorId)) {
-        final title = ind.title?.trim();
-        final label =
-            (title != null && title.isNotEmpty)
-                ? '${ambit.ambitName} · $title'
-                : '${ambit.ambitName} · Indicador #${ind.indicatorId}';
-        options.add(_IndicatorOption(id: ind.indicatorId, label: label));
+        options.add(
+          _IndicatorOption(
+            id: ind.indicatorId,
+            label: '${ambit.ambitName} · ${_resolveIndicatorLabel(ind)}',
+          ),
+        );
       }
     }
   }
@@ -2443,6 +2491,7 @@ class _ImprovementActionFormDialogState
                 : (widget.isEditing ? 'Guardar cambios' : 'Crear'));
 
     final priorityField = AsgSelectField<ImprovementPriority>(
+      compact: true,
       label: 'Prioridad',
       labelIcon: Icons.flag_outlined,
       requiredField: true,
@@ -2576,30 +2625,81 @@ class _ImprovementActionFormDialogState
           ),
           const SizedBox(height: AsgSpacing.md),
           AsgSelectField<int?>(
+            compact: true,
             label: 'Indicador asociado (opcional)',
             labelIcon: Icons.link_rounded,
             value: _indicatorId,
             enabled: !locked,
+            menuMaxHeight: 360,
+            selectedItemBuilder:
+                (context) => [
+                  const Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      'Sin indicador asociado',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (_indicatorId != null && !hasSelectedOption)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        'Indicador #$_indicatorId',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ...indicatorOptions.map(
+                    (opt) => Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        opt.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
             items: [
               const DropdownMenuItem<int?>(
                 value: null,
-                child: Text(
-                  'Sin indicador asociado',
-                  overflow: TextOverflow.ellipsis,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: AsgSpacing.xs),
+                  child: Text(
+                    'Sin indicador asociado',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
               if (_indicatorId != null && !hasSelectedOption)
                 DropdownMenuItem<int?>(
                   value: _indicatorId,
-                  child: Text(
-                    'Indicador #$_indicatorId',
-                    overflow: TextOverflow.ellipsis,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AsgSpacing.xs,
+                    ),
+                    child: Text(
+                      'Indicador #$_indicatorId',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
               ...indicatorOptions.map(
                 (opt) => DropdownMenuItem<int?>(
                   value: opt.id,
-                  child: Text(opt.label, overflow: TextOverflow.ellipsis),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AsgSpacing.xs,
+                    ),
+                    child: Text(
+                      opt.label,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -2641,6 +2741,7 @@ class _ImprovementActionFormDialogState
           if (widget.isEditing) ...[
             const SizedBox(height: AsgSpacing.md),
             AsgSelectField<ImprovementStatus>(
+              compact: true,
               label: 'Estado',
               labelIcon: Icons.sync_alt_rounded,
               value: _status,

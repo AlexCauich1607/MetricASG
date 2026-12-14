@@ -345,7 +345,9 @@ class AsgTextField extends StatelessWidget {
 /// para valores nulos, opciones largas, tipografía ampliada y objetivo táctil
 /// mínimo de 48 dp.
 class AsgSelectField<T> extends StatelessWidget {
+  final bool compact;
   const AsgSelectField({
+    this.compact = false,
     super.key,
     required this.label,
     required this.items,
@@ -387,6 +389,8 @@ class AsgSelectField<T> extends StatelessWidget {
     final effectiveEnabled = enabled && onChanged != null;
     final displayLabel = requiredField ? '$label *' : label;
     final accessibleLabel = requiredField ? '$label, obligatorio' : label;
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final verticalPadding = textScale <= 1.25 ? AsgSpacing.xs : AsgSpacing.md;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -441,6 +445,13 @@ class AsgSelectField<T> extends StatelessWidget {
                     : null,
             decoration: InputDecoration(
               enabled: effectiveEnabled,
+              contentPadding:
+                  compact
+                      ? EdgeInsets.symmetric(
+                        horizontal: AsgSpacing.lg,
+                        vertical: verticalPadding,
+                      )
+                      : null,
               helperText: helperText,
               helperMaxLines: 3,
               errorText: errorText,

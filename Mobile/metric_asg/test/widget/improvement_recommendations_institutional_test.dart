@@ -278,6 +278,9 @@ void main() {
           if (companyId == 20) return officialResult55Company20;
           return resolvedResult;
         }),
+        evaluationResultByIdProvider(42).overrideWith((ref) async => resolvedResult),
+        evaluationResultByIdProvider(39).overrideWith((ref) async => resolvedResult),
+        evaluationResultByIdProvider(55).overrideWith((ref) async => officialResult55Company20),
         improvementPlanBundleProvider(42).overrideWith(
           (ref) async => ImprovementPlanBundle(
             evaluationId: 42,
@@ -610,4 +613,60 @@ void main() {
       );
     }
   }
+
+  testWidgets(
+    'HU-076 T01: botón Generar recomendaciones IA favorece una línea cuando hay espacio y se adapta sin overflow a 320dp 2.0x',
+    (tester) async {
+      for (final config in const [
+        (size: Size(390, 844), scale: 1.0, expectSingleLine: false),
+        (size: Size(753, 1205), scale: 1.0, expectSingleLine: true),
+        (size: Size(320, 640), scale: 2.0, expectSingleLine: false),
+      ]) {
+        await tester.binding.setSurfaceSize(config.size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          buildSubject(
+            membership: membershipManager,
+            textScale: config.scale,
+            aiItems: const [],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final recTab = find.text('Recomendaciones');
+        await tester.ensureVisible(recTab);
+        await tester.pumpAndSettle();
+        await tester.tap(recTab);
+        await tester.pumpAndSettle();
+
+        final labelFinder = find.text('Generar recomendaciones IA');
+        await tester.ensureVisible(labelFinder);
+        await tester.pumpAndSettle();
+        expect(labelFinder, findsOneWidget);
+
+        final buttonFinder = find.ancestor(
+          of: labelFinder,
+          matching: find.byWidgetPredicate((w) => w is FilledButton),
+        );
+        final buttonSize = tester.getSize(buttonFinder);
+        expect(
+          buttonSize.height,
+          greaterThanOrEqualTo(48.0),
+        );
+
+        final textSize = tester.getSize(labelFinder);
+        if (config.expectSingleLine) {
+          // A 1.0x (15px * ~1.4 = ~21px), una sola línea debe medir <= 30 dp de alto.
+          expect(
+            textSize.height,
+            lessThanOrEqualTo(30.0),
+            reason:
+                'Generar recomendaciones IA debe permanecer en una línea en ${config.size}',
+          );
+        }
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 }

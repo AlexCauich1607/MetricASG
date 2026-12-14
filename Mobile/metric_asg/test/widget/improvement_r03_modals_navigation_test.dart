@@ -341,6 +341,7 @@ void main() {
           42,
         ).overrideWith((ref) async => evalResult42),
         evaluationResultByIdProvider(39).overrideWith((ref) async => null),
+        evaluationResultByIdProvider(77).overrideWith((ref) async => evalResult42),
         improvementPlanBundleProvider(42).overrideWith(
           (ref) async => ImprovementPlanBundle(
             evaluationId: 42,
@@ -937,4 +938,307 @@ void main() {
       );
     }
   }
+
+  testWidgets(
+    'HU-076 T02 DT-M12-01: indicadores sin título usan pregunta metodológica, con ambos muestran ambos textos en detalle y preservan desvinculación',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final resultWithMixedIndicators = EvaluationResult.fromJson({
+        'evaluation_id': 42,
+        'company_id': 10,
+        'date': '2026-10-12',
+        'global_score': 8.4,
+        'ambits': [
+          {
+            'ambit_id': 1,
+            'ambit_name': 'Ambiental',
+            'score': 8.4,
+            'components': [
+              {
+                'component_id': 11,
+                'name': 'Energía',
+                'display_order': 1,
+                'indicator_count': 2,
+                'answered_count': 2,
+                'indicators': [
+                  {
+                    'indicator_id': 101,
+                    'title': 'Medición eléctrica',
+                    'question': '¿La empresa mide su consumo eléctrico mensual?',
+                    'score': 9.0,
+                  },
+                  {
+                    'indicator_id': 102,
+                    'title': null,
+                    'question': '¿Cuenta con política formal de gestión ambiental?',
+                    'score': 7.5,
+                  },
+                ],
+              },
+            ],
+            'unassigned_indicators': [
+              {
+                'indicator_id': 103,
+                'title': '',
+                'question': '',
+                'score': 6.0,
+              },
+            ],
+          },
+        ],
+      });
+
+      final actionBoth = ImprovementAction.fromJson({
+        ...fixtureImprovementActionJson,
+        'id': 201,
+        'evaluation_id': 42,
+        'title': 'Acción con título y pregunta',
+        'indicator_id': 101,
+      });
+      final actionQuestionOnly = ImprovementAction.fromJson({
+        ...fixtureImprovementActionJson,
+        'id': 202,
+        'evaluation_id': 42,
+        'title': 'Acción solo pregunta',
+        'indicator_id': 102,
+      });
+      final actionFallbackId = ImprovementAction.fromJson({
+        ...fixtureImprovementActionJson,
+        'id': 203,
+        'evaluation_id': 42,
+        'title': 'Acción fallback ID',
+        'indicator_id': 103,
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionStoreProvider.overrideWithValue(InMemorySessionStore()),
+            authStateProvider.overrideWith(
+              (ref) => _TestAuthNotifier(
+                ref,
+                const AuthState(
+                  status: AuthStatus.authenticated,
+                  user: StoredUserSummary(
+                    id: 1,
+                    name: 'Alex',
+                    email: 'alex@empresa.com',
+                    role: 'user',
+                  ),
+                ),
+              ),
+            ),
+            companyContextProvider.overrideWith(
+              (ref) => _TestCompanyNotifier(
+                ref,
+                CompanyContextState(
+                  memberships: [membershipManager],
+                  selectedCompanyId: 10,
+                ),
+              ),
+            ),
+            completedEvaluationsForPlanProvider.overrideWith(
+              (ref) async => [evaluations10.first],
+            ),
+            latestAnalysisResultProvider.overrideWith(
+              (ref) async => resultWithMixedIndicators,
+            ),
+            evaluationResultByIdProvider(42).overrideWith(
+              (ref) async => resultWithMixedIndicators,
+            ),
+            improvementPlanBundleProvider(42).overrideWith(
+              (ref) async => ImprovementPlanBundle(
+                evaluationId: 42,
+                actions: [actionBoth, actionQuestionOnly, actionFallbackId],
+                progress: emptyProgress,
+              ),
+            ),
+            aiRecommendationsProvider(42).overrideWith(
+              (ref) async => const <AiRecommendationItem>[],
+            ),
+          ],
+          child: MaterialApp(
+            theme: buildAsgTheme(),
+            home: const ImprovementScreen(
+              initialTab: ImprovementInitialTab.plan,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Detalle con título y pregunta distintos -> muestra ambos textos.
+      final detailButtons = find.text('Ver detalles');
+      await tester.ensureVisible(detailButtons.at(0));
+      await tester.pumpAndSettle();
+      await tester.tap(detailButtons.at(0));
+      await tester.pumpAndSettle();
+      expect(find.text('Medición eléctrica'), findsOneWidget);
+      expect(
+        find.text('¿La empresa mide su consumo eléctrico mensual?'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cerrar'));
+      await tester.pumpAndSettle();
+
+      // 2. Detalle sin título con pregunta -> muestra la pregunta (no Indicador #102).
+      await tester.ensureVisible(detailButtons.at(1));
+      await tester.pumpAndSettle();
+      await tester.tap(detailButtons.at(1));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('¿Cuenta con política formal de gestión ambiental?'),
+        findsOneWidget,
+      );
+      expect(find.text('Indicador #102'), findsNothing);
+      await tester.tap(find.text('Cerrar'));
+      await tester.pumpAndSettle();
+
+      // 3. Detalle sin título ni pregunta -> fallback Indicador #103.
+      await tester.ensureVisible(detailButtons.at(2));
+      await tester.pumpAndSettle();
+      await tester.tap(detailButtons.at(2));
+      await tester.pumpAndSettle();
+      expect(find.text('Indicador #103'), findsOneWidget);
+      await tester.tap(find.text('Cerrar'));
+      await tester.pumpAndSettle();
+
+      // 4. Selector de indicadores en modal de nueva acción: usa pregunta cuando falta título y conserva desvinculación.
+      final newBtn = find.text('Nueva acción');
+      await tester.ensureVisible(newBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(newBtn);
+      await tester.pumpAndSettle();
+
+      final indicatorDropdown = find.byType(DropdownButtonFormField<int?>);
+      await tester.ensureVisible(indicatorDropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(indicatorDropdown);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sin indicador asociado'), findsWidgets);
+      expect(find.text('Ambiental · Medición eléctrica'), findsWidgets);
+      expect(
+        find.text('Ambiental · ¿Cuenta con política formal de gestión ambiental?'),
+        findsWidgets,
+      );
+      expect(find.text('Ambiental · Indicador #103'), findsWidgets);
+
+      // Seleccionar #102 y luego desvincular explícitamente.
+      await tester
+          .tap(
+            find
+                .text('Ambiental · ¿Cuenta con política formal de gestión ambiental?')
+                .last,
+          );
+      await tester.pumpAndSettle();
+      await tester.tap(indicatorDropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sin indicador asociado').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'HU-076 T02 DT-M12-13: ImprovementScreen propaga initialEvaluationId histórico a RecommendationsTab y conserva fallback',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(753, 1205));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final historicalResult39 = EvaluationResult.fromJson({
+        ...fixtureLatestResultsJson,
+        'evaluation_id': 39,
+        'date': '2026-08-15',
+      });
+      final historicalRec39 = AiRecommendationItem(
+        id: 390,
+        title: 'Recomendación histórica eval 39',
+        description: 'Detalle histórico 39',
+        gapDescription: 'Brecha 39',
+        priority: ImprovementPriority.high,
+        status: AiRecommendationStatus.pending,
+      );
+      final latestRec42 = AiRecommendationItem(
+        id: 420,
+        title: 'Recomendación reciente eval 42',
+        description: 'Detalle reciente 42',
+        gapDescription: 'Brecha 42',
+        priority: ImprovementPriority.low,
+        status: AiRecommendationStatus.pending,
+      );
+
+      Widget buildForEval(int? evalId) => ProviderScope(
+        overrides: [
+          sessionStoreProvider.overrideWithValue(InMemorySessionStore()),
+          authStateProvider.overrideWith(
+            (ref) => _TestAuthNotifier(
+              ref,
+              const AuthState(
+                status: AuthStatus.authenticated,
+                user: StoredUserSummary(
+                  id: 1,
+                  name: 'Alex',
+                  email: 'alex@empresa.com',
+                  role: 'user',
+                ),
+              ),
+            ),
+          ),
+          companyContextProvider.overrideWith(
+            (ref) => _TestCompanyNotifier(
+              ref,
+              CompanyContextState(
+                memberships: [membershipManager],
+                selectedCompanyId: 10,
+              ),
+            ),
+          ),
+          completedEvaluationsForPlanProvider.overrideWith(
+            (ref) async => evaluations10,
+          ),
+          latestAnalysisResultProvider.overrideWith(
+            (ref) async => evalResult42,
+          ),
+          evaluationResultByIdProvider(42).overrideWith(
+            (ref) async => evalResult42,
+          ),
+          evaluationResultByIdProvider(39).overrideWith(
+            (ref) async => historicalResult39,
+          ),
+          aiRecommendationsProvider(42).overrideWith(
+            (ref) async => [latestRec42],
+          ),
+          aiRecommendationsProvider(39).overrideWith(
+            (ref) async => [historicalRec39],
+          ),
+        ],
+        child: MaterialApp(
+          theme: buildAsgTheme(),
+          home: ImprovementScreen(
+            initialTab: ImprovementInitialTab.recommendations,
+            initialEvaluationId: evalId,
+          ),
+        ),
+      );
+
+      // 1. Evaluación histórica 39 -> muestra recomendación de 39, NO de 42.
+      await tester.pumpWidget(buildForEval(39));
+      await tester.pumpAndSettle();
+      expect(find.text('Recomendación histórica eval 39'), findsOneWidget);
+      expect(find.text('Recomendación reciente eval 42'), findsNothing);
+
+      // 2. Evaluación inexistente 999 -> fallback a evaluación más reciente (42).
+      await tester.pumpWidget(buildForEval(999));
+      await tester.pumpAndSettle();
+      expect(find.text('Recomendación reciente eval 42'), findsOneWidget);
+      expect(find.text('Recomendación histórica eval 39'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

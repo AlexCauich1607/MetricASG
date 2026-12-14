@@ -422,7 +422,14 @@ class _RecommendationsTabState extends ConsumerState<RecommendationsTab> {
                       message: err.toString(),
                       actionLabel: 'Reintentar',
                       onAction:
-                          () => ref.invalidate(latestAnalysisResultProvider),
+                          () =>
+                              fixedEvalId != null
+                                  ? ref.invalidate(
+                                    evaluationResultByIdProvider(fixedEvalId),
+                                  )
+                                  : ref.invalidate(
+                                    latestAnalysisResultProvider,
+                                  ),
                     ),
                 data: (result) {
                   if (result == null && fixedEvalId == null) {
@@ -847,6 +854,16 @@ class _AiHeaderCard extends StatelessWidget {
     final generateButton =
         canManage
             ? FilledButton.icon(
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AsgSpacing.lg,
+                  vertical: AsgSpacing.sm,
+                ),
+                minimumSize: const Size(
+                  AsgInteraction.minTouchTarget,
+                  AsgInteraction.minTouchTarget,
+                ),
+              ),
               onPressed: generating ? null : onGenerate,
               icon:
                   generating
@@ -861,6 +878,8 @@ class _AiHeaderCard extends StatelessWidget {
                       : const Icon(Icons.auto_awesome_rounded, size: 18),
               label: Text(
                 generating ? 'Generando...' : 'Generar recomendaciones IA',
+                textAlign: TextAlign.center,
+                softWrap: true,
               ),
             )
             : null;
@@ -1813,6 +1832,7 @@ class _AcceptAiRecommendationDialogState
 
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final priorityField = AsgSelectField<ImprovementPriority>(
+      compact: true,
       label: 'Prioridad sugerida',
       labelIcon: Icons.flag_outlined,
       value: _priority,
