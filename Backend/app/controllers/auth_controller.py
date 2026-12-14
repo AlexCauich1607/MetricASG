@@ -86,12 +86,12 @@ class AuthController:
   
         @self.router.post("/register", response_model=UserResponse)
         def register(payload: RegisterRequest, db: Session = Depends(get_db)):
-            return auth_service.create_user(payload.dict(), db)
+            return auth_service.create_user(payload.model_dump(), db)
      
         @self.router.post("/create-admin", response_model=UserResponse, dependencies=[Depends(require_admin)])
         def create_admin(payload: AdminRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
             return auth_service.create_admin(
-                payload.dict(),
+                payload.model_dump(),
                 db,
                 actor_id=current_user.id,
             )

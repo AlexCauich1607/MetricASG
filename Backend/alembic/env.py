@@ -10,7 +10,6 @@ import app.models.notification_preference_model
 import app.models.evaluation_evidence_model
 import app.models.ambit_model
 import app.models.ambit_component_model
-import app.models.company_relationship_model
 import app.models.company_sector_model
 import app.models.company_sizes_model
 import app.models.evaluation_ambit_score_model
@@ -35,7 +34,7 @@ import app.models.ai_recommendation_model
 
 config = context.config
 
-if config.config_file_name is not None:
+if config.config_file_name is not None and config.attributes.get("configure_logging", True):
     fileConfig(config.config_file_name)
 
 

@@ -786,7 +786,7 @@ class EvaluationService:
                 )
                 feedback = fb.text if fb else None
 
-            ambit = self.db.query(Ambit).get(ambit_score.ambit_id)
+            ambit = self.db.get(Ambit, ambit_score.ambit_id)
 
             ambit_results.append({
                 "ambit_id": ambit.id,
@@ -1250,7 +1250,7 @@ class EvaluationService:
         self,
         indicator_answer_id: int
     ) -> IndicatorAnswer:
-        answer = self.db.query(IndicatorAnswer).get(indicator_answer_id)
+        answer = self.db.get(IndicatorAnswer, indicator_answer_id)
 
         if not answer:
             raise HTTPException(

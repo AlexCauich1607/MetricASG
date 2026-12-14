@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from ..database.database import get_db
 from ..services.admin_service import AdminService
 from ..models.admin_user_response import AdminUserDirectoryResponse, LegacyAdminUsersResponse
+from ..models.audit_log_response import AuditLogsResponse
 from datetime import datetime, timezone
 
 from ..services.audit_service import AuditService
@@ -50,7 +51,7 @@ class AdminController:
                 desired_active=active,
             )
 
-        @self.router.get("/audit-logs")
+        @self.router.get("/audit-logs", response_model=AuditLogsResponse)
         def get_audit_logs(
             actor_id: int | None = Query(default=None, ge=1),
             company_id: int | None = Query(default=None, ge=1),
