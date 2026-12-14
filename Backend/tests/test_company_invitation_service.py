@@ -1731,3 +1731,287 @@ def test_multiple_resends_generate_distinct_notifications(
     }) == 2
 
     assert mock_send.call_count == 2
+
+
+
+@pytest.mark.parametrize(
+    "loss_mode",
+    [
+        "inactive_inviter",
+        "missing_membership",
+        "inactive_membership",
+        "insufficient_role_asg_manager",
+        "insufficient_role_collaborator",
+        "other_company_admin_only",
+    ],
+)
+def test_accept_invitation_rejects_when_inviter_loses_authority(
+    db_session,
+    loss_mode,
+):
+    data = create_invitation_data(db_session)
+    service = CompanyInvitationService()
+
+    invitation, token = service.create_invitation(
+        db=db_session,
+        company_id=data["company"].id,
+        invited_by_user_id=data["inviter"].id,
+        email=data["recipient"].email,
+    )
+
+    inviter_membership = (
+        db_session.query(CompanyMembership)
+        .filter(
+            CompanyMembership.user_id == data["inviter"].id,
+            CompanyMembership.company_id == data["company"].id,
+        )
+        .one()
+    )
+
+    if loss_mode == "inactive_inviter":
+        data["inviter"].active = False
+
+    elif loss_mode == "missing_membership":
+        db_session.delete(inviter_membership)
+
+    elif loss_mode == "inactive_membership":
+        inviter_membership.status = CompanyMembershipStatus.INACTIVE
+
+    elif loss_mode == "insufficient_role_asg_manager":
+        inviter_membership.role = CompanyRole.ASG_MANAGER
+
+    elif loss_mode == "insufficient_role_collaborator":
+        inviter_membership.role = CompanyRole.COLLABORATOR
+
+    elif loss_mode == "other_company_admin_only":
+        other_company = Company(
+            name=f"Other Company {uuid.uuid4().hex}",
+            active=True,
+        )
+        db_session.add(other_company)
+        db_session.flush()
+        db_session.add(
+            CompanyMembership(
+                company_id=other_company.id,
+                user_id=data["inviter"].id,
+                role=CompanyRole.COMPANY_ADMIN,
+                status=CompanyMembershipStatus.ACTIVE,
+            )
+        )
+        db_session.delete(inviter_membership)
+
+    db_session.commit()
+
+    with pytest.raises(HTTPException) as exc:
+        service.accept_invitation(
+            db=db_session,
+            token=token,
+            current_user_id=data["recipient"].id,
+        )
+
+    assert exc.value.status_code == 403
+    assert data["inviter"].email not in exc.value.detail
+    assert str(data["inviter"].id) not in exc.value.detail
+
+    db_session.expire_all()
+
+    stored_invitation = db_session.get(CompanyInvitation, invitation.id)
+    assert stored_invitation.status == CompanyInvitationStatus.PENDING
+    assert stored_invitation.accepted_at is None
+
+    recipient_memberships = (
+        db_session.query(CompanyMembership)
+        .filter(
+            CompanyMembership.user_id == data["recipient"].id,
+            CompanyMembership.company_id == data["company"].id,
+        )
+        .all()
+    )
+    assert recipient_memberships == []
+
+    audit_events = (
+        db_session.query(AuditLog)
+        .filter(
+            AuditLog.action == "company_invitation.accepted",
+            AuditLog.resource_type == "company_invitation",
+            AuditLog.resource_id == invitation.id,
+        )
+        .all()
+    )
+    assert audit_events == []
+
+
+def test_accept_invitation_does_not_reactivate_membership_when_inviter_unauthorized(
+    db_session,
+):
+    data = create_invitation_data(db_session)
+    service = CompanyInvitationService()
+
+    prior_membership = CompanyMembership(
+        company_id=data["company"].id,
+        user_id=data["recipient"].id,
+        role=CompanyRole.COLLABORATOR,
+        status=CompanyMembershipStatus.INACTIVE,
+    )
+    db_session.add(prior_membership)
+    db_session.commit()
+
+    invitation, token = service.create_invitation(
+        db=db_session,
+        company_id=data["company"].id,
+        invited_by_user_id=data["inviter"].id,
+        email=data["recipient"].email,
+        role=CompanyRole.ASG_MANAGER,
+    )
+
+    inviter_membership = (
+        db_session.query(CompanyMembership)
+        .filter(
+            CompanyMembership.user_id == data["inviter"].id,
+            CompanyMembership.company_id == data["company"].id,
+        )
+        .one()
+    )
+    inviter_membership.status = CompanyMembershipStatus.INACTIVE
+    db_session.commit()
+
+    with pytest.raises(HTTPException) as exc:
+        service.accept_invitation(
+            db=db_session,
+            token=token,
+            current_user_id=data["recipient"].id,
+        )
+
+    assert exc.value.status_code == 403
+
+    db_session.expire_all()
+
+    stored_membership = db_session.get(CompanyMembership, prior_membership.id)
+    assert stored_membership.status == CompanyMembershipStatus.INACTIVE
+    assert stored_membership.role == CompanyRole.COLLABORATOR
+
+    stored_invitation = db_session.get(CompanyInvitation, invitation.id)
+    assert stored_invitation.status == CompanyInvitationStatus.PENDING
+    assert stored_invitation.accepted_at is None
+
+
+def test_accept_invitation_succeeds_after_inviter_authority_restored(
+    db_session,
+):
+    data = create_invitation_data(db_session)
+    service = CompanyInvitationService()
+
+    invitation, token = service.create_invitation(
+        db=db_session,
+        company_id=data["company"].id,
+        invited_by_user_id=data["inviter"].id,
+        email=data["recipient"].email,
+    )
+
+    inviter_membership = (
+        db_session.query(CompanyMembership)
+        .filter(
+            CompanyMembership.user_id == data["inviter"].id,
+            CompanyMembership.company_id == data["company"].id,
+        )
+        .one()
+    )
+    inviter_membership.role = CompanyRole.COLLABORATOR
+    db_session.commit()
+
+    with pytest.raises(HTTPException) as exc:
+        service.accept_invitation(
+            db=db_session,
+            token=token,
+            current_user_id=data["recipient"].id,
+        )
+    assert exc.value.status_code == 403
+
+    inviter_membership.role = CompanyRole.COMPANY_ADMIN
+    db_session.commit()
+
+    membership = service.accept_invitation(
+        db=db_session,
+        token=token,
+        current_user_id=data["recipient"].id,
+    )
+
+    assert membership.user_id == data["recipient"].id
+    assert membership.company_id == data["company"].id
+    assert membership.status == CompanyMembershipStatus.ACTIVE
+    assert membership.role == CompanyRole.COLLABORATOR
+
+    stored_invitation = db_session.get(CompanyInvitation, invitation.id)
+    assert stored_invitation.status == CompanyInvitationStatus.ACCEPTED
+    assert stored_invitation.accepted_at is not None
+
+
+def test_resend_by_other_admin_preserves_original_issuer_and_expiration_rules(
+    db_session,
+):
+    data = create_invitation_data(db_session)
+    service = CompanyInvitationService()
+
+    second_admin = User(
+        name="Second",
+        lastname="Admin",
+        position="Admin",
+        email=f"second-admin-{uuid.uuid4().hex}@test.local",
+        phone="9999999999",
+        password="test-password",
+        role=UserRole.USER,
+        active=True,
+    )
+    db_session.add(second_admin)
+    db_session.flush()
+    db_session.add(
+        CompanyMembership(
+            company_id=data["company"].id,
+            user_id=second_admin.id,
+            role=CompanyRole.COMPANY_ADMIN,
+            status=CompanyMembershipStatus.ACTIVE,
+        )
+    )
+    db_session.commit()
+
+    invitation, _ = service.create_invitation(
+        db=db_session,
+        company_id=data["company"].id,
+        invited_by_user_id=data["inviter"].id,
+        email=data["recipient"].email,
+    )
+
+    inviter_membership = (
+        db_session.query(CompanyMembership)
+        .filter(
+            CompanyMembership.user_id == data["inviter"].id,
+            CompanyMembership.company_id == data["company"].id,
+        )
+        .one()
+    )
+    inviter_membership.status = CompanyMembershipStatus.INACTIVE
+    db_session.commit()
+
+    with patch.object(
+        CompanyInvitationEmailService,
+        "ensure_available",
+    ), patch.object(
+        CompanyInvitationEmailService,
+        "send",
+    ) as mock_send:
+        resent = service.resend_invitation(
+            db=db_session,
+            invitation_id=invitation.id,
+            requested_by_user_id=second_admin.id,
+        )
+
+    assert resent.invited_by_user_id == data["inviter"].id
+    resent_token = mock_send.call_args.kwargs["token"]
+
+    with pytest.raises(HTTPException) as exc:
+        service.accept_invitation(
+            db=db_session,
+            token=resent_token,
+            current_user_id=data["recipient"].id,
+        )
+    assert exc.value.status_code == 403

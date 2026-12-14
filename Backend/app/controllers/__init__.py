@@ -13,7 +13,6 @@ from .auth_controller import AuthController
 from .admin_controller import AdminController
 from .company_sector_controller import CompanySectorController
 from .company_size_controller import CompanySizeController
-from .company_relationship_controller import CompanyRelationshipController
 from .methodology_controller import MethodologiesController
 from .evidence_controller import EvidenceController
 from .improvement_action_controller import ImprovementActionController
@@ -37,7 +36,6 @@ controllers = [
     AdminController(),
     CompanySectorController(),
     CompanySizeController(),
-    CompanyRelationshipController(),
     MethodologiesController(),
     EvidenceController(),
     ImprovementActionController(),

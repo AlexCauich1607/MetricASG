@@ -30,6 +30,8 @@ Catalog events apply to changes in methodological resources such as indicators, 
 - `user.profile_updated`
 - `user.state_changed`
 - `user.password_changed`
+- `company.created`
+- `company.updated`
 - `company_member.removed`
 - `company_invitation.created`
 - `company_invitation.resent`
@@ -54,6 +56,12 @@ Evaluation draft autosave operations are excluded from the initial mandatory cat
 - `improvement_action.created`
 - `improvement_action.updated`
 - `improvement_action.deleted`
+
+### AI recommendations
+- `ai_recommendation.generated`
+- `ai_recommendation.reviewed`
+
+AI recommendation events are recorded on `ai_recommendation` resources with the authenticated `actor_id` and `company_id`, including `evaluation_id` and recommendation attributes on generation or `decision`, `improvement_action_id`, and `human_edits` on review.
 
 ### Authentication and sessions
 - `auth.login_succeeded`
