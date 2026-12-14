@@ -15,7 +15,7 @@
         <ul class="dropdown-menu p-2 sw-drop sw-fs-7">
           <li><label class="dropdown-item"><input class="form-check-input me-2 " type="checkbox"
           [checked]="all" (change)="selectAll()"> Todos</label></li>
-          @for (sector of data.sectores; track sector) {
+          @for (sector of data.sectores; track sector.id) {
             <li>
               <label class="dropdown-item">
                 <input class="form-check-input me-2 " type="checkbox" [checked]="isSelected(sector.id)"
@@ -40,7 +40,7 @@
           <ul class="dropdown-menu p-2 sw-drop sw-fs-7">
             <li><label class="dropdown-item"><input class="form-check-input me-2 " type="checkbox"
             [checked]="all_sizes" (change)="selectAllSize()"> Todos</label></li>
-            @for (size of data.sizes; track size) {
+            @for (size of data.sizes; track size.id) {
               <li>
                 <label class="dropdown-item">
                   <input class="form-check-input me-2 " type="checkbox" [checked]="isSelected_size(size.id)"

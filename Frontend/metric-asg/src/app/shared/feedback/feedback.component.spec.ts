@@ -242,4 +242,36 @@ describe('FeedbackComponent', () => {
 
   });
 
+  it('should preserve DOM identity and update content in default variant when ambits update by ambit_id without NG0956/NG0955', () => {
+    const warnSpy = spyOn(console, 'warn').and.callThrough();
+
+    component.variant = 'default';
+    component.ambits = mockAmbits.map(a => ({ ...a }));
+    fixture.detectChanges();
+
+    const initialCards = Array.from(
+      fixture.nativeElement.querySelectorAll('.borde-izq')
+    ) as HTMLElement[];
+    expect(initialCards.length).toBe(3);
+
+    component.ambits = mockAmbits.map((a, idx) =>
+      idx === 0 ? { ...a, feedback: 'Recomendación actualizada.' } : { ...a }
+    );
+    fixture.detectChanges();
+
+    const updatedCards = Array.from(
+      fixture.nativeElement.querySelectorAll('.borde-izq')
+    ) as HTMLElement[];
+    expect(updatedCards.length).toBe(3);
+    expect(updatedCards[0]).toBe(initialCards[0]);
+    expect(updatedCards[1]).toBe(initialCards[1]);
+    expect(updatedCards[2]).toBe(initialCards[2]);
+    expect(updatedCards[0].textContent).toContain('Recomendación actualizada.');
+
+    const ngWarnings = warnSpy.calls.allArgs().filter(args =>
+      args.some(arg => /NG0955|NG0956/.test(String(arg)))
+    );
+    expect(ngWarnings.length).toBe(0);
+  });
+
 });

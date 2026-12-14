@@ -4,30 +4,17 @@ import {
   inject
 } from '@angular/core';
 
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
+import type html2canvas from 'html2canvas';
+import type { jsPDF } from 'jspdf';
 
 export const ASG_PDF_CAPTURE =
   new InjectionToken<typeof html2canvas>(
-    'ASG_PDF_CAPTURE',
-    {
-      providedIn: 'root',
-      factory: () => html2canvas
-    }
+    'ASG_PDF_CAPTURE'
   );
 
 export const ASG_PDF_DOCUMENT_FACTORY =
   new InjectionToken<() => jsPDF>(
-    'ASG_PDF_DOCUMENT_FACTORY',
-    {
-      providedIn: 'root',
-      factory: () => () => new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4',
-        compress: true
-      })
-    }
+    'ASG_PDF_DOCUMENT_FACTORY'
   );
 
 @Injectable({
@@ -36,10 +23,33 @@ export const ASG_PDF_DOCUMENT_FACTORY =
 export class AsgPdfService {
 
   private readonly capture =
-    inject(ASG_PDF_CAPTURE);
+    inject(ASG_PDF_CAPTURE, { optional: true });
 
   private readonly createDocument =
-    inject(ASG_PDF_DOCUMENT_FACTORY);
+    inject(ASG_PDF_DOCUMENT_FACTORY, { optional: true });
+
+  private async resolveCapture(): Promise<typeof html2canvas> {
+    if (this.capture) {
+      return this.capture;
+    }
+
+    const module = await import('html2canvas');
+    return module.default;
+  }
+
+  private async createPdfDocument(): Promise<jsPDF> {
+    if (this.createDocument) {
+      return this.createDocument();
+    }
+
+    const { jsPDF: JsPdfConstructor } = await import('jspdf');
+    return new JsPdfConstructor({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a4',
+      compress: true
+    });
+  }
 
   async generatePdf(
     pages: HTMLElement[],
@@ -57,7 +67,17 @@ export class AsgPdfService {
       );
     }
 
-    const pdf = this.createDocument();
+    const [captureFn, pdf] =
+      this.capture && this.createDocument
+        ? [this.capture, this.createDocument()] as const
+        : await Promise.all([
+            this.resolveCapture(),
+            this.createPdfDocument()
+          ]);
+
+    if (!shouldContinue()) {
+      return;
+    }
 
     const pageWidth =
       pdf.internal.pageSize.getWidth();
@@ -71,7 +91,7 @@ export class AsgPdfService {
         return;
       }
 
-      const canvas = await this.capture(page, {
+      const canvas = await captureFn(page, {
         scale: 2,
         backgroundColor: '#ffffff',
         useCORS: true

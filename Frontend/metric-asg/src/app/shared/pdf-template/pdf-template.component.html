@@ -27,7 +27,7 @@ concluido con tu Autodiagnóstico!!</p>
     </div>
   </div>
 
-  @for (ambito of results?.ambits; track ambito) {
+  @for (ambito of results?.ambits; track ambito.ambit_id) {
     <div class="col">
       <app-ambit-card [title]="ambito.ambit_name" [letter]="ambito.letter" [color]="ambito.color"
         [subtitle]="ambito.maturity_level" [maturity_color]="ambito.maturity_color"

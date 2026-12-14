@@ -20,10 +20,18 @@ export class AppComponent {
   showNavbar = true;
 
   constructor(private router: Router) {
+    this.showNavbar = !this.isProtectedUrl(this.router.url);
+
     this.router.events.subscribe(event => {
       if (event instanceof NavigationEnd) {
-        this.showNavbar = !event.url.startsWith('/admin') && !event.url.startsWith('/user');
+        this.showNavbar = !this.isProtectedUrl(event.urlAfterRedirects);
       }
     });
+  }
+
+  private isProtectedUrl(url: string): boolean {
+    const path = (url || '/').split(/[?#]/)[0];
+    const firstSegment = path.split('/').filter(Boolean)[0] ?? '';
+    return firstSegment === 'admin' || firstSegment === 'user';
   }
 }
