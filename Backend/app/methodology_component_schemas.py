@@ -1,6 +1,6 @@
 from typing import Optional
 
-from pydantic import BaseModel, StrictStr, conint
+from pydantic import BaseModel, ConfigDict, StrictStr, conint
 
 
 PositiveId = conint(
@@ -17,8 +17,7 @@ DisplayOrder = conint(
 
 
 class CatalogWriteSchema(BaseModel):
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class AmbitComponentCreate(CatalogWriteSchema):

@@ -19,9 +19,7 @@ información empresarial:
 
 El registro de usuarios y empresas crea registros en la tabla users.
 
-CompanyRelationship relaciona dos registros de users mediante
-parent_company_id y related_company_id. No representa una membresía
-entre un usuario y una entidad empresarial independiente.
+En el diseño inicial previo a HU-038, `CompanyRelationship` relacionaba dos registros de `users` mediante `parent_company_id` y `related_company_id` bajo el supuesto `cuenta = empresa`. No representaba una membresía entre un usuario y una entidad empresarial independiente, y fue sustituida posteriormente por `Company` y `CompanyMembership` hasta su retirada definitiva en HU-074.
 
 Las evaluaciones se relacionan con users mediante Evaluation.user_id.
 Las acciones de mejora se relacionan con evaluaciones mediante evaluation_id.
@@ -140,8 +138,7 @@ Durante la transición deberán considerarse:
 - Los reportes ASG.
 - Las relaciones empresariales existentes.
 
-CompanyRelationship se conservará inicialmente para evitar modificar
-una funcionalidad distinta de las membresías.
+`CompanyRelationship` se conservó inicialmente durante la transición de HU-038 para evitar modificar una funcionalidad heredada distinta de las membresías; tras consolidar `Company` y `CompanyMembership`, fue retirada definitivamente en HU-074.
 
 Los cambios de datos empresariales deberán realizarse mediante
 operaciones organizacionales autorizadas, separadas de la edición

@@ -657,7 +657,7 @@ Se verificó correctamente:
 Durante la validación se detectaron algunas advertencias y aspectos técnicos que no impiden ejecutar el proyecto y serán atendidos en etapas posteriores:
 
 * El archivo `docker-compose.yml` utiliza actualmente el atributo obsoleto `version`.
-* SQLAlchemy muestra advertencias relacionadas con relaciones superpuestas en `CompanyRelationship`. Estas advertencias no bloquean actualmente el funcionamiento del backend y serán revisadas posteriormente.
+* En versiones iniciales del proyecto (arquitectura `cuenta = empresa`), SQLAlchemy mostraba advertencias por relaciones superpuestas en `CompanyRelationship`. Dicho modelo fue reemplazado por `Company` y `CompanyMembership` y retirado definitivamente en HU-074.
 * La política de CORS será revisada para separar correctamente los orígenes permitidos de desarrollo y producción.
 * Algunas dependencias del frontend requieren revisión y actualización.
 * El bundle inicial de Angular supera actualmente el presupuesto configurado.

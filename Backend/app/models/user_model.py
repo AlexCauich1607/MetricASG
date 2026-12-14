@@ -49,20 +49,6 @@ class User(Base):
         passive_deletes=True,
     )
 
-    
-    relations = relationship(
-    "CompanyRelationship",
-    foreign_keys="CompanyRelationship.parent_company_id",
-    cascade="all, delete-orphan",
-    passive_deletes=True
-    )
-
-    related_to = relationship(
-        "CompanyRelationship",
-        foreign_keys="CompanyRelationship.related_company_id",
-        passive_deletes=True
-    )
-
     evidences = relationship(
         "EvaluationEvidence",
         back_populates="user",

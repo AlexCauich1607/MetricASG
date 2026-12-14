@@ -112,6 +112,10 @@ class ImprovementAction(Base):
 
     @classmethod
     def __declare_last__(cls):
+        # Mapper configuration may run more than once.
+        if "ai_recommendation_id" in cls.__mapper__.attrs:
+            return
+
         # Resolve the model after mapper configuration to avoid
         # circular imports during model initialization.
         from app.models.ai_recommendation_model import (
