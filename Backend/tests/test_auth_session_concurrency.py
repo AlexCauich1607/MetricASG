@@ -19,10 +19,13 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.roles import UserRole
 from app.models.audit_log_model import AuditLog
+from app.models.auth_session_model import AuthSession
 from app.models.refresh_session_model import RefreshSession
 from app.models.user_model import User
 from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService
+from app.services.token_service import get_current_user
+from fastapi.security import HTTPAuthorizationCredentials
 from tests.postgres_test_guard import (
     assert_app_settings_match_test_target,
     create_guarded_engine,
@@ -112,6 +115,8 @@ def committed_account():
                                  AuditLog.resource_id == uid),
                         )).delete(synchronize_session=False)
                         db.query(RefreshSession).filter_by(user_id=uid).delete(
+                            synchronize_session=False)
+                        db.query(AuthSession).filter_by(user_id=uid).delete(
                             synchronize_session=False)
                         db.query(User).filter_by(id=uid, email=email).delete(
                             synchronize_session=False)
@@ -319,6 +324,9 @@ def _cleanup_synthetic_users(engine, user_ids):
         db.query(RefreshSession).filter(
             RefreshSession.user_id.in_(user_ids)
         ).delete(synchronize_session=False)
+        db.query(AuthSession).filter(
+            AuthSession.user_id.in_(user_ids)
+        ).delete(synchronize_session=False)
         db.query(User).filter(User.id.in_(user_ids)).delete(
             synchronize_session=False
         )
@@ -400,6 +408,23 @@ def test_committed_persistence_visible_from_independent_physical_connection():
                 assert len(sessions) == 2
                 assert all(s.revoked_at is not None for s in sessions)
 
+                logical_sessions = rdb.query(AuthSession).filter_by(
+                    user_id=created_user.id
+                ).all()
+                assert len(logical_sessions) == 1
+                assert logical_sessions[0].revoked_at is not None
+
+                # Verify revoked access JWT is rejected from independent connection
+                with pytest.raises(HTTPException) as auth_exc:
+                    get_current_user(
+                        HTTPAuthorizationCredentials(
+                            scheme="Bearer",
+                            credentials=login_res["access_token"],
+                        ),
+                        rdb,
+                    )
+                assert auth_exc.value.status_code == 401
+
                 user_audits = {
                     row.action
                     for row in rdb.query(AuditLog).filter_by(
@@ -424,6 +449,143 @@ def test_committed_persistence_visible_from_independent_physical_connection():
     finally:
         _cleanup_synthetic_users(engine, created_ids)
         engine.dispose()
+
+
+def test_con07_refresh_and_logout_with_access_sid_leaves_zero_active_sessions(
+    committed_account, monkeypatch
+):
+    from starlette.requests import Request
+
+    engine, uid, email, _ = committed_account
+    with Session(engine, autoflush=False) as db:
+        login_res = AuthService().login(email, PASSWORD, db)
+        access_tok = login_res["access_token"]
+        refresh_tok_2 = login_res["refresh_token"]
+
+    def access_logout_request():
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/api/auth/logout",
+            "headers": [
+                (b"authorization", f"Bearer {access_tok}".encode()),
+                (b"cookie", f"refresh_token={refresh_tok_2}".encode()),
+            ],
+        }
+        return Request(scope)
+
+    a, b = AuthService(), AuthService()
+    reached, release, pause = gate()
+    pause_access_signing(a, monkeypatch, pause)
+    outcome = run_race(
+        engine,
+        lambda db: a.refresh(refresh_request(refresh_tok_2), db),
+        lambda db: b.logout(access_logout_request(), db),
+        reached,
+        release,
+    )
+    assert outcome[1] == 200
+    with Session(engine, autoflush=False) as db:
+        sid_sessions = db.query(AuthSession).filter_by(user_id=uid, revoked_at=None).all()
+        assert len(sid_sessions) == 1  # only initial committed_account session remains
+        rs_for_revoked = (
+            db.query(RefreshSession)
+            .filter(
+                RefreshSession.user_id == uid,
+                RefreshSession.auth_session_id != sid_sessions[0].id,
+                RefreshSession.revoked_at.is_(None),
+            )
+            .all()
+        )
+        assert rs_for_revoked == []
+
+
+def test_con08_login_vs_deactivation_leaves_zero_active_sessions(
+    committed_account, monkeypatch
+):
+    from app.services.admin_service import AdminService
+
+    engine, uid, email, _ = committed_account
+    admin_id = None
+    try:
+        with Session(engine, autoflush=False) as db:
+            admin = User(
+                name="CON08 Admin",
+                email=f"con08-admin-{uuid4().hex}@test.local",
+                password=AuthService().hash_password(PASSWORD),
+                role=UserRole.ADMIN,
+                active=True,
+            )
+            db.add(admin)
+            db.flush()
+            admin_id = admin.id
+            db.commit()
+
+        a = AuthService()
+        reached, release, pause = gate()
+        pause_access_signing(a, monkeypatch, pause)
+        outcome = run_race(
+            engine,
+            lambda db: a.login(email, PASSWORD, db),
+            lambda db: AdminService().change_user_state(uid, db, admin_id, False),
+            reached,
+            release,
+        )
+        assert outcome[1] == 200
+        with Session(engine, autoflush=False) as db:
+            assert db.get(User, uid).active is False
+            assert db.query(AuthSession).filter_by(user_id=uid, revoked_at=None).count() == 0
+            assert db.query(RefreshSession).filter_by(user_id=uid, revoked_at=None).count() == 0
+    finally:
+        if admin_id is not None:
+            with Session(engine, autoflush=False) as db:
+                db.query(AuditLog).filter_by(actor_id=admin_id).delete(synchronize_session=False)
+                db.query(User).filter_by(id=admin_id).delete(synchronize_session=False)
+                db.commit()
+
+
+def test_con09_refresh_vs_deactivation_leaves_zero_active_sessions(
+    committed_account, monkeypatch
+):
+    from app.services.admin_service import AdminService
+
+    engine, uid, _, refresh_tok = committed_account
+    admin_id = None
+    try:
+        with Session(engine, autoflush=False) as db:
+            admin = User(
+                name="CON09 Admin",
+                email=f"con09-admin-{uuid4().hex}@test.local",
+                password=AuthService().hash_password(PASSWORD),
+                role=UserRole.ADMIN,
+                active=True,
+            )
+            db.add(admin)
+            db.flush()
+            admin_id = admin.id
+            db.commit()
+
+        a = AuthService()
+        reached, release, pause = gate()
+        pause_access_signing(a, monkeypatch, pause)
+        outcome = run_race(
+            engine,
+            lambda db: a.refresh(refresh_request(refresh_tok), db),
+            lambda db: AdminService().change_user_state(uid, db, admin_id, False),
+            reached,
+            release,
+        )
+        assert outcome[1] == 200
+        with Session(engine, autoflush=False) as db:
+            assert db.get(User, uid).active is False
+            assert db.query(AuthSession).filter_by(user_id=uid, revoked_at=None).count() == 0
+            assert db.query(RefreshSession).filter_by(user_id=uid, revoked_at=None).count() == 0
+    finally:
+        if admin_id is not None:
+            with Session(engine, autoflush=False) as db:
+                db.query(AuditLog).filter_by(actor_id=admin_id).delete(synchronize_session=False)
+                db.query(User).filter_by(id=admin_id).delete(synchronize_session=False)
+                db.commit()
 
 
 def test_committed_guard_rejects_mismatched_and_protected_targets(monkeypatch):

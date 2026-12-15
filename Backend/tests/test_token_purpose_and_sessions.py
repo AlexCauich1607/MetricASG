@@ -31,6 +31,7 @@ from jose import jwt
 from app.core.config import settings
 from app.core.roles import UserRole
 from app.main import app
+from app.models.auth_session_model import AuthSession
 from app.models.refresh_session_model import RefreshSession
 from app.models.user_model import User
 from app.services.auth_service import AuthService
@@ -114,12 +115,23 @@ def _snapshot(db):
 
 def _db_refresh_session(db, user, *, revoked=False, expired=False):
     jti = str(uuid4())
+    expires_at = datetime.utcnow() + (timedelta(days=-1) if expired else timedelta(days=1))
+    revoked_at = datetime.utcnow() if revoked else None
+    auth_session = AuthSession(
+        sid=str(uuid4()),
+        user_id=user.id,
+        expires_at=expires_at,
+        revoked_at=revoked_at,
+    )
+    db.add(auth_session)
+    db.flush()
     db.add(
         RefreshSession(
+            auth_session_id=auth_session.id,
             user_id=user.id,
             jti=jti,
-            expires_at=datetime.utcnow() + (timedelta(days=-1) if expired else timedelta(days=1)),
-            revoked_at=datetime.utcnow() if revoked else None,
+            expires_at=expires_at,
+            revoked_at=revoked_at,
         )
     )
     db.flush()
@@ -273,9 +285,10 @@ def test_sec05_prior_session_b_cannot_refresh_after_password_change(api, db_sess
 
 
 def test_sec05_control_existing_access_token_survives_password_change(api, db_session, user):
+    """Historical SEC-05 expected 200; superseded by DEC-R02-01 / IF12-38 (must return 401)."""
     access, _, _ = _two_sessions(api, db_session, user)
     assert _change_password(api, access, PASSWORD, NEW_PASSWORD).status_code == 200
-    assert api.get(ME, headers=_bearer(access)).status_code == 200
+    assert api.get(ME, headers=_bearer(access)).status_code == 401
 
 
 def test_sec05_control_new_login_and_refresh_work_after_password_change(api, db_session, user):

@@ -6,6 +6,11 @@ import {
 import { provideHttpClient, withXhr } from '@angular/common/http';
 
 import { AuthService } from './auth.service';
+import { SessionService } from '../shared/class/temporalStorage';
+import {
+  AUTH_COORDINATION_LOCK,
+  PASSTHROUGH_AUTH_LOCK
+} from '../core/services/multi-tab-auth.service';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -14,13 +19,15 @@ describe('AuthService', () => {
   const apiUrl = 'http://localhost:8000/api/auth/';
 
   beforeEach(() => {
+    SessionService.resetForTest();
     sessionStorage.clear();
 
     TestBed.configureTestingModule({
       providers: [
         AuthService,
         provideHttpClient(withXhr()),
-        provideHttpClientTesting()
+        provideHttpClientTesting(),
+        { provide: AUTH_COORDINATION_LOCK, useValue: PASSTHROUGH_AUTH_LOCK }
       ]
     });
 
@@ -141,21 +148,22 @@ describe('AuthService', () => {
 
     request.flush(authResponse);
 
-    expect(JSON.parse(sessionStorage.getItem('user')!))
+    expect(SessionService.getSessionItem('user'))
       .toBe('Alex');
 
-    expect(JSON.parse(sessionStorage.getItem('role')!))
+    expect(SessionService.getSessionItem('role'))
       .toBe('USER');
 
-    expect(JSON.parse(sessionStorage.getItem('token')!))
+    expect(SessionService.getSessionItem('token'))
       .toBe('test-access-token');
 
+    expect(sessionStorage.getItem('token')).toBeNull();
     expect(sessionStorage.getItem('company')).toBeNull();
 
-    expect(JSON.parse(sessionStorage.getItem('id')!))
+    expect(SessionService.getSessionItem('id'))
       .toBe(1);
 
-    expect(JSON.parse(sessionStorage.getItem('photo')!))
+    expect(SessionService.getSessionItem('photo'))
       .toBe('photo.jpg');
   });
 
@@ -247,7 +255,7 @@ describe('AuthService', () => {
     };
 
     service.logout().subscribe(response => {
-      expect(response).toEqual(logoutResponse);
+      expect(response).toEqual(jasmine.objectContaining(logoutResponse));
     });
 
     const request = httpTestingController.expectOne(
@@ -261,13 +269,12 @@ describe('AuthService', () => {
     request.flush(logoutResponse);
   });
 
-  it('should propagate logout errors', () => {
-    let errorResponse: any;
+  it('should handle logout errors safely by clearing local state and reporting remoteRevoked=false', () => {
+    let result: any;
 
     service.logout().subscribe({
-      next: () => fail('Expected logout to fail'),
-      error: error => {
-        errorResponse = error;
+      next: res => {
+        result = res;
       }
     });
 
@@ -285,7 +292,11 @@ describe('AuthService', () => {
       }
     );
 
-    expect(errorResponse.status).toBe(500);
+    expect(result).toEqual({
+      success: false,
+      localCleared: true,
+      remoteRevoked: false
+    });
   });
   it('should login a personal user without a company', () => {
     const loginData = {
@@ -320,15 +331,16 @@ describe('AuthService', () => {
 
     request.flush(authResponse);
 
-    expect(JSON.parse(sessionStorage.getItem('user')!))
+    expect(SessionService.getSessionItem('user'))
       .toBe('Personal');
 
-    expect(JSON.parse(sessionStorage.getItem('token')!))
+    expect(SessionService.getSessionItem('token'))
       .toBe('personal-access-token');
 
+    expect(sessionStorage.getItem('token')).toBeNull();
     expect(sessionStorage.getItem('company')).toBeNull();
 
-    expect(JSON.parse(sessionStorage.getItem('id')!))
+    expect(SessionService.getSessionItem('id'))
       .toBe(15);
   });
 });

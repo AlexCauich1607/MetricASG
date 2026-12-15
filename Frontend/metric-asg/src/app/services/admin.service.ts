@@ -1,5 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
+import { apiUrl } from '../core/config/api-origin';
 import { AllUsers, Sumary, AdminUserDirectoryResponse } from '../models/admin';
 import { Observable } from 'rxjs';
 
@@ -8,7 +9,7 @@ import { Observable } from 'rxjs';
 })
 export class AdminService {
 
-   private apiUrl = `http://localhost:8000/api/admin`;
+   private apiUrl = apiUrl('/api/admin');
 
   constructor(protected http: HttpClient) { }
 

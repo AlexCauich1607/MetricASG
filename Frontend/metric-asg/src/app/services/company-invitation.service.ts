@@ -1,5 +1,6 @@
 
 import { Injectable } from '@angular/core';
+import { apiUrl } from '../core/config/api-origin';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
@@ -13,7 +14,7 @@ import {
     providedIn: 'root'
 })
 export class CompanyInvitationService {
-    private readonly apiUrl = 'http://localhost:8000/api/company-invitations';
+    private readonly apiUrl = apiUrl('/api/company-invitations');
 
     constructor(private http: HttpClient) { }
 

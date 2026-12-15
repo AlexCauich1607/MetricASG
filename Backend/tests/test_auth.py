@@ -261,7 +261,11 @@ def test_refresh_token_success_and_rotation(client, db_session):
 
     old_jti = old_payload["jti"]
 
-    response = client.post("/api/auth/refresh-token")
+    csrf_token = client.cookies.get("csrf_token")
+    response = client.post(
+        "/api/auth/refresh-token",
+        headers={"X-CSRF-Token": csrf_token} if csrf_token else {},
+    )
 
     assert response.status_code == 200
 
@@ -303,7 +307,11 @@ def test_refresh_token_success_and_rotation(client, db_session):
 
 
 def test_refresh_token_without_cookie(client):
-    response = client.post("/api/auth/refresh-token")
+    csrf_token = client.cookies.get("csrf_token")
+    response = client.post(
+        "/api/auth/refresh-token",
+        headers={"X-CSRF-Token": csrf_token} if csrf_token else {},
+    )
 
     assert response.status_code == 401
     assert response.json()["detail"] == "No refresh token"
@@ -334,7 +342,11 @@ def test_logout_revokes_refresh_session(client, db_session):
 
     jti = payload["jti"]
 
-    response = client.post("/api/auth/logout")
+    csrf_token = client.cookies.get("csrf_token")
+    response = client.post(
+        "/api/auth/logout",
+        headers={"X-CSRF-Token": csrf_token} if csrf_token else {},
+    )
 
     assert response.status_code == 200
     assert response.json() == {"success": True}
@@ -399,7 +411,11 @@ def test_revoked_refresh_token_is_rejected(client, db_session):
 
     assert refresh_token is not None
 
-    logout_response = client.post("/api/auth/logout")
+    csrf_token = client.cookies.get("csrf_token")
+    logout_response = client.post(
+        "/api/auth/logout",
+        headers={"X-CSRF-Token": csrf_token} if csrf_token else {},
+    )
 
     assert logout_response.status_code == 200
 
@@ -410,7 +426,11 @@ def test_revoked_refresh_token_is_rejected(client, db_session):
         refresh_token,
     )
 
-    response = client.post("/api/auth/refresh-token")
+    csrf_token = client.cookies.get("csrf_token")
+    response = client.post(
+        "/api/auth/refresh-token",
+        headers={"X-CSRF-Token": csrf_token} if csrf_token else {},
+    )
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Refresh session revoked"

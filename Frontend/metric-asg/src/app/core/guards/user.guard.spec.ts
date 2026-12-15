@@ -1,4 +1,6 @@
 import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRouteSnapshot, Router, RouterStateSnapshot } from '@angular/router';
 import { userGuard } from './user.guard';
 import { SessionService } from '../../shared/class/temporalStorage';
@@ -7,12 +9,15 @@ describe('userGuard', () => {
   let router: jasmine.SpyObj<Router>;
 
   beforeEach(() => {
+    SessionService.resetForTest();
     sessionStorage.clear();
 
     router = jasmine.createSpyObj<Router>('Router', ['navigate']);
 
     TestBed.configureTestingModule({
       providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
         {
           provide: Router,
           useValue: router
@@ -22,6 +27,7 @@ describe('userGuard', () => {
   });
 
   afterEach(() => {
+    SessionService.resetForTest();
     sessionStorage.clear();
   });
 

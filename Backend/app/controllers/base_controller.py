@@ -1,8 +1,9 @@
 from datetime import date, datetime
 from decimal import Decimal
+from enum import Enum
 import json
 import math
-from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi import APIRouter, Depends, Query, HTTPException, status
 from sqlalchemy import BigInteger, Enum as SqlEnum
 from sqlalchemy.orm import Session
 from typing import Optional, Type, List, Any, Dict
@@ -10,6 +11,33 @@ from pydantic import create_model
 from ..services.token_service import get_current_user, require_admin
 from app.database.database import get_db
 from app.services.base_service import BaseService
+
+
+class AccessPolicy(str, Enum):
+    """Explicit authorization policy for generic BaseController operations."""
+
+    DENY = "deny"
+    AUTHENTICATED = "authenticated"
+    ADMIN = "admin"
+
+
+def require_denied():
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Operation not permitted",
+    )
+
+
+def _policy_dependencies(policy: AccessPolicy) -> list:
+    if not isinstance(policy, AccessPolicy):
+        raise ValueError(f"Invalid access policy: {policy!r}")
+    if policy is AccessPolicy.DENY:
+        return [Depends(require_denied)]
+    if policy is AccessPolicy.ADMIN:
+        return [Depends(require_admin)]
+    if policy is AccessPolicy.AUTHENTICATED:
+        return [Depends(get_current_user)]
+    raise ValueError(f"Unsupported access policy: {policy!r}")
 
 _PG_INT32_MIN = -2147483648
 _PG_INT32_MAX = 2147483647
@@ -183,11 +211,11 @@ class BaseController:
     create_schema = None
     update_schema = None
 
-    read_only_admin: bool =  False
-    read_all_only_admin: bool = False
-    create_only_admin: bool = False
-    update_only_admin: bool = False
-    delete_only_admin: bool = False
+    read_policy: AccessPolicy = AccessPolicy.DENY
+    read_all_policy: AccessPolicy = AccessPolicy.DENY
+    create_policy: AccessPolicy = AccessPolicy.DENY
+    update_policy: AccessPolicy = AccessPolicy.DENY
+    delete_policy: AccessPolicy = AccessPolicy.DENY
     
 
     def __init__(self):
@@ -206,35 +234,11 @@ class BaseController:
                 return data.model_dump(exclude_unset=True)
 
             return data.dict(exclude_unset=True)
-        read_all_dependencies = (
-            [Depends(require_admin)]
-            if self.read_all_only_admin
-            else []
-        )
-
-        read_dependencies = (
-            [Depends(require_admin)]
-            if self.read_only_admin
-            else []
-        )
-
-        create_dependencies = (
-            [Depends(require_admin)]
-            if self.create_only_admin
-            else []
-        )
-
-        update_dependencies = (
-            [Depends(require_admin)]
-            if self.update_only_admin
-            else []
-        )
-
-        delete_dependencies = (
-            [Depends(require_admin)]
-            if self.delete_only_admin
-            else []
-        )
+        read_all_dependencies = _policy_dependencies(self.read_all_policy)
+        read_dependencies = _policy_dependencies(self.read_policy)
+        create_dependencies = _policy_dependencies(self.create_policy)
+        update_dependencies = _policy_dependencies(self.update_policy)
+        delete_dependencies = _policy_dependencies(self.delete_policy)
         self.router = APIRouter(prefix=f"/api/{self.prefix}", tags=[self.prefix.capitalize()], dependencies=[Depends(get_current_user)])
         @self.router.get("/", response_model=List[self.Schema],  dependencies=read_all_dependencies)
         def read_all(

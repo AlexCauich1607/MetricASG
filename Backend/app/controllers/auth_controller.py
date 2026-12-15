@@ -4,6 +4,13 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
+from app.core.csrf import (
+    apply_no_store_headers,
+    clear_csrf_cookie,
+    generate_csrf_token,
+    set_csrf_cookie,
+    validate_cookie_csrf,
+)
 from app.core.password_policy import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH
 
 from app.database.database import get_db
@@ -74,10 +81,12 @@ class AuthController:
                 key="refresh_token",
                 value=result["refresh_token"],
                 httponly=True,
-                secure=settings.app_env.lower() == "production",
-                samesite="lax",
+                secure=settings.effective_cookie_secure,
+                samesite=settings.cookie_samesite,
                 max_age=settings.refresh_token_expire_days * 24 * 60 * 60
             )
+            set_csrf_cookie(response, generate_csrf_token())
+            apply_no_store_headers(response)
 
             result.pop("refresh_token")
 
@@ -102,16 +111,19 @@ class AuthController:
             response: Response,
             db: Session = Depends(get_db)
         ):
+            validate_cookie_csrf(request)
             result = auth_service.refresh(request, db)
 
             response.set_cookie(
                 key="refresh_token",
                 value=result["refresh_token"],
                 httponly=True,
-                secure=settings.app_env.lower() == "production",
-                samesite="lax",
+                secure=settings.effective_cookie_secure,
+                samesite=settings.cookie_samesite,
                 max_age=settings.refresh_token_expire_days * 24 * 60 * 60
             )
+            set_csrf_cookie(response, generate_csrf_token())
+            apply_no_store_headers(response)
 
             result.pop("refresh_token")
 
@@ -120,9 +132,11 @@ class AuthController:
         @self.router.post("/change-password")
         def change_password(
             payload: ChangePasswordRequest,
+            response: Response,
             current_user = Depends(get_current_user),
             db: Session = Depends(get_db)
         ):
+            apply_no_store_headers(response)
             return auth_service.chage_password(
                 current_user.id,
                 payload.new_password,
@@ -136,13 +150,16 @@ class AuthController:
             response: Response,
             db: Session = Depends(get_db)
         ):
+            validate_cookie_csrf(request)
             result = auth_service.logout(request, db)
 
             response.delete_cookie(
                 key="refresh_token",
                 httponly=True,
-                secure=settings.app_env.lower() == "production",
-                samesite="lax"
+                secure=settings.effective_cookie_secure,
+                samesite=settings.cookie_samesite,
             )
+            clear_csrf_cookie(response)
+            apply_no_store_headers(response)
 
             return result

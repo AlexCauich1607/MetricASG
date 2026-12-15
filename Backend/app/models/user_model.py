@@ -43,6 +43,12 @@ class User(Base):
     
     evaluations = relationship( "Evaluation", cascade="all, delete", passive_deletes=True)
 
+    auth_sessions = relationship(
+        "AuthSession",
+        back_populates="user",
+        passive_deletes=True,
+    )
+
     company_memberships = relationship(
         "CompanyMembership",
         back_populates="user",

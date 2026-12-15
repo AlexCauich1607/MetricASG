@@ -10,11 +10,13 @@ from sqlalchemy import event
 from app.core.config import settings
 from app.core.roles import CompanyRole
 from app.models.ai_recommendation_model import AIRecommendation, AIRecommendationStatus
+from app.models.auth_session_model import AuthSession
 from app.models.company_model import Company
 from app.models.company_membership_model import CompanyMembershipStatus
 from app.models.evaluation_model import Evaluation
 from app.models.improvement_action_model import ImprovementPriority
 from app.services.asg_pdf_service import AsgPdfService, AsgPdfRenderError
+from app.services.auth_service import AuthService
 from app.services.evaluations_service import EvaluationService
 from tests.test_evaluation import build_responses
 from tests.test_evaluation_company_access import create_member, shared_evaluation_data
@@ -24,11 +26,19 @@ def url(evaluation_id):
     return f"/api/evaluations/{evaluation_id}/report/pdf"
 
 
-def auth(user):
-    token = jwt.encode(
-        {"id": user.id, "token_use": "access", "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
-        settings.jwt_secret_key,
-        algorithm=settings.jwt_algorithm,
+def auth(user, db_session):
+    """Issue a valid access token backed by a persistent AuthSession (OBS-R02-A1-03)."""
+    sid = str(uuid4())
+    db_session.add(
+        AuthSession(
+            sid=sid,
+            user_id=user.id,
+            expires_at=datetime.utcnow() + timedelta(days=1),
+        )
+    )
+    db_session.flush()
+    token = AuthService().create_token(
+        data={"id": user.id, "sid": sid},
     )
     return {"Authorization": f"Bearer {token}"}
 
@@ -69,7 +79,7 @@ def test_report_download_by_company_role(
     )
     db_session.add(recommendation)
     db_session.flush()
-    headers = auth(reader)
+    headers = auth(reader, db_session)
     original = AsgPdfService.render_full_report_pdf
     contexts = []
 
@@ -144,7 +154,7 @@ def test_report_denied_before_render(
         evaluation_id = -1
         assert db_session.get(Evaluation, evaluation_id) is None
     db_session.flush()
-    response = client.get(url(evaluation_id), headers=auth(reader))
+    response = client.get(url(evaluation_id), headers=auth(reader, db_session))
     assert response.status_code == expected, response.text
     if expected == 404:
         assert response.json()["detail"] == "Evaluation not found"
@@ -161,16 +171,16 @@ def test_report_rejects_draft(client, db_session, shared_evaluation_data, forbid
         {"company_id": company.id, "responses": build_responses(data)[:1]},
         data["first_author"].id,
     )
-    response = client.get(url(draft["evaluation_id"]), headers=auth(data["first_author"]))
+    response = client.get(url(draft["evaluation_id"]), headers=auth(data["first_author"], db_session))
     assert response.status_code == 409, response.text
     forbidden_renderer.assert_not_called()
 
 
-def test_report_render_failure_is_controlled(client, shared_evaluation_data, monkeypatch):
+def test_report_render_failure_is_controlled(client, db_session, shared_evaluation_data, monkeypatch):
     data = shared_evaluation_data
     renderer = Mock(side_effect=AsgPdfRenderError("private renderer diagnostic"))
     monkeypatch.setattr(AsgPdfService, "render_full_report_pdf", renderer)
-    response = client.get(url(data["second"].id), headers=auth(data["first_author"]))
+    response = client.get(url(data["second"].id), headers=auth(data["first_author"], db_session))
     assert response.status_code == 500, response.text
     assert response.json() == {"detail": "Unable to generate corporate report"}
     assert "private renderer diagnostic" not in response.text

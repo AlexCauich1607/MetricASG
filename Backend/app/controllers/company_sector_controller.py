@@ -1,9 +1,11 @@
-from ..controllers.base_controller import BaseController
+from ..controllers.base_controller import AccessPolicy, BaseController
 from ..models.company_sector_model import CompanySector
 
 class CompanySectorController(BaseController):
     model = CompanySector
     prefix = "company-sectors"
-    create_only_admin = True
-    update_only_admin = True
-    delete_only_admin = True
+    read_policy = AccessPolicy.AUTHENTICATED
+    read_all_policy = AccessPolicy.AUTHENTICATED
+    create_policy = AccessPolicy.ADMIN
+    update_policy = AccessPolicy.ADMIN
+    delete_policy = AccessPolicy.ADMIN

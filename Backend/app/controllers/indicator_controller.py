@@ -1,4 +1,4 @@
-from app.controllers.base_controller import BaseController
+from app.controllers.base_controller import AccessPolicy, BaseController
 from app.models.indicator_model import Indicator
 from app.methodology_component_schemas import (
     IndicatorCreate,
@@ -9,9 +9,11 @@ from app.services.methodology_catalog_service import MethodologyCatalogService
 class IndicatorsController(BaseController):
     model = Indicator
     prefix = "indicators"
-    create_only_admin = True
-    update_only_admin = True
-    delete_only_admin = True
+    read_policy = AccessPolicy.AUTHENTICATED
+    read_all_policy = AccessPolicy.AUTHENTICATED
+    create_policy = AccessPolicy.ADMIN
+    update_policy = AccessPolicy.ADMIN
+    delete_policy = AccessPolicy.ADMIN
     service_class = MethodologyCatalogService
     create_schema = IndicatorCreate
     update_schema = IndicatorUpdate

@@ -106,7 +106,7 @@ describe('BenchmarkComponent - Modern presentation', () => {
     ).not.toBeNull();
 
     expect(element.textContent)
-      .toContain('No se presentan resultados');
+      .toContain('estimación estadística protegida');
   });
 
   it('should render the three KPI cards', () => {
@@ -298,6 +298,6 @@ describe('BenchmarkComponent - Modern presentation', () => {
     ).not.toBeNull();
 
     expect(element.textContent)
-      .toContain('No se presentan resultados');
+      .toContain('estimación estadística protegida');
   });
 });

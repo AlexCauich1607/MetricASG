@@ -8,7 +8,7 @@ from app.models.company_model import Company
 from app.models.evaluation_model import Evaluation, EvaluationStatus
 from app.models.user_model import User
 from app.services.benchmark_service import BenchmarkService
-from app.services.token_service import get_current_user
+from app.services.token_service import get_current_user, require_admin
 
 
 class BenchmarkController:
@@ -101,3 +101,23 @@ class BenchmarkController:
                 sector_id=company.sector_id,
                 size_id=company.size_id,
             )
+
+        @self.router.post("/publish", dependencies=[Depends(require_admin)])
+        def publish_benchmark(
+            methodology_id: int = Query(..., gt=0),
+            sector_id: int = Query(..., gt=0),
+            size_id: int = Query(..., gt=0),
+            db: Session = Depends(get_db),
+        ):
+            publication = BenchmarkService(db).publish_cohort(
+                methodology_id=methodology_id,
+                sector_id=sector_id,
+                size_id=size_id,
+            )
+            return {
+                "publication_version": publication.publication_version,
+                "methodology_id": publication.methodology_id,
+                "status": publication.status,
+                "available": publication.available,
+                "mechanism": publication.mechanism,
+            }

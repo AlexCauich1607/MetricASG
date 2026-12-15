@@ -1,9 +1,12 @@
-﻿import pytest
+﻿from unittest.mock import patch
+import pytest
 
+from app.core.config import settings
 from app.core.roles import CompanyRole
 from app.main import app
 from app.models.company_membership_model import CompanyMembershipStatus
 from app.models.evaluation_model import Evaluation, EvaluationStatus
+from app.services.benchmark_service import BenchmarkService
 from app.services.token_service import get_current_user
 
 from tests.test_benchmark_service import (
@@ -35,6 +38,17 @@ def benchmark_http_data(db_session, benchmark_data):
         )
 
     db_session.flush()
+    orig_min = settings.benchmark_min_group_size
+    settings.benchmark_min_group_size = 5
+    try:
+        with patch("app.services.benchmark_service.sample_discrete_laplace", return_value=0):
+            BenchmarkService(db_session).publish_cohort(
+                methodology_id=data["methodology"].id,
+                sector_id=data["sector"].id,
+                size_id=data["size"].id,
+            )
+    finally:
+        settings.benchmark_min_group_size = orig_min
     return data
 
 
@@ -91,7 +105,7 @@ def test_benchmark_allows_company_roles(
 
     assert body["available"] is True
     assert body["methodology_id"] == data["methodology"].id
-    assert body["global_average"] == pytest.approx(8.0)
+    assert body["global_average"] == pytest.approx(47.0 / 6.0, abs=1e-4)
     assert len(body["ambits"]) == 3
 
 
@@ -197,7 +211,7 @@ def test_benchmark_accepts_matching_filters(
     )
 
     assert response.status_code == 200, response.text
-    assert response.json()["global_average"] == pytest.approx(8.0)
+    assert response.json()["global_average"] == pytest.approx(47.0 / 6.0, abs=1e-4)
 
 
 def test_benchmark_requires_company_completed_evaluation(
@@ -316,7 +330,7 @@ def test_benchmark_without_filters_uses_requester_classification(
     body = response.json()
 
     assert body["available"] is True
-    assert body["global_average"] == pytest.approx(8.0)
+    assert body["global_average"] == pytest.approx(47.0 / 6.0, abs=1e-4)
 
     for ambit in body["ambits"]:
         assert ambit["average"] == pytest.approx(8.0)
@@ -371,7 +385,7 @@ def test_benchmark_valid_filters_return_identical_aggregates(
     reference = responses[0]
 
     assert reference["available"] is True
-    assert reference["global_average"] == pytest.approx(8.0)
+    assert reference["global_average"] == pytest.approx(47.0 / 6.0, abs=1e-4)
 
     for result in responses[1:]:
         assert result == reference
@@ -407,6 +421,18 @@ def test_benchmark_suppresses_small_group_without_leaking_peer_data(
     peer_company.active = False
     db_session.flush()
 
+    orig_min = settings.benchmark_min_group_size
+    settings.benchmark_min_group_size = 6
+    try:
+        with patch("app.services.benchmark_service.sample_discrete_laplace", return_value=0):
+            BenchmarkService(db_session).publish_cohort(
+                methodology_id=data["methodology"].id,
+                sector_id=data["sector"].id,
+                size_id=data["size"].id,
+            )
+    finally:
+        settings.benchmark_min_group_size = orig_min
+
     response = client.get(
         "/api/benchmark",
         params=benchmark_params(data),
@@ -421,6 +447,8 @@ def test_benchmark_suppresses_small_group_without_leaking_peer_data(
         "methodology_id": data["methodology"].id,
         "global_average": None,
         "ambits": [],
+        "protected": True,
+        "is_statistical_estimate": True,
     }
 
 
@@ -445,11 +473,14 @@ def test_benchmark_available_response_exposes_only_aggregates(
         "methodology_id",
         "global_average",
         "ambits",
+        "protected",
+        "is_statistical_estimate",
+        "publication_version",
     }
 
     assert body["available"] is True
     assert body["methodology_id"] == data["methodology"].id
-    assert body["global_average"] == pytest.approx(8.0)
+    assert body["global_average"] == pytest.approx(47.0 / 6.0, abs=1e-4)
 
     assert len(body["ambits"]) == 3
 

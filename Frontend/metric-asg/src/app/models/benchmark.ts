@@ -10,6 +10,9 @@ export interface BenchmarkResult {
   methodology_id: number;
   global_average: number | null;
   ambits: BenchmarkAmbit[];
+  protected?: boolean;
+  is_statistical_estimate?: boolean;
+  publication_version?: number;
 }
 
 export interface BenchmarkComparison {

@@ -17,6 +17,7 @@ describe('AuthInterceptor', () => {
   let logoutState: LogoutStateService;
 
   beforeEach(() => {
+    SessionService.resetForTest();
     sessionStorage.clear();
 
     authService = jasmine.createSpyObj<AuthService>(
@@ -41,6 +42,7 @@ describe('AuthInterceptor', () => {
   });
 
   afterEach(() => {
+    SessionService.resetForTest();
     sessionStorage.clear();
   });
 
@@ -834,6 +836,7 @@ describe('AuthInterceptor', () => {
       ];
 
       for (const ep of endpoints) {
+        SessionService.resetForTest();
         sessionStorage.clear();
         if (ep.withToken) {
           SessionService.setSessionItem('token', 'jwt-r022');
