@@ -19,11 +19,7 @@ import {
   Component,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
-  Injector,
-  DestroyRef,
-  afterNextRender,
-  inject,
-  ElementRef
+  DestroyRef
 } from '@angular/core';
 import { ResultEvaluation } from '../../../models/evaluation_result';
 import { EvaluationService } from '../../../services/evaluation.service';
@@ -32,11 +28,7 @@ import { SessionService } from '../../../shared/class/temporalStorage';
 import { EvidenceService } from '../../../services/evidence.service';
 import { EvaluationEvidence } from '../../../models/evaluation_evidence';
 import { Router } from '@angular/router';
-import { AsgReport } from '../../../models/asg_report';
 import { AsgReportService } from '../../../services/asg-report.service';
-import { AsgReportPaginatorService } from '../../../services/asg-report-paginator.service';
-import { AsgPdfService } from '../../../services/asg-pdf.service';
-import { AsgReportTemplateComponent } from '../../../shared/asg-report-template/asg-report-template.component';
 import { CompanyContextService } from '../../../services/company-context.service';
 import { ResultsAiComponent } from './results-ai/results-ai.component';
 import {
@@ -49,8 +41,6 @@ import {
 import {
   isValidAsgScore
 } from '../../../shared/utils/asg-score.utils';
-
-import { AsgReportAssetsService } from '../../../services/asg-report-assets.service';
 
 import { HttpErrorResponse } from '@angular/common/http';
 
@@ -68,7 +58,6 @@ export type ResultsLoadState =
   selector: 'app-results',
   standalone: true,
   imports: [
-    AsgReportTemplateComponent,
     ResultsAiComponent,
     ResultsEvidencesComponent,
     ResultsPerformanceComponent,
@@ -102,8 +91,6 @@ export class ResultsComponent {
   downloadingEvidenceId: number | null = null;
   evidenceDownloadError: string | null = null;
 
-  asgReport: AsgReport | null = null;
-
   generatingAsgReport = false;
 
   asgReportError: string | null = null;
@@ -121,12 +108,6 @@ export class ResultsComponent {
   aiExplanationUnavailable = false;
 
   private aiExplanationRequest?: Subscription;
-
-  private readonly asgReportAssets =
-    inject(AsgReportAssetsService);
-
-  private readonly hostElement =
-    inject<ElementRef<HTMLElement>>(ElementRef);
 
   private reportContextVersion = 0;
   private readonly cancelReport$ = new Subject<void>();
@@ -233,10 +214,7 @@ export class ResultsComponent {
     private evidenceService: EvidenceService,
     private router: Router,
     private asgReportService: AsgReportService,
-    private asgReportPaginator: AsgReportPaginatorService,
-    private asgPdfService: AsgPdfService,
     private cdr: ChangeDetectorRef,
-    private injector: Injector,
     private companyContext: CompanyContextService,
     private destroyRef: DestroyRef
   ) {
@@ -649,7 +627,6 @@ export class ResultsComponent {
     this.aiExplanationUnavailable = false;
 
     // Reporte ASG
-    this.asgReport = null;
     this.asgReportError = null;
 
   }
@@ -685,153 +662,6 @@ export class ResultsComponent {
 
   }
 
-  async exportAsgReport(
-    shouldContinue: () => boolean = () =>
-      !this.componentDestroyed
-  ): Promise<void> {
-
-    if (!shouldContinue()) {
-      return;
-    }
-
-    const reportElement =
-      this.hostElement.nativeElement
-        .querySelector<HTMLElement>(
-          '.asg-report-export [data-pdf-root]'
-        );
-
-    if (!reportElement || !this.asgReport) {
-      throw new Error(
-        'La plantilla del reporte ASG no está disponible.'
-      );
-    }
-
-    const evaluationId =
-      this.asgReport.evaluation.evaluation_id;
-
-    await this.asgReportAssets.waitForAssets(
-      reportElement
-    );
-
-    // El usuario pudo cambiar de empresa
-    // mientras se preparaban los recursos.
-    if (!shouldContinue()) {
-      return;
-    }
-
-    const { workspace, pages } =
-      this.asgReportPaginator.paginate(reportElement);
-
-    try {
-
-      if (!shouldContinue()) {
-        return;
-      }
-
-      await this.asgPdfService.generatePdf(
-        pages,
-        `reporte-asg-${evaluationId}.pdf`,
-        shouldContinue
-      );
-
-    } finally {
-      workspace.remove();
-    }
-  }
-
-  private waitForReportRender(
-    timeoutMs = 10000
-  ): Promise<void> {
-
-    if (this.componentDestroyed) {
-      return Promise.resolve();
-    }
-
-    return new Promise<void>((resolve, reject) => {
-
-      let settled = false;
-
-      let renderRef:
-        ReturnType<typeof afterNextRender> | undefined;
-
-      let timeoutId:
-        ReturnType<typeof setTimeout> | undefined;
-
-      let unregisterDestroy:
-        (() => void) | undefined;
-
-      const cleanup = (): void => {
-
-        if (timeoutId !== undefined) {
-          clearTimeout(timeoutId);
-        }
-
-        renderRef?.destroy();
-
-        unregisterDestroy?.();
-      };
-
-      const finish = (error?: Error): void => {
-
-        if (settled) {
-          return;
-        }
-
-        settled = true;
-
-        cleanup();
-
-        if (error) {
-          reject(error);
-        } else {
-          resolve();
-        }
-      };
-
-      try {
-
-        unregisterDestroy =
-          this.destroyRef.onDestroy(() => {
-
-            unregisterDestroy = undefined;
-
-            finish();
-          });
-
-        timeoutId = setTimeout(() => {
-
-          finish(
-            new Error(
-              'Se agotó el tiempo de renderización del reporte ASG.'
-            )
-          );
-
-        }, timeoutMs);
-
-        renderRef = afterNextRender(
-          {
-            read: () => finish()
-          },
-          {
-            injector: this.injector
-          }
-        );
-
-        this.cdr.markForCheck();
-
-      } catch (error) {
-
-        finish(
-          error instanceof Error
-            ? error
-            : new Error(
-              'No se pudo renderizar el reporte ASG.'
-            )
-        );
-      }
-    });
-  }
-
   async downloadAsgReport(): Promise<void> {
     const evaluationId = this.results?.evaluation_id;
     const companyId = this.companyContext.selectedCompanyId();
@@ -858,7 +688,6 @@ export class ResultsComponent {
 
     this.generatingAsgReport = true;
     this.asgReportError = null;
-    this.asgReport = null;
 
     try {
       const pdf = await firstValueFrom(
@@ -898,7 +727,6 @@ export class ResultsComponent {
       }
     } finally {
       if (this.reportContextVersion === contextVersion && !this.componentDestroyed) {
-        this.asgReport = null;
         this.generatingAsgReport = false;
         this.cdr.markForCheck();
       }

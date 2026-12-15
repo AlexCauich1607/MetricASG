@@ -14,10 +14,6 @@ import { EvaluationService } from '../../../services/evaluation.service';
 import { ResultEvaluation } from '../../../models/evaluation_result';
 import { Router } from '@angular/router';
 import { AsgReportService } from '../../../services/asg-report.service';
-import { AsgReport } from '../../../models/asg_report';
-import { AsgReportPaginatorService } from '../../../services/asg-report-paginator.service';
-import { AsgPdfService } from '../../../services/asg-pdf.service';
-import { AsgReportAssetsService } from '../../../services/asg-report-assets.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ComponentFixture,
@@ -32,8 +28,6 @@ describe('ResultsComponent', () => {
   let evaluationServiceSpy: jasmine.SpyObj<EvaluationService>;
   let evidenceServiceSpy: jasmine.SpyObj<EvidenceService>;
   let asgReportServiceSpy: jasmine.SpyObj<AsgReportService>;
-  let asgReportPaginatorSpy: jasmine.SpyObj<AsgReportPaginatorService>;
-  let asgPdfServiceSpy: jasmine.SpyObj<AsgPdfService>;
   let selectedCompanyId: ReturnType<typeof signal<number | null>>;
   let companyContextMock: {
     selectedCompanyId: typeof selectedCompanyId;
@@ -97,42 +91,6 @@ describe('ResultsComponent', () => {
     }
   ];
 
-  function createTemporaryReportDom(): HTMLElement {
-
-    const exportContainer =
-      document.createElement('div');
-
-    exportContainer.className =
-      'asg-report-export';
-
-    exportContainer.setAttribute(
-      'aria-hidden',
-      'true'
-    );
-
-    exportContainer.setAttribute(
-      'inert',
-      ''
-    );
-
-    const reportElement =
-      document.createElement('div');
-
-    reportElement.setAttribute(
-      'data-pdf-root',
-      ''
-    );
-
-    exportContainer.appendChild(reportElement);
-
-    const host =
-      fixture.nativeElement as HTMLElement;
-
-    host.appendChild(exportContainer);
-
-    return exportContainer;
-  }
-
   beforeEach(async () => {
     evaluationServiceSpy = jasmine.createSpyObj(
       'EvaluationService',
@@ -148,16 +106,7 @@ describe('ResultsComponent', () => {
     );
     asgReportServiceSpy = jasmine.createSpyObj(
       'AsgReportService',
-      ['getReport', 'downloadPdf']
-    );
-    asgReportPaginatorSpy = jasmine.createSpyObj(
-      'AsgReportPaginatorService',
-      ['paginate']
-    );
-
-    asgPdfServiceSpy = jasmine.createSpyObj(
-      'AsgPdfService',
-      ['generatePdf']
+      ['downloadPdf']
     );
     evidenceServiceSpy.getEvidences.and.returnValue(of([]));
     evaluationServiceSpy.getLastEvaluationResult.and.returnValue(
@@ -210,14 +159,6 @@ describe('ResultsComponent', () => {
         {
           provide: AsgReportService,
           useValue: asgReportServiceSpy
-        },
-        {
-          provide: AsgReportPaginatorService,
-          useValue: asgReportPaginatorSpy
-        },
-        {
-          provide: AsgPdfService,
-          useValue: asgPdfServiceSpy
         },
         {
           provide: CompanyContextService,
@@ -653,106 +594,6 @@ describe('ResultsComponent', () => {
     expect(navigateSpy).not.toHaveBeenCalled();
   });
 
-  it('should paginate and export the ASG report', async () => {
-    const reportElement = document.createElement('div');
-    reportElement.setAttribute('data-pdf-root', '');
-
-    const exportContainer = document.createElement('div');
-    exportContainer.className = 'asg-report-export';
-    exportContainer.appendChild(reportElement);
-    (fixture.nativeElement as HTMLElement)
-      .appendChild(exportContainer);
-
-    const workspace = document.createElement('div');
-    document.body.appendChild(workspace);
-
-    const page = document.createElement('section');
-
-    const report = {
-      evaluation: mockResults
-    } as AsgReport;
-
-    component.asgReport = report;
-
-    asgReportPaginatorSpy.paginate.and.returnValue({
-      workspace,
-      pages: [page]
-    });
-
-    asgPdfServiceSpy.generatePdf.and.resolveTo();
-
-    try {
-      await component.exportAsgReport();
-
-      expect(asgReportPaginatorSpy.paginate)
-        .toHaveBeenCalledOnceWith(reportElement);
-
-      expect(asgPdfServiceSpy.generatePdf)
-        .toHaveBeenCalledOnceWith(
-          [page],
-          'reporte-asg-1.pdf',
-          jasmine.any(Function)
-        );
-
-      expect(workspace.isConnected).toBeFalse();
-    } finally {
-      exportContainer.remove();
-      workspace.remove();
-    }
-  });
-
-  it('should clean up the workspace when PDF generation fails', async () => {
-    const reportElement = document.createElement('div');
-    reportElement.setAttribute('data-pdf-root', '');
-
-    const exportContainer = document.createElement('div');
-    exportContainer.className = 'asg-report-export';
-    exportContainer.appendChild(reportElement);
-    (fixture.nativeElement as HTMLElement)
-      .appendChild(exportContainer);
-
-    const workspace = document.createElement('div');
-    document.body.appendChild(workspace);
-
-    const page = document.createElement('section');
-
-    component.asgReport = {
-      evaluation: mockResults
-    } as AsgReport;
-
-    asgReportPaginatorSpy.paginate.and.returnValue({
-      workspace,
-      pages: [page]
-    });
-
-    asgPdfServiceSpy.generatePdf.and.rejectWith(
-      new Error('No se pudo generar el PDF')
-    );
-
-    try {
-      await expectAsync(
-        component.exportAsgReport()
-      ).toBeRejectedWithError(
-        'No se pudo generar el PDF'
-      );
-
-      expect(asgReportPaginatorSpy.paginate)
-        .toHaveBeenCalledOnceWith(reportElement);
-
-      expect(asgPdfServiceSpy.generatePdf)
-        .toHaveBeenCalledOnceWith(
-          [page],
-          'reporte-asg-1.pdf',
-          jasmine.any(Function)
-        );
-
-      expect(workspace.isConnected).toBeFalse();
-    } finally {
-      exportContainer.remove();
-      workspace.remove();
-    }
-  });
-
   it('should prevent duplicate report downloads', async () => {
     component.results = mockResults;
     const pending = new Subject<Blob>();
@@ -798,8 +639,6 @@ describe('ResultsComponent', () => {
       expect(create).toHaveBeenCalledOnceWith(pdf);
       expect(click).toHaveBeenCalledTimes(1);
       expect(anchor?.isConnected).toBeFalse();
-      expect(asgReportPaginatorSpy.paginate).not.toHaveBeenCalled();
-      expect(asgPdfServiceSpy.generatePdf).not.toHaveBeenCalled();
       expect(component.generatingAsgReport).toBeFalse();
       expect(component.asgReportError).toBeNull();
       jasmine.clock().tick(1000);
@@ -1400,102 +1239,6 @@ describe('ResultsComponent', () => {
       .toContain('Plan de mejora');
 
   });
-  it('should not render the temporary PDF container without a report', () => {
-    component.asgReport = null;
-
-    fixture.detectChanges();
-
-    const element = fixture.nativeElement as HTMLElement;
-
-    expect(
-      element.querySelector('.asg-report-export')
-    ).toBeNull();
-
-    expect(
-      element.querySelector('[data-pdf-root]')
-    ).toBeNull();
-  });
-  it('should isolate the temporary PDF container and remove it when the report is cleared', async () => {
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const report: AsgReport = {
-      company: {
-        id: 3,
-        name: 'Empresa A'
-      },
-      evaluation: mockResults,
-      comparison: null,
-      improvement_actions: [],
-      improvement_progress: {
-        evaluation_id: 1,
-        total: 0,
-        pending: 0,
-        in_progress: 0,
-        completed: 0,
-        cancelled: 0,
-        progress_percentage: 0
-      }
-    };
-
-    component.asgReport = report;
-    component.generatingAsgReport = true;
-
-    fixture.changeDetectorRef.markForCheck();
-    fixture.detectChanges();
-
-    const element = fixture.nativeElement as HTMLElement;
-
-    const exportContainer =
-      element.querySelector<HTMLElement>(
-        '.asg-report-export'
-      );
-
-    expect(exportContainer).not.toBeNull();
-
-    expect(
-      exportContainer?.getAttribute('aria-hidden')
-    ).toBe('true');
-
-    expect(
-      exportContainer?.hasAttribute('inert')
-    ).toBeTrue();
-
-    expect(exportContainer?.inert).toBeTrue();
-
-    const reportRoot =
-      exportContainer?.querySelector<HTMLElement>(
-        '[data-pdf-root]'
-      );
-
-    expect(reportRoot).toBeTruthy();
-
-    if (exportContainer && reportRoot) {
-      const styles = getComputedStyle(exportContainer);
-      const bounds = reportRoot.getBoundingClientRect();
-
-      expect(styles.display).not.toBe('none');
-      expect(styles.visibility).not.toBe('hidden');
-      expect(styles.opacity).not.toBe('0');
-
-      expect(bounds.width).toBeGreaterThan(0);
-      expect(bounds.height).toBeGreaterThan(0);
-    }
-
-    component.asgReport = null;
-    component.generatingAsgReport = false;
-
-    fixture.changeDetectorRef.markForCheck();
-    fixture.detectChanges();
-
-    expect(
-      element.querySelector('.asg-report-export')
-    ).toBeNull();
-
-    expect(
-      element.querySelector('[data-pdf-root]')
-    ).toBeNull();
-  });
   it('should remove the temporary PDF container when export fails', async () => {
     component.loadResults();
     asgReportServiceSpy.downloadPdf.and.returnValue(throwError(() => new Error('Download failed')));
@@ -1508,176 +1251,6 @@ describe('ResultsComponent', () => {
     expect(component.asgReportError).not.toBeNull();
   });
 
-  it('should not paginate a report cancelled during asset preparation', async () => {
-    const assetsService = TestBed.inject(
-      AsgReportAssetsService
-    );
-
-    const exportContainer = createTemporaryReportDom();
-
-    try {
-      component.asgReport = {
-        company: {
-          id: 3,
-          name: 'Empresa A'
-        },
-        evaluation: mockResults,
-        comparison: null,
-        improvement_actions: [],
-        improvement_progress: {
-          evaluation_id: 1,
-          total: 0,
-          pending: 0,
-          in_progress: 0,
-          completed: 0,
-          cancelled: 0,
-          progress_percentage: 0
-        }
-      };
-
-      component.generatingAsgReport = true;
-
-      let active = true;
-
-      let resolveAssets!: () => void;
-
-      const assetsReady = new Promise<void>(
-        resolve => {
-          resolveAssets = resolve;
-        }
-      );
-
-      const assetsSpy = spyOn(
-        assetsService,
-        'waitForAssets'
-      ).and.returnValue(assetsReady);
-
-      const exportPromise = component.exportAsgReport(
-        () => active
-      );
-
-      expect(assetsSpy).toHaveBeenCalledTimes(1);
-
-      // Invalidar la exportación durante
-      // la preparación de recursos.
-      active = false;
-
-      resolveAssets();
-
-      await exportPromise;
-
-      expect(
-        asgReportPaginatorSpy.paginate
-      ).not.toHaveBeenCalled();
-
-      expect(
-        asgPdfServiceSpy.generatePdf
-      ).not.toHaveBeenCalled();
-
-    } finally {
-      exportContainer.remove();
-
-      component.asgReport = null;
-      component.generatingAsgReport = false;
-    }
-  });
-  it('should remove the PDF workspace after a cancelled export', async () => {
-    const assetsService = TestBed.inject(
-      AsgReportAssetsService
-    );
-
-    spyOn(
-      assetsService,
-      'waitForAssets'
-    ).and.resolveTo();
-
-    const exportContainer = createTemporaryReportDom();
-
-    const workspace = document.createElement('div');
-
-    workspace.setAttribute(
-      'data-pdf-workspace',
-      ''
-    );
-
-    const page = document.createElement('div');
-
-    workspace.appendChild(page);
-
-    exportContainer.appendChild(workspace);
-
-    try {
-      component.asgReport = {
-        company: {
-          id: 3,
-          name: 'Empresa A'
-        },
-        evaluation: mockResults,
-        comparison: null,
-        improvement_actions: [],
-        improvement_progress: {
-          evaluation_id: 1,
-          total: 0,
-          pending: 0,
-          in_progress: 0,
-          completed: 0,
-          cancelled: 0,
-          progress_percentage: 0
-        }
-      };
-
-      component.generatingAsgReport = true;
-
-      let active = true;
-
-      asgReportPaginatorSpy.paginate.and.returnValue({
-        workspace,
-        pages: [page]
-      });
-
-      asgPdfServiceSpy.generatePdf.and.callFake(
-        async (_pages, _filename, shouldContinue) => {
-
-          expect(workspace.isConnected).toBeTrue();
-
-          expect(shouldContinue?.()).toBeTrue();
-
-          // Invalidar la exportación durante
-          // la generación del PDF.
-          active = false;
-
-          expect(shouldContinue?.()).toBeFalse();
-        }
-      );
-
-      await component.exportAsgReport(
-        () => active
-      );
-
-      expect(
-        asgReportPaginatorSpy.paginate
-      ).toHaveBeenCalledTimes(1);
-
-      expect(
-        asgPdfServiceSpy.generatePdf
-      ).toHaveBeenCalledTimes(1);
-
-      expect(workspace.isConnected).toBeFalse();
-
-      expect(
-        exportContainer.querySelector(
-          '[data-pdf-workspace]'
-        )
-      ).toBeNull();
-
-    } finally {
-      workspace.remove();
-      exportContainer.remove();
-
-      component.asgReport = null;
-      component.generatingAsgReport = false;
-    }
-  });
   it('should invalidate a pending ASG report after switching companies and returning to the original company', async () => {
     fixture.detectChanges();
     TestBed.flushEffects();
@@ -1755,216 +1328,6 @@ describe('ResultsComponent', () => {
     expect(component.generatingAsgReport).toBeFalse();
     expect(component.asgReportError).not.toBeNull();
   });
-  it('should ignore PDF templates outside the component host', async () => {
-
-    const externalContainer = document.createElement('div');
-
-    externalContainer.className = 'asg-report-export';
-
-    const externalReport = document.createElement('div');
-
-    externalReport.setAttribute('data-pdf-root', '');
-
-    externalContainer.appendChild(externalReport);
-
-    document.body.appendChild(externalContainer);
-
-    const assetsService = TestBed.inject(
-      AsgReportAssetsService
-    );
-
-    const assetsSpy = spyOn(
-      assetsService,
-      'waitForAssets'
-    ).and.resolveTo();
-
-    try {
-
-      component.asgReport = {
-        evaluation: mockResults
-      } as AsgReport;
-
-      await expectAsync(
-        component.exportAsgReport()
-      ).toBeRejectedWithError(
-        'La plantilla del reporte ASG no está disponible.'
-      );
-
-      expect(assetsSpy).not.toHaveBeenCalled();
-
-      expect(
-        asgReportPaginatorSpy.paginate
-      ).not.toHaveBeenCalled();
-
-      expect(
-        asgPdfServiceSpy.generatePdf
-      ).not.toHaveBeenCalled();
-
-    } finally {
-
-      externalContainer.remove();
-
-      component.asgReport = null;
-    }
-  });
-  it('should select only the PDF template belonging to the component host', async () => {
-
-    const externalContainer = document.createElement('div');
-
-    externalContainer.className = 'asg-report-export';
-
-    const externalReport = document.createElement('div');
-
-    externalReport.setAttribute('data-pdf-root', '');
-
-    externalContainer.appendChild(externalReport);
-
-    document.body.prepend(externalContainer);
-
-    const exportContainer = createTemporaryReportDom();
-
-    const ownReport =
-      exportContainer.querySelector<HTMLElement>(
-        '[data-pdf-root]'
-      )!;
-
-    const workspace = document.createElement('div');
-
-    workspace.setAttribute('data-pdf-workspace', '');
-
-    const page = document.createElement('div');
-
-    workspace.appendChild(page);
-
-    exportContainer.appendChild(workspace);
-
-    const assetsService = TestBed.inject(
-      AsgReportAssetsService
-    );
-
-    const assetsSpy = spyOn(
-      assetsService,
-      'waitForAssets'
-    ).and.resolveTo();
-
-    asgReportPaginatorSpy.paginate.and.returnValue({
-      workspace,
-      pages: [page]
-    });
-
-    asgPdfServiceSpy.generatePdf.and.resolveTo();
-
-    try {
-
-      component.asgReport = {
-        evaluation: mockResults
-      } as AsgReport;
-
-      await component.exportAsgReport();
-
-      expect(assetsSpy)
-        .toHaveBeenCalledTimes(1);
-
-      expect(asgReportPaginatorSpy.paginate)
-        .toHaveBeenCalledTimes(1);
-
-      const preparedReport =
-        assetsSpy.calls.mostRecent().args[0];
-
-      const paginatedReport =
-        asgReportPaginatorSpy.paginate
-          .calls.mostRecent().args[0];
-
-      // Comprobar identidad de referencia.
-      expect(preparedReport).toBe(ownReport);
-      expect(paginatedReport).toBe(ownReport);
-
-      // Confirmar que no se utilizó la plantilla externa.
-      expect(preparedReport).not.toBe(externalReport);
-      expect(paginatedReport).not.toBe(externalReport);
-
-      expect(asgPdfServiceSpy.generatePdf)
-        .toHaveBeenCalledOnceWith(
-          [page],
-          'reporte-asg-1.pdf',
-          jasmine.any(Function)
-        );
-
-      expect(workspace.isConnected).toBeFalse();
-
-      expect(externalContainer.isConnected).toBeTrue();
-
-    } finally {
-
-      workspace.remove();
-
-      exportContainer.remove();
-
-      externalContainer.remove();
-
-      component.asgReport = null;
-    }
-  });
-  it('should reject when report rendering exceeds the timeout', fakeAsync(() => {
-
-    let capturedError: Error | undefined;
-
-    let resolved = false;
-
-    const rendering: Promise<void> =
-      (component as any).waitForReportRender(100);
-
-    rendering.then(
-      () => {
-        resolved = true;
-      },
-      (error: Error) => {
-        capturedError = error;
-      }
-    );
-
-    // No ejecutar fixture.detectChanges(),
-    // para mantener pendiente la renderización.
-
-    tick(100, {
-      processNewMacroTasksSynchronously: false
-    });
-
-    expect(resolved).toBeFalse();
-
-    expect(capturedError?.message).toBe(
-      'Se agotó el tiempo de renderización del reporte ASG.'
-    );
-
-  }));
-  it('should release pending report rendering when the component is destroyed', fakeAsync(() => {
-
-    let resolved = false;
-
-    let capturedError: Error | undefined;
-
-    const rendering: Promise<void> =
-      (component as any).waitForReportRender(10000);
-
-    rendering.then(
-      () => {
-        resolved = true;
-      },
-      (error: Error) => {
-        capturedError = error;
-      }
-    );
-
-    // Destruir el componente antes de renderizar.
-    fixture.destroy();
-
-    tick(0);
-
-    expect(resolved).toBeTrue();
-
-    expect(capturedError).toBeUndefined();
-
-  }));
   it('should remain idle when no company is selected', () => {
 
     selectedCompanyId.set(null);

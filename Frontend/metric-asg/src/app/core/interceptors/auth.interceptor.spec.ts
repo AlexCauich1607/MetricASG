@@ -964,4 +964,201 @@ describe('AuthInterceptor', () => {
     });
   });
 
+  describe('Single-flight late 401 and session isolation (GF-02)', () => {
+    it('reuses refreshed token without calling refreshToken again when a late 401 arrives after refresh completes', () => {
+      SessionService.setSessionItem('token', 'old-token');
+      SessionService.setSessionItem('id', 42);
+
+      const pendingRefresh = new Subject<{ token: string }>();
+      authService.refreshToken.and.returnValue(pendingRefresh.asObservable());
+
+      const firstTrigger = new Subject<HttpResponse<unknown>>();
+      const secondTrigger = new Subject<HttpResponse<unknown>>();
+
+      let firstAttempts = 0;
+      let secondAttempts = 0;
+      const firstAuthHeaders: Array<string | null> = [];
+      const secondAuthHeaders: Array<string | null> = [];
+
+      const firstNext: HttpHandlerFn = req => {
+        firstAttempts++;
+        firstAuthHeaders.push(req.headers.get('Authorization'));
+        if (firstAttempts === 1) {
+          return firstTrigger.asObservable();
+        }
+        return of(new HttpResponse({ status: 200, body: { ok: 1 } }));
+      };
+
+      const secondNext: HttpHandlerFn = req => {
+        secondAttempts++;
+        secondAuthHeaders.push(req.headers.get('Authorization'));
+        if (secondAttempts === 1) {
+          return secondTrigger.asObservable();
+        }
+        return of(new HttpResponse({ status: 200, body: { ok: 2 } }));
+      };
+
+      const firstResponse = jasmine.createSpy('firstResponse');
+      const secondResponse = jasmine.createSpy('secondResponse');
+
+      executeInterceptor(new HttpRequest('GET', '/api/first'), firstNext).subscribe({
+        next: firstResponse
+      });
+      executeInterceptor(new HttpRequest('GET', '/api/second'), secondNext).subscribe({
+        next: secondResponse
+      });
+
+      // 1. First request fails with 401 and completes refresh before second request fails
+      firstTrigger.error(new HttpErrorResponse({ status: 401 }));
+      expect(authService.refreshToken).toHaveBeenCalledTimes(1);
+
+      pendingRefresh.next({ token: 'new-token' });
+      pendingRefresh.complete();
+
+      expect(firstResponse).toHaveBeenCalledTimes(1);
+      expect(SessionService.getSessionItem('token')).toBe('new-token');
+
+      // 2. Second request receives its 401 *after* the first refresh already settled (isRefreshing === false)
+      secondTrigger.error(new HttpErrorResponse({ status: 401 }));
+
+      expect(authService.refreshToken).toHaveBeenCalledTimes(1);
+      expect(secondAttempts).toBe(2);
+      expect(firstAuthHeaders).toEqual(['Bearer old-token', 'Bearer new-token']);
+      expect(secondAuthHeaders).toEqual(['Bearer old-token', 'Bearer new-token']);
+      expect(secondResponse).toHaveBeenCalledTimes(1);
+    });
+
+    it('preserves single-retry limit when a late 401 retry still returns 401', () => {
+      SessionService.setSessionItem('token', 'old-token');
+      SessionService.setSessionItem('id', 42);
+
+      authService.refreshToken.and.returnValue(of({ token: 'new-token' }));
+
+      const firstNext: HttpHandlerFn = () =>
+        firstCalls++ === 0
+          ? throwError(() => new HttpErrorResponse({ status: 401 }))
+          : of(new HttpResponse({ status: 200 }));
+      let firstCalls = 0;
+
+      const secondTrigger = new Subject<HttpResponse<unknown>>();
+      let secondAttempts = 0;
+      const retryError = new HttpErrorResponse({ status: 401 });
+      const secondNext: HttpHandlerFn = () => {
+        secondAttempts++;
+        if (secondAttempts === 1) {
+          return secondTrigger.asObservable();
+        }
+        return throwError(() => retryError);
+      };
+
+      const secondError = jasmine.createSpy('secondError');
+
+      executeInterceptor(new HttpRequest('GET', '/api/second'), secondNext).subscribe({
+        error: secondError
+      });
+
+      // Complete refresh on first request
+      executeInterceptor(new HttpRequest('GET', '/api/first'), firstNext).subscribe();
+      expect(authService.refreshToken).toHaveBeenCalledTimes(1);
+
+      // Late 401 on second request retries once with new-token and propagates the retry 401 without looping
+      secondTrigger.error(new HttpErrorResponse({ status: 401 }));
+
+      expect(authService.refreshToken).toHaveBeenCalledTimes(1);
+      expect(secondAttempts).toBe(2);
+      expect(secondError).toHaveBeenCalledWith(retryError);
+    });
+
+    it('rejects late 401 without reusing token when session user identity changes', () => {
+      SessionService.setSessionItem('token', 'user-a-token');
+      SessionService.setSessionItem('id', 101);
+
+      const trigger = new Subject<HttpResponse<unknown>>();
+      const next = jasmine.createSpy('next').and.returnValue(trigger.asObservable());
+      const onError = jasmine.createSpy('onError');
+
+      executeInterceptor(new HttpRequest('GET', '/api/profile'), next).subscribe({
+        error: onError
+      });
+
+      // Simulate session switch to another user without LogoutStateService
+      SessionService.setSessionItem('id', 202);
+      SessionService.setSessionItem('token', 'user-b-token');
+
+      trigger.error(new HttpErrorResponse({ status: 401 }));
+
+      expect(authService.refreshToken).not.toHaveBeenCalled();
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(SessionService.getSessionItem('token')).toBe('user-b-token');
+    });
+
+    it('does not reuse a token replaced externally by a new login instead of refreshToken', () => {
+      SessionService.setSessionItem('token', 'session-a-token');
+
+      const trigger = new Subject<HttpResponse<unknown>>();
+      let attempts = 0;
+      const next: HttpHandlerFn = req => {
+        attempts++;
+        if (attempts === 1) {
+          return trigger.asObservable();
+        }
+        expect(req.headers.get('Authorization')).not.toBe('Bearer external-login-token');
+        return of(new HttpResponse({ status: 200 }));
+      };
+
+      authService.refreshToken.and.returnValue(of({ token: 'refreshed-from-cookie' }));
+
+      executeInterceptor(new HttpRequest('GET', '/api/data'), next).subscribe();
+
+      // Token changes in storage externally (not via refreshToken)
+      SessionService.setSessionItem('token', 'external-login-token');
+
+      trigger.error(new HttpErrorResponse({ status: 401 }));
+
+      expect(authService.refreshToken).toHaveBeenCalledTimes(1);
+      expect(attempts).toBe(2);
+    });
+
+    it('rejects late 401 when logout generation incremented even if a new session later refreshed', () => {
+      SessionService.setSessionItem('token', 'old-session-token');
+      SessionService.setSessionItem('id', 1);
+
+      const staleTrigger = new Subject<HttpResponse<unknown>>();
+      const staleNext = jasmine.createSpy('staleNext').and.returnValue(staleTrigger.asObservable());
+      const staleError = jasmine.createSpy('staleError');
+
+      executeInterceptor(new HttpRequest('GET', '/api/stale'), staleNext).subscribe({
+        error: staleError
+      });
+
+      // Logout increments generation
+      logoutState.beginAuthorization();
+      logoutState.authorizeLogout();
+      SessionService.logout();
+      logoutState.finishLogout();
+
+      // New session logs in with same user id and refreshes token
+      SessionService.setSessionItem('token', 'new-session-token');
+      SessionService.setSessionItem('id', 1);
+      authService.refreshToken.and.returnValue(of({ token: 'new-session-refreshed' }));
+
+      let newCalls = 0;
+      executeInterceptor(new HttpRequest('GET', '/api/new'), () =>
+        newCalls++ === 0
+          ? throwError(() => new HttpErrorResponse({ status: 401 }))
+          : of(new HttpResponse({ status: 200 }))
+      ).subscribe();
+
+      expect(authService.refreshToken).toHaveBeenCalledTimes(1);
+
+      // Stale request from old generation arrives with 401
+      staleTrigger.error(new HttpErrorResponse({ status: 401 }));
+
+      expect(authService.refreshToken).toHaveBeenCalledTimes(1);
+      expect(staleNext).toHaveBeenCalledTimes(1);
+      expect(staleError).toHaveBeenCalledTimes(1);
+    });
+  });
+
 });

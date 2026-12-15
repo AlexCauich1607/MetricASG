@@ -88,7 +88,7 @@
 
     @case ('loading') {
 
-    <app-results-skeleton data-html2canvas-ignore>
+    <app-results-skeleton>
     </app-results-skeleton>
 
     }
@@ -272,7 +272,7 @@
 
       </div>
 
-      <div class="results-company__actions" data-html2canvas-ignore>
+      <div class="results-company__actions">
 
         <button type="button" class="asg-btn asg-btn--primary results-report-button" (click)="downloadAsgReport()"
           [disabled]="generatingAsgReport || !results" [attr.aria-busy]="generatingAsgReport">
@@ -323,7 +323,7 @@
 
     @if (results) {
 
-    <app-results-ai data-html2canvas-ignore [explanation]="aiExplanation" [generating]="generatingAIExplanation"
+    <app-results-ai [explanation]="aiExplanation" [generating]="generatingAIExplanation"
       [error]="aiExplanationError" [unavailable]="aiExplanationUnavailable" (generate)="generateAIExplanation()">
     </app-results-ai>
 
@@ -336,7 +336,7 @@
     track evidenceEvaluation.evaluation_id
     ) {
 
-    <app-results-evidences data-html2canvas-ignore [evidences]="evidences" [loading]="loadingEvidences"
+    <app-results-evidences [evidences]="evidences" [loading]="loadingEvidences"
       [error]="evidencesError" [downloadingEvidenceId]="downloadingEvidenceId" [downloadError]="evidenceDownloadError"
       (retry)="loadEvidences(evidenceEvaluation.evaluation_id)" (download)="downloadEvidence($event)">
 
@@ -349,7 +349,7 @@
 
     @if (results; as evaluation) {
 
-    <section class="results-next-steps" aria-labelledby="results-next-steps-title" data-html2canvas-ignore>
+    <section class="results-next-steps" aria-labelledby="results-next-steps-title">
 
       <div class="results-section-header">
 
@@ -441,11 +441,3 @@
     }
   </div>
 </div>
-
-<!-- Plantilla temporal para generar el reporte ASG -->
-@if (asgReport) {
-<div class="asg-report-export" aria-hidden="true" inert>
-  <app-asg-report-template [report]="asgReport">
-  </app-asg-report-template>
-</div>
-}
