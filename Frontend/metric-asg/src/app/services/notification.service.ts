@@ -1,5 +1,6 @@
 
 import { Injectable } from '@angular/core';
+import { apiUrl } from '../core/config/api-origin';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
@@ -15,7 +16,7 @@ import {
 export class NotificationService {
 
   private readonly apiUrl =
-    'http://localhost:8000/api/notifications';
+    apiUrl('/api/notifications');
 
   constructor(private http: HttpClient) {}
 

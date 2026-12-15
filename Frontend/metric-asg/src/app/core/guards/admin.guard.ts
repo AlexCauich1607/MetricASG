@@ -1,12 +1,11 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { SessionService } from '../../shared/class/temporalStorage';
+import { AuthSessionManager } from '../services/auth-session-manager.service';
 
-export const adminGuard: CanActivateFn = () => {
-  const router = inject(Router);
-
+function evaluateAdmin(router: Router): boolean {
   if (
-    !SessionService.getSessionItem('token') ||
+    !SessionService.hasActiveSession() ||
     SessionService.getSessionItem('role') !== 'admin'
   ) {
     router.navigate(['/']);
@@ -14,4 +13,16 @@ export const adminGuard: CanActivateFn = () => {
   }
 
   return true;
+}
+
+export const adminGuard: CanActivateFn = () => {
+  const router = inject(Router);
+  const sessionManager = inject(AuthSessionManager);
+
+  const status = SessionService.status();
+  if (status === 'initializing' || status === 'restoring') {
+    return sessionManager.whenReady().then(() => evaluateAdmin(router));
+  }
+
+  return evaluateAdmin(router);
 };

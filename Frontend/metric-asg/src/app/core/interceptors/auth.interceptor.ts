@@ -21,11 +21,16 @@ import { AuthService } from '../../services/auth.service';
 import { LogoutStateService } from '../../services/logout-state.service';
 import {
   DEFAULT_API_ORIGIN,
+  getEffectiveApiOrigin,
   isAuthorizedApiUrl,
   isAuthorizedAuthEndpoint
 } from '../config/api-origin';
 
 export const API_ORIGIN = new InjectionToken<string>('API_ORIGIN');
+
+const CSRF_COOKIE_NAME = 'csrf_token';
+const CSRF_HEADER_NAME = 'X-CSRF-Token';
+const RETRIED_REQUESTS = new WeakSet<HttpRequest<unknown>>();
 
 function getBrowserBaseOrigin(): string | undefined {
   if (
@@ -38,17 +43,27 @@ function getBrowserBaseOrigin(): string | undefined {
   return undefined;
 }
 
-interface RefreshRecord {
-  logoutState: LogoutStateService;
-  generation: number;
-  userId: unknown;
-  toToken: string;
-  fromTokens: Set<string>;
+function readCsrfCookie(): string | null {
+  if (typeof document === 'undefined' || !document.cookie) {
+    return null;
+  }
+  const pairs = document.cookie.split(';');
+  for (const pair of pairs) {
+    const idx = pair.indexOf('=');
+    if (idx === -1) {
+      continue;
+    }
+    const name = pair.slice(0, idx).trim();
+    if (name === CSRF_COOKIE_NAME) {
+      return decodeURIComponent(pair.slice(idx + 1).trim());
+    }
+  }
+  return null;
 }
 
 let isRefreshing = false;
 let refreshSubject = new BehaviorSubject<string | null>(null);
-let lastRefresh: RefreshRecord | null = null;
+let activeRefreshGeneration: number | null = null;
 
 export const authInterceptor: HttpInterceptorFn = (
   req: HttpRequest<unknown>,
@@ -56,17 +71,37 @@ export const authInterceptor: HttpInterceptorFn = (
 ): Observable<HttpEvent<unknown>> => {
   const auth = inject(AuthService);
   const logoutState = inject(LogoutStateService);
-  const allowedOrigin = inject(API_ORIGIN, { optional: true }) ?? DEFAULT_API_ORIGIN;
-
-  const requestGeneration = logoutState.generation;
-  const requestUserId = SessionService.getSessionItem('id');
   const baseOrigin = getBrowserBaseOrigin();
+  const configuredOrigin = inject(API_ORIGIN, { optional: true });
+  const allowedOrigin = configuredOrigin ?? getEffectiveApiOrigin(baseOrigin);
 
   if (!isAuthorizedApiUrl(req.url, allowedOrigin, baseOrigin)) {
     return next(req);
   }
 
+  const requestLogoutGeneration = logoutState.generation;
+  const requestSessionGeneration = SessionService.sessionGeneration;
+  const requestCredentialVersion = SessionService.credentialVersion;
+  const requestUserId = SessionService.getSessionItem('id');
+
   req = req.clone({ redirect: 'error' });
+
+  // Attach X-CSRF-Token only to authorized API requests when csrf_token cookie is present.
+  const isMutatingOrAuthCookie =
+    ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase()) ||
+    isAuthorizedAuthEndpoint(req.url, '/api/auth/refresh-token', allowedOrigin, baseOrigin) ||
+    isAuthorizedAuthEndpoint(req.url, '/api/auth/logout', allowedOrigin, baseOrigin);
+
+  if (isMutatingOrAuthCookie && !req.headers.has(CSRF_HEADER_NAME)) {
+    const csrfToken = readCsrfCookie();
+    if (csrfToken) {
+      req = req.clone({
+        setHeaders: {
+          [CSRF_HEADER_NAME]: csrfToken
+        }
+      });
+    }
+  }
 
   if (
     isAuthorizedAuthEndpoint(
@@ -79,9 +114,22 @@ export const authInterceptor: HttpInterceptorFn = (
     return next(req);
   }
 
-  const token = SessionService.getSessionItem('token');
+  const isLogoutEndpoint = isAuthorizedAuthEndpoint(
+    req.url,
+    '/api/auth/logout',
+    allowedOrigin,
+    baseOrigin
+  );
 
-  if (token) {
+  // Preserve explicit Authorization header already set by AuthService.logout()
+  const token = SessionService.getSessionItem('token');
+  if (token && !req.headers.has('Authorization') && !isLogoutEndpoint) {
+    req = req.clone({
+      setHeaders: {
+        Authorization: `Bearer ${token}`
+      }
+    });
+  } else if (token && !req.headers.has('Authorization') && isLogoutEndpoint) {
     req = req.clone({
       setHeaders: {
         Authorization: `Bearer ${token}`
@@ -92,12 +140,7 @@ export const authInterceptor: HttpInterceptorFn = (
   return next(req).pipe(
     catchError(err => {
       const isNoRefreshAuthEndpoint =
-        isAuthorizedAuthEndpoint(
-          req.url,
-          '/api/auth/logout',
-          allowedOrigin,
-          baseOrigin
-        ) ||
+        isLogoutEndpoint ||
         isAuthorizedAuthEndpoint(
           req.url,
           '/api/auth/login',
@@ -114,17 +157,21 @@ export const authInterceptor: HttpInterceptorFn = (
       if (
         err.status === 401 &&
         !isNoRefreshAuthEndpoint &&
+        !RETRIED_REQUESTS.has(req) &&
         !logoutState.isLoggingOut() &&
-        requestGeneration === logoutState.generation
+        !SessionService.explicitLogout &&
+        requestLogoutGeneration === logoutState.generation &&
+        requestSessionGeneration === SessionService.sessionGeneration
       ) {
         return handle401(
           req,
           next,
           auth,
           logoutState,
-          requestGeneration,
+          requestLogoutGeneration,
+          requestSessionGeneration,
+          requestCredentialVersion,
           requestUserId,
-          token ? String(token) : null,
           allowedOrigin,
           baseOrigin
         );
@@ -140,9 +187,10 @@ function handle401(
   next: HttpHandlerFn,
   auth: AuthService,
   logoutState: LogoutStateService,
-  requestGeneration: number,
+  requestLogoutGeneration: number,
+  requestSessionGeneration: number,
+  requestCredentialVersion: number,
   requestUserId: unknown,
-  sentToken: string | null,
   allowedOrigin: string,
   baseOrigin?: string
 ): Observable<HttpEvent<unknown>> {
@@ -152,7 +200,9 @@ function handle401(
 
   const isRequestInvalidated = (): boolean =>
     logoutState.isLoggingOut() ||
-    requestGeneration !== logoutState.generation ||
+    SessionService.explicitLogout ||
+    requestLogoutGeneration !== logoutState.generation ||
+    requestSessionGeneration !== SessionService.sessionGeneration ||
     requestUserId !== SessionService.getSessionItem('id');
 
   if (isRequestInvalidated()) {
@@ -164,29 +214,24 @@ function handle401(
   const currentTokenRaw = SessionService.getSessionItem('token');
   const currentToken = currentTokenRaw ? String(currentTokenRaw) : null;
 
+  // GF-02 (GFR-01): bounded credentialVersion check replaces unbounded fromTokens.
   if (
     !isRefreshing &&
-    sentToken &&
     currentToken &&
-    currentToken !== sentToken &&
-    lastRefresh !== null &&
-    lastRefresh.logoutState === logoutState &&
-    lastRefresh.generation === requestGeneration &&
-    lastRefresh.userId === requestUserId &&
-    lastRefresh.toToken === currentToken &&
-    lastRefresh.fromTokens.has(sentToken)
+    requestCredentialVersion < SessionService.credentialVersion
   ) {
-    return next(
-      req.clone({
-        setHeaders: {
-          Authorization: `Bearer ${currentToken}`
-        }
-      })
-    );
+    const retried = req.clone({
+      setHeaders: {
+        Authorization: `Bearer ${currentToken}`
+      }
+    });
+    RETRIED_REQUESTS.add(retried);
+    return next(retried);
   }
 
   if (!isRefreshing) {
     isRefreshing = true;
+    activeRefreshGeneration = requestSessionGeneration;
 
     const currentRefreshSubject =
       new BehaviorSubject<string | null>(null);
@@ -197,55 +242,37 @@ function handle401(
 
     return auth.refreshToken().pipe(
       switchMap(res => {
-        if (isRequestInvalidated()) {
+        if (
+          isRequestInvalidated() ||
+          activeRefreshGeneration !== SessionService.sessionGeneration
+        ) {
           return throwError(
             () => new Error('Session invalidated by logout')
           );
         }
 
-        SessionService.setSessionItem('token', res.token);
-
-        if (sentToken) {
-          const fromTokens =
-            lastRefresh &&
-            lastRefresh.logoutState === logoutState &&
-            lastRefresh.generation === requestGeneration &&
-            lastRefresh.userId === requestUserId &&
-            lastRefresh.toToken === sentToken
-              ? new Set(lastRefresh.fromTokens).add(sentToken)
-              : new Set([sentToken]);
-
-          lastRefresh = {
-            logoutState,
-            generation: requestGeneration,
-            userId: requestUserId,
-            toToken: res.token,
-            fromTokens
-          };
-        } else {
-          lastRefresh = null;
-        }
+        SessionService.advanceCredential(res.token);
 
         refreshSettled = true;
         isRefreshing = false;
+        activeRefreshGeneration = null;
 
         currentRefreshSubject.next(res.token);
         currentRefreshSubject.complete();
 
-        return next(
-          req.clone({
-            setHeaders: {
-              Authorization: `Bearer ${res.token}`
-            }
-          })
-        );
+        const retried = req.clone({
+          setHeaders: {
+            Authorization: `Bearer ${res.token}`
+          }
+        });
+        RETRIED_REQUESTS.add(retried);
+        return next(retried);
       }),
       catchError(err => {
         if (!refreshSettled) {
           refreshSettled = true;
           isRefreshing = false;
-          lastRefresh = null;
-
+          activeRefreshGeneration = null;
           currentRefreshSubject.error(err);
         }
 
@@ -255,8 +282,7 @@ function handle401(
         if (!refreshSettled) {
           refreshSettled = true;
           isRefreshing = false;
-          lastRefresh = null;
-
+          activeRefreshGeneration = null;
           currentRefreshSubject.error(
             new Error('Token refresh cancelled')
           );
@@ -275,13 +301,13 @@ function handle401(
         );
       }
 
-      return next(
-        req.clone({
-          setHeaders: {
-            Authorization: `Bearer ${token}`
-          }
-        })
-      );
+      const retried = req.clone({
+        setHeaders: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+      RETRIED_REQUESTS.add(retried);
+      return next(retried);
     })
   );
 }

@@ -7,6 +7,8 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import func, extract
 
+from ..models.auth_session_model import AuthSession
+from ..models.refresh_session_model import RefreshSession
 from ..models.user_model import User
 from ..models.evaluation_model import Evaluation
 from ..services.audit_service import AuditService
@@ -70,6 +72,30 @@ class AdminService:
                     if remaining is None:
                         raise HTTPException(409, f"Cannot deactivate the last active company administrator: {company.name}")
             user.active = next_state
+            if not next_state:
+                revoked_at = datetime.utcnow()
+                (
+                    db.query(AuthSession)
+                    .filter(
+                        AuthSession.user_id == user.id,
+                        AuthSession.revoked_at.is_(None),
+                    )
+                    .update(
+                        {AuthSession.revoked_at: revoked_at},
+                        synchronize_session="fetch",
+                    )
+                )
+                (
+                    db.query(RefreshSession)
+                    .filter(
+                        RefreshSession.user_id == user.id,
+                        RefreshSession.revoked_at.is_(None),
+                    )
+                    .update(
+                        {RefreshSession.revoked_at: revoked_at},
+                        synchronize_session="fetch",
+                    )
+                )
             AuditService.record(
                 db=db, action="user.state_changed", resource_type="user",
                 resource_id=user.id, actor_id=actor_id,

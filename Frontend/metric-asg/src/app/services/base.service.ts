@@ -1,4 +1,5 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { apiUrl } from '../core/config/api-origin';
 import { Observable } from 'rxjs';
 
 export interface QueryOptions {
@@ -14,7 +15,7 @@ export class BaseService<T> {
     protected http: HttpClient,
     endpoint: string
   ) {
-    this.apiUrl = `http://localhost:8000/api/${endpoint}/`;
+    this.apiUrl = apiUrl(`/api/${endpoint}/`);
   }
 
   getAll(options?: QueryOptions): Observable<T[]> {

@@ -1,4 +1,18 @@
-export const DEFAULT_API_ORIGIN = 'http://localhost:8000';
+import { environment } from '../../../environments/environment';
+
+export const DEFAULT_API_ORIGIN = environment.apiOrigin;
+
+export function getEffectiveApiOrigin(baseOrigin?: string): string {
+  if (DEFAULT_API_ORIGIN) {
+    return DEFAULT_API_ORIGIN;
+  }
+  return baseOrigin ?? '';
+}
+
+export function apiUrl(path: string): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return DEFAULT_API_ORIGIN ? `${DEFAULT_API_ORIGIN}${normalizedPath}` : normalizedPath;
+}
 
 function effectivePort(url: URL): string {
   if (url.port) {
@@ -49,7 +63,8 @@ export function isAuthorizedApiUrl(
   allowedOrigin: string = DEFAULT_API_ORIGIN,
   baseOrigin?: string
 ): boolean {
-  const allowed = resolveRequestUrl(allowedOrigin);
+  const effectiveAllowed = allowedOrigin || baseOrigin || '';
+  const allowed = resolveRequestUrl(effectiveAllowed);
   if (!allowed) {
     return false;
   }

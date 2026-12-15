@@ -4,8 +4,9 @@ from app.services.asg_report_service import AsgReportService
 from app.services.asg_pdf_service import AsgPdfService, AsgPdfRenderError
 import logging
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
-from ..controllers.base_controller import BaseController
+from ..controllers.base_controller import AccessPolicy, BaseController
 from ..database.database import get_db
 from ..models.evaluation_model import Evaluation
 from ..services.evaluations_service import EvaluationService
@@ -19,6 +20,7 @@ from app.services.ai_explanation_context_service import (
     AIExplanationContextService,
 )
 from app.services.ai_explanation_service import AIExplanationService
+from app.services.ai_guard_service import AIGuardService
 from app.services.llm_provider_factory import create_llm_provider
 
 from app.core.company_permissions import require_company_role
@@ -65,11 +67,11 @@ class EvaluationsController(BaseController):
 
     model = Evaluation
     prefix = "evaluations"
-    read_only_admin = True
-    read_all_only_admin = True
-    create_only_admin = True
-    update_only_admin = True
-    delete_only_admin = True
+    read_policy = AccessPolicy.ADMIN
+    read_all_policy = AccessPolicy.ADMIN
+    create_policy = AccessPolicy.DENY
+    update_policy = AccessPolicy.DENY
+    delete_policy = AccessPolicy.DENY
 
     def __init__(self):
         super().__init__()
@@ -211,16 +213,44 @@ class EvaluationsController(BaseController):
                 user_id=current_user.id,
             )
 
+            evaluation = db.get(Evaluation, evaluation_id)
+            ai_guard = AIGuardService(db)
+            reservation_id = ai_guard.reserve_execution(
+                user_id=current_user.id,
+                company_id=evaluation.company_id if evaluation else None,
+                evaluation_id=evaluation_id,
+                operation="explanation",
+            )
+
+            provider = None
+            succeeded = False
             try:
                 provider = create_llm_provider(settings)
                 explanation = AIExplanationService(
                     provider
                 ).generate_explanation(context)
+                succeeded = True
             except (RuntimeError, ValueError):
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                     detail="AI explanation generation is temporarily unavailable",
                 ) from None
+            finally:
+                pending_future = getattr(provider, "pending_local_future", None)
+                bind = db.get_bind()
+                if (
+                    pending_future is not None
+                    and not pending_future.done()
+                    and isinstance(bind, Engine)
+                ):
+                    pending_future.add_done_callback(
+                        lambda _f: None
+                    )
+                    AIGuardService.watch_and_release_until_done(
+                        bind, reservation_id, pending_future
+                    )
+                else:
+                    ai_guard.release_execution(reservation_id, succeeded=succeeded)
 
             return {
                 "evaluation_id": evaluation_id,
@@ -268,13 +298,24 @@ class EvaluationsController(BaseController):
                 user_id=current_user.id,
             )
 
+            ai_guard = AIGuardService(db)
+            reservation_id = ai_guard.reserve_execution(
+                user_id=current_user.id,
+                company_id=evaluation.company_id,
+                evaluation_id=evaluation_id,
+                operation="recommendations",
+            )
+
             # Invocar el proveedor de IA.
+            provider = None
+            succeeded = False
             try:
                 provider = create_llm_provider(settings)
 
                 raw_response = AIRecommendationService(
                     provider
                 ).generate_recommendations(context)
+                succeeded = True
 
             except (RuntimeError, ValueError):
                 raise HTTPException(
@@ -284,6 +325,22 @@ class EvaluationsController(BaseController):
                         "is temporarily unavailable"
                     ),
                 ) from None
+            finally:
+                pending_future = getattr(provider, "pending_local_future", None)
+                bind = db.get_bind()
+                if (
+                    pending_future is not None
+                    and not pending_future.done()
+                    and isinstance(bind, Engine)
+                ):
+                    pending_future.add_done_callback(
+                        lambda _f: None
+                    )
+                    AIGuardService.watch_and_release_until_done(
+                        bind, reservation_id, pending_future
+                    )
+                else:
+                    ai_guard.release_execution(reservation_id, succeeded=succeeded)
 
             # Validar el JSON y su correspondencia con
             # las brechas registradas en el contexto.

@@ -21,6 +21,7 @@ import app.models.indicator_model
 import app.models.improvement_action_model
 import app.models.maturity_level_model
 import app.models.maturity_level_score_range_model
+import app.models.auth_session_model
 import app.models.refresh_session_model
 import app.models.user_model
 import app.models.methodology_model
@@ -31,6 +32,8 @@ from app.models.company_invitation_model import CompanyInvitation
 import app.models.notification_model
 import app.models.notification_event_preference_model
 import app.models.ai_recommendation_model
+import app.models.ai_execution_reservation_model
+import app.models.benchmark_publication_model
 
 config = context.config
 

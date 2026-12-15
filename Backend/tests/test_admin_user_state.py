@@ -85,9 +85,22 @@ def test_explicit_state_idempotent_preserves_memberships(db_session):
 
 
 def test_deactivated_account_access_token_rejected(client, db_session):
+    from datetime import datetime, timedelta
+    from uuid import uuid4
+    from app.models.auth_session_model import AuthSession
+
     actor = account(db_session, UserRole.ADMIN)
     target = account(db_session)
-    token = AuthService().create_token({"id": str(target.id), "role": UserRole.USER.value})
+    sid = str(uuid4())
+    db_session.add(
+        AuthSession(
+            sid=sid,
+            user_id=target.id,
+            expires_at=datetime.utcnow() + timedelta(days=1),
+        )
+    )
+    db_session.flush()
+    token = AuthService().create_token({"id": str(target.id), "role": UserRole.USER.value, "sid": sid})
     headers = {"Authorization": f"Bearer {token}"}
     assert client.get("/api/users/profile/me", headers=headers).status_code == 200
     AdminService().change_user_state(target.id, db_session, actor.id, False)

@@ -32,14 +32,6 @@ async function mockSession(
     selectedCompanyId: number | null = null
 ) {
     await page.addInitScript((selectedId) => {
-        sessionStorage.setItem(
-            'token',
-            JSON.stringify('token-e2e-ficticio')
-        );
-        sessionStorage.setItem('role', JSON.stringify('user'));
-        sessionStorage.setItem('user', JSON.stringify('Usuario E2E'));
-        sessionStorage.setItem('id', JSON.stringify(9001));
-
         const key = 'metricasg-selected-company-id';
 
         if (selectedId === null) {
@@ -68,6 +60,26 @@ async function mockApi(
             contentType: 'application/json',
             body: JSON.stringify(data)
         });
+
+        if (
+            path === '/api/auth/refresh-token' &&
+            request.method() === 'POST'
+        ) {
+            return respond({ token: 'token-e2e-ficticio' });
+        }
+
+        if (
+            path === '/api/users/profile/me' &&
+            request.method() === 'GET'
+        ) {
+            return respond({
+                id: 9001,
+                name: 'Usuario E2E',
+                email: 'e2e@test.local',
+                role: 'user',
+                profile_photo: null
+            });
+        }
 
         if (
             path === '/api/companies/me/memberships' &&

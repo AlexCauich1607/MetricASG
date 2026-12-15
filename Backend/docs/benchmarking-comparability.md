@@ -204,3 +204,13 @@ de diferenciación entre múltiples solicitantes queda
 identificada como una limitación de privacidad que
 requiere controles adicionales antes de declarar
 los resultados resistentes a reidentificación.
+
+## 11. Actualización DEC-R02-03 / IF12-52 (Privacidad Diferencial y Publicaciones Inmutables)
+
+Con la aprobación de **DEC-R02-03** e **IF12-52**, se sustituye el cálculo dinámico por consulta y la exclusión del solicitante por un modelo de **referencia colectiva protegida** mediante publicaciones persistentes e inmutables:
+
+- **Inclusión en referencia común**: la empresa solicitante elegible forma parte del agregado colectivo de su cohorte (`methodology_id`, `sector_id`, `size_id`), garantizando que todas las empresas elegibles de la misma cohorte reciban exactamente la misma referencia publicada mientras sus resultados individuales se conservan exactos.
+- **Mecanismo formal**: Privacidad Diferencial pura ($\epsilon$-DP, $\delta = 0$) mediante mecanismo de Laplace acotado con fuente criptográfica del sistema (`secrets.SystemRandom`).
+- **Unidad protegida y sensibilidad**: cada empresa aporta como máximo 1 evaluación `COMPLETED` más reciente en $[0.0, 10.0]$, con sensibilidad acotada $\Delta f = 10.0 / N_{\min}$ para promedios y $\Delta = 1$ para el umbral ruidoso de conteo.
+- **Publicaciones persistentes y presupuesto acumulado**: la generación (`POST /api/benchmark/publish`, restringida a administración) consume presupuesto acumulado en `benchmark_privacy_budgets` y persiste una publicación inmutable en `benchmark_publications`. La consulta (`GET /api/benchmark`) es estrictamente de solo lectura y nunca recalcula ni muestrea ruido nuevo.
+- **Deshabilitación preventiva en producción**: en `production` permanece deshabilitado por defecto (`BENCHMARK_DP_ENABLED=false`) hasta aprobar los parámetros definitivos de producción.

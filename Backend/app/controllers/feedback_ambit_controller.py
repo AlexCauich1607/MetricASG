@@ -1,11 +1,13 @@
-from app.controllers.base_controller import BaseController
+from app.controllers.base_controller import AccessPolicy, BaseController
 from app.models.feedback_ambit_model import FeedbackAmbit
 from app.services.methodology_catalog_service import MethodologyCatalogService
 
 class FeedbackAmbitController(BaseController):
     model = FeedbackAmbit
     prefix = "feedback-ambit"
-    create_only_admin = True
-    update_only_admin = True
-    delete_only_admin = True
+    read_policy = AccessPolicy.AUTHENTICATED
+    read_all_policy = AccessPolicy.AUTHENTICATED
+    create_policy = AccessPolicy.ADMIN
+    update_policy = AccessPolicy.ADMIN
+    delete_policy = AccessPolicy.ADMIN
     service_class = MethodologyCatalogService

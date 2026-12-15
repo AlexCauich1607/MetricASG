@@ -1,5 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
+import { apiUrl } from '../core/config/api-origin';
 import { Evaluation } from '../models/evaluation';
 import { BaseService } from './base.service';
 import { EvaluationStructure } from '../models/evaluation_structure';
@@ -26,7 +27,7 @@ export class EvaluationService extends BaseService<Evaluation> {
     super(http, 'evaluations');
   }
   getEvaluation(): Observable<EvaluationStructure> {
-    return this.http.get<EvaluationStructure>(`http://localhost:8000/api/${this.endpoint}/structure/all`);
+    return this.http.get<EvaluationStructure>(apiUrl(`/api/${this.endpoint}/structure/all`));
   }
   saveDraft(
     payload: EvaluationSubmitPayload
@@ -40,7 +41,7 @@ export class EvaluationService extends BaseService<Evaluation> {
     }
 
     return this.http.post<EvaluationDraftResponse>(
-      'http://localhost:8000/api/evaluations/draft',
+      apiUrl('/api/evaluations/draft'),
       {
         ...payload,
         company_id: companyId
@@ -59,7 +60,7 @@ export class EvaluationService extends BaseService<Evaluation> {
     }
 
     return this.http.get<EvaluationDraft | null>(
-      'http://localhost:8000/api/evaluations/draft',
+      apiUrl('/api/evaluations/draft'),
       {
         params: {
           company_id: companyId
@@ -80,7 +81,7 @@ export class EvaluationService extends BaseService<Evaluation> {
     }
 
     return this.http.post(
-      'http://localhost:8000/api/evaluations/submit',
+      apiUrl('/api/evaluations/submit'),
       {
         ...payload,
         company_id: companyId
@@ -97,7 +98,7 @@ export class EvaluationService extends BaseService<Evaluation> {
     }
 
     return this.http.get<ResultEvaluation>(
-      'http://localhost:8000/api/evaluations/results/me',
+      apiUrl('/api/evaluations/results/me'),
       {
         params: {
           company_id: companyId
@@ -109,7 +110,7 @@ export class EvaluationService extends BaseService<Evaluation> {
     evaluationId: number
   ): Observable<ResultEvaluation> {
     return this.http.get<ResultEvaluation>(
-      `http://localhost:8000/api/${this.endpoint}/${evaluationId}/results`
+      apiUrl(`/api/${this.endpoint}/${evaluationId}/results`)
     );
   }
 
@@ -117,7 +118,7 @@ export class EvaluationService extends BaseService<Evaluation> {
     evaluationId: number
   ): Observable<Blob> {
     return this.http.get(
-      `http://localhost:8000/api/${this.endpoint}/${evaluationId}/report/pdf`,
+      apiUrl(`/api/${this.endpoint}/${evaluationId}/report/pdf`),
       {
         responseType: 'blob'
       }
@@ -129,7 +130,7 @@ export class EvaluationService extends BaseService<Evaluation> {
     evaluationId: number
   ): Observable<AIExplanationResponse> {
     return this.http.post<AIExplanationResponse>(
-      `http://localhost:8000/api/${this.endpoint}/${evaluationId}/ai-explanation`,
+      apiUrl(`/api/${this.endpoint}/${evaluationId}/ai-explanation`),
       {}
     );
   }
@@ -144,7 +145,7 @@ export class EvaluationService extends BaseService<Evaluation> {
     }
 
     return this.http.get<EvaluationHistory>(
-      'http://localhost:8000/api/evaluations/history/me',
+      apiUrl('/api/evaluations/history/me'),
       {
         params: {
           company_id: companyId
@@ -167,7 +168,7 @@ export class EvaluationService extends BaseService<Evaluation> {
     }
 
     return this.http.get<EvaluationComparison>(
-      `http://localhost:8000/api/${this.endpoint}/compare`,
+      apiUrl(`/api/${this.endpoint}/compare`),
       {
         params: {
           evaluation_id_1: evaluationId1,
@@ -189,7 +190,7 @@ export class EvaluationService extends BaseService<Evaluation> {
     }
 
     return this.http.get<EvaluationDashboard>(
-      `http://localhost:8000/api/${this.endpoint}/dashboard/history/me`,
+      apiUrl(`/api/${this.endpoint}/dashboard/history/me`),
       {
         params: {
           company_id: companyId

@@ -40,12 +40,17 @@ async function setup(page: Page, role: 'user' | 'admin') {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(({role}) => {
-    for (const [key, value] of Object.entries({ token: 'token-e2e-ficticio', role, user: 'Usuario E2E', id: 9001 })) sessionStorage.setItem(key, JSON.stringify(value));
     if (role === 'user') sessionStorage.setItem('metricasg-selected-company-id', '501');
   }, { role });
   await page.route('**/api/**', async route => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace(/\/$/, '');
+    if (request.method() === 'POST' && path === '/api/auth/refresh-token') {
+      return route.fulfill({ status: 200, json: { token: 'token-e2e-ficticio' } });
+    }
+    if (request.method() === 'GET' && path === '/api/users/profile/me') {
+      return route.fulfill({ status: 200, json: { ...user, role } });
+    }
     if (request.method() === 'GET' && Object.prototype.hasOwnProperty.call(responses, path)) {
       return route.fulfill({ status: 200, json: responses[path] });
     }

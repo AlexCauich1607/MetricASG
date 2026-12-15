@@ -1,6 +1,7 @@
 
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
+import { apiUrl } from '../core/config/api-origin';
 import { Observable } from 'rxjs';
 
 import {
@@ -13,7 +14,7 @@ import {
 })
 export class EvidenceService {
   private readonly baseUrl =
-    'http://localhost:8000/api/evaluations';
+    apiUrl('/api/evaluations');
 
   constructor(private http: HttpClient) { }
 

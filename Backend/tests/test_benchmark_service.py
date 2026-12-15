@@ -1,7 +1,9 @@
 ﻿from uuid import uuid4
 
+from unittest.mock import patch
 import pytest
 
+from app.core.config import settings
 from app.core.roles import CompanyRole, UserRole
 from app.models.company_model import Company
 from app.models.company_membership_model import (
@@ -132,10 +134,25 @@ def create_peer(
 
 
 def get_results(db_session, data, **filters):
+    sector_id = filters.get("sector_id", data["sector"].id)
+    size_id = filters.get("size_id", data["size"].id)
+    orig_min = settings.benchmark_min_group_size
+    settings.benchmark_min_group_size = 5
+    try:
+        with patch("app.services.benchmark_service.sample_discrete_laplace", return_value=0):
+            BenchmarkService(db_session).publish_cohort(
+                methodology_id=data["methodology"].id,
+                sector_id=sector_id,
+                size_id=size_id,
+            )
+    finally:
+        settings.benchmark_min_group_size = orig_min
+
     return BenchmarkService(db_session).get_aggregated_results(
         company_id=data["company"].id,
         methodology_id=data["methodology"].id,
-        **filters,
+        sector_id=sector_id,
+        size_id=size_id,
     )
 
 
@@ -188,7 +205,7 @@ def test_benchmark_aggregates_one_evaluation_per_company(
             )
         )
 
-    # The requesting company's results must not be included.
+    # DEC-R02-03: the requesting company is included in the common protected reference.
     db_session.add(
         Evaluation(
             user_id=data["user"].id,
@@ -203,7 +220,7 @@ def test_benchmark_aggregates_one_evaluation_per_company(
     result = get_results(db_session, data)
 
     assert result["available"] is True
-    assert result["global_average"] == pytest.approx(8.0)
+    assert result["global_average"] == pytest.approx(41.0 / 6.0, abs=1e-4)
     assert len(result["ambits"]) == 3
 
     averages = {
@@ -211,9 +228,10 @@ def test_benchmark_aggregates_one_evaluation_per_company(
         for item in result["ambits"]
     }
 
+    # OBS-R02-C02: scores are clamped to [0.0, 10.0] (10.1 -> 10.0, 10.2 -> 10.0).
     assert averages["A"] == pytest.approx(8.0)
-    assert averages["S"] == pytest.approx(8.1)
-    assert averages["G"] == pytest.approx(8.2)
+    assert averages["S"] == pytest.approx(8.08, abs=1e-4)
+    assert averages["G"] == pytest.approx(8.16, abs=1e-4)
 
 
 def test_benchmark_suppresses_small_groups(

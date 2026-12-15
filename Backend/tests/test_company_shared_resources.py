@@ -170,7 +170,7 @@ def test_benchmark_allows_non_author_members(
     assert response.status_code == 200, response.text
     assert response.json() == original.json()
     assert response.json()["available"] is True
-    assert response.json()["global_average"] == pytest.approx(8.0)
+    assert response.json()["global_average"] == pytest.approx(47.0 / 6.0, abs=1e-4)
 
 
 def test_benchmark_denies_foreign_company_member(

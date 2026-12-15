@@ -1,5 +1,6 @@
 ﻿import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
+import { apiUrl } from '../core/config/api-origin';
 import { Observable, throwError } from 'rxjs';
 
 import { BenchmarkResult } from '../models/benchmark';
@@ -9,7 +10,7 @@ import { CompanyContextService } from './company-context.service';
   providedIn: 'root'
 })
 export class BenchmarkService {
-  private readonly endpoint = 'http://localhost:8000/api/benchmark';
+  private readonly endpoint = apiUrl('/api/benchmark');
 
   constructor(
     private http: HttpClient,

@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
@@ -9,6 +10,7 @@ from sqlalchemy.orm import Session
 from ..core.config import settings
 from ..core.roles import UserRole
 from ..database.database import get_db
+from ..models.auth_session_model import AuthSession
 from ..models.user_model import User
 
 
@@ -52,6 +54,15 @@ def decode_token_for_use(token: str, expected_use: str) -> dict:
         if not 0 < user_id <= 2147483647:
             raise JWTError("Invalid user identity")
 
+        if expected_use == "access":
+            sid = payload.get("sid")
+
+            if type(sid) is not str or len(sid) != 36:
+                raise JWTError("Invalid session identifier")
+
+            if str(UUID(sid)) != sid:
+                raise JWTError("Invalid session identifier")
+
         if expected_use == "refresh":
             jti = payload.get("jti")
 
@@ -85,6 +96,7 @@ def get_current_user(
 
     payload = decode_token_for_use(token, "access")
     user_id = payload["id"]
+    sid = payload["sid"]
 
     user = db.query(User).filter(User.id == user_id).first()
 
@@ -98,6 +110,33 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="The account is not active",
+        )
+
+    auth_session = (
+        db.query(AuthSession)
+        .filter(
+            AuthSession.sid == sid,
+            AuthSession.user_id == user.id,
+        )
+        .first()
+    )
+
+    if not auth_session:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired session",
+        )
+
+    if auth_session.revoked_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session revoked",
+        )
+
+    if auth_session.expires_at <= datetime.utcnow():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired session",
         )
 
     return user

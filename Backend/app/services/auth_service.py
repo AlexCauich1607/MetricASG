@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from fastapi import HTTPException, Response, Request
 from sqlalchemy.orm import Session
 from passlib.context import CryptContext
-from uuid import uuid4
+from uuid import UUID, uuid4
 from jose import jwt
 from passlib.hash import argon2
 
@@ -11,10 +11,12 @@ from app.core.config import settings
 from app.core.password_policy import ensure_valid_new_password
 from app.models.user_model import User
 
+from app.models.auth_session_model import AuthSession
 from app.models.refresh_session_model import RefreshSession
 
 from app.core.roles import UserRole
 
+from app.services.account_membership_lock import lock_account_membership_changes
 from app.services.audit_service import AuditService
 from app.services.token_service import decode_token_for_use
 
@@ -47,6 +49,13 @@ class AuthService:
     def create_token(self, data: dict):
         to_encode = data.copy()
 
+        sid = to_encode.get("sid")
+        try:
+            if not isinstance(sid, str) or len(sid) != 36 or str(UUID(sid)) != sid:
+                raise ValueError("Explicit valid sid is required to issue an access token")
+        except (ValueError, TypeError) as exc:
+            raise ValueError("Explicit valid sid is required to issue an access token") from exc
+
         expire = datetime.utcnow() + timedelta(
             minutes=settings.access_token_expire_minutes
         )
@@ -64,12 +73,16 @@ class AuthService:
         self,
         data: dict,
         db: Session,
+        auth_session_id: int,
+        expires_at: datetime | None = None,
         audit_login: bool = False,
     ):
         to_encode = data.copy()
 
-        token_expire = datetime.utcnow() + timedelta(
-            days=settings.refresh_token_expire_days
+        token_expire = expires_at or (
+            datetime.utcnow() + timedelta(
+                days=settings.refresh_token_expire_days
+            )
         )
 
         jti = str(uuid4())
@@ -79,6 +92,7 @@ class AuthService:
         to_encode["token_use"] = "refresh"
 
         refresh_session = RefreshSession(
+            auth_session_id=auth_session_id,
             user_id=int(data["id"]),
             jti=jti,
             expires_at=token_expire
@@ -111,6 +125,7 @@ class AuthService:
         payload = decode_token_for_use(refresh_token, "refresh")
 
         try:
+            lock_account_membership_changes(db)
             user = self._lock_user(db, payload["id"])
             # Recheck expiry after a potentially blocking query.
             payload = decode_token_for_use(refresh_token, "refresh")
@@ -131,11 +146,31 @@ class AuthService:
             if refresh_session.revoked_at is not None:
                 raise HTTPException(401, "Refresh session revoked")
 
-            if refresh_session.expires_at <= datetime.utcnow():
+            now = datetime.utcnow()
+            if refresh_session.expires_at <= now:
                 raise HTTPException(401, "Refresh session expired")
 
             if user is None or not user.active:
                 raise HTTPException(401, "The account is not active")
+
+            auth_session = (
+                db.query(AuthSession)
+                .filter(
+                    AuthSession.id == refresh_session.auth_session_id,
+                    AuthSession.user_id == user.id,
+                )
+                .populate_existing()
+                .first()
+            )
+
+            if not auth_session:
+                raise HTTPException(401, "Invalid logical session")
+
+            if auth_session.revoked_at is not None:
+                raise HTTPException(401, "Logical session revoked")
+
+            if auth_session.expires_at <= now:
+                raise HTTPException(401, "Logical session expired")
 
         except HTTPException:
             # Read-only rejection: request session teardown releases the lock.
@@ -146,10 +181,27 @@ class AuthService:
             raise
 
         try:
-            refresh_session.revoked_at = datetime.utcnow()
-            data = {"id": str(user.id), "role": user.role}
-            new_access = self.create_token(data)
-            new_refresh = self.create_refresh_token(data, db)
+            now = datetime.utcnow()
+            refresh_session.revoked_at = now
+            new_refresh_expires_at = now + timedelta(
+                days=settings.refresh_token_expire_days
+            )
+            if auth_session.expires_at < new_refresh_expires_at:
+                auth_session.expires_at = new_refresh_expires_at
+
+            access_data = {
+                "id": str(user.id),
+                "role": user.role,
+                "sid": auth_session.sid,
+            }
+            refresh_data = {"id": str(user.id), "role": user.role}
+            new_access = self.create_token(access_data)
+            new_refresh = self.create_refresh_token(
+                refresh_data,
+                db,
+                auth_session_id=auth_session.id,
+                expires_at=new_refresh_expires_at,
+            )
             result = {"token": new_access, "refresh_token": new_refresh}
             db.commit()
             return result
@@ -159,6 +211,7 @@ class AuthService:
 
     def login(self, email: str, password: str, db: Session):
         try:
+            lock_account_membership_changes(db)
             user = (
                 db.query(User)
                 .filter(User.email == email)
@@ -200,10 +253,33 @@ class AuthService:
                 db.commit()
                 raise HTTPException(401, "Invalid credentials")
 
-            user.last_login = datetime.utcnow()
-            data = {"id": str(user.id), "role": user.role}
-            token = self.create_token(data)
-            refresh_token = self.create_refresh_token(data, db, audit_login=True)
+            now = datetime.utcnow()
+            user.last_login = now
+            refresh_expires_at = now + timedelta(
+                days=settings.refresh_token_expire_days
+            )
+            auth_session = AuthSession(
+                sid=str(uuid4()),
+                user_id=user.id,
+                expires_at=refresh_expires_at,
+            )
+            db.add(auth_session)
+            db.flush()
+
+            access_data = {
+                "id": str(user.id),
+                "role": user.role,
+                "sid": auth_session.sid,
+            }
+            refresh_data = {"id": str(user.id), "role": user.role}
+            token = self.create_token(access_data)
+            refresh_token = self.create_refresh_token(
+                refresh_data,
+                db,
+                auth_session_id=auth_session.id,
+                expires_at=refresh_expires_at,
+                audit_login=True,
+            )
 
             result = {
                 "access_token": token,
@@ -317,6 +393,7 @@ class AuthService:
     ):
         validated_new_password = ensure_valid_new_password(new_password)
         try:
+            lock_account_membership_changes(db)
             user = self._lock_user(db, user_id)
 
             if not user:
@@ -331,6 +408,18 @@ class AuthService:
             user.password = self.hash_password(validated_new_password)
 
             revoked_at = datetime.utcnow()
+
+            (
+                db.query(AuthSession)
+                .filter(
+                    AuthSession.user_id == user.id,
+                    AuthSession.revoked_at.is_(None),
+                )
+                .update(
+                    {AuthSession.revoked_at: revoked_at},
+                    synchronize_session="fetch",
+                )
+            )
 
             (
                 db.query(RefreshSession)
@@ -363,6 +452,67 @@ class AuthService:
 
 
     def logout(self, request: Request, db: Session):
+        access_payload = None
+        auth_header = request.headers.get("authorization")
+        if auth_header:
+            scheme, _, credentials = auth_header.partition(" ")
+            if scheme.lower() == "bearer" and credentials.strip():
+                try:
+                    access_payload = decode_token_for_use(
+                        credentials.strip(), "access"
+                    )
+                except HTTPException as exc:
+                    if exc.status_code != 401:
+                        raise
+                    access_payload = None
+
+        if access_payload is not None:
+            try:
+                lock_account_membership_changes(db)
+                user = self._lock_user(db, access_payload["id"])
+                if user is None:
+                    return {"success": True}
+
+                auth_session = (
+                    db.query(AuthSession)
+                    .filter(
+                        AuthSession.sid == access_payload["sid"],
+                        AuthSession.user_id == user.id,
+                    )
+                    .populate_existing()
+                    .first()
+                )
+                if auth_session is None or auth_session.revoked_at is not None:
+                    return {"success": True}
+
+                now = datetime.utcnow()
+                auth_session.revoked_at = now
+                (
+                    db.query(RefreshSession)
+                    .filter(
+                        RefreshSession.auth_session_id == auth_session.id,
+                        RefreshSession.user_id == user.id,
+                        RefreshSession.revoked_at.is_(None),
+                    )
+                    .update(
+                        {RefreshSession.revoked_at: now},
+                        synchronize_session="fetch",
+                    )
+                )
+                AuditService.record(
+                    db=db,
+                    action="auth.logout_succeeded",
+                    resource_type="user",
+                    resource_id=user.id,
+                    actor_id=user.id,
+                    context={"revocation_source": "access_sid"},
+                )
+                db.commit()
+                return {"success": True}
+            except Exception:
+                db.rollback()
+                raise
+
         refresh_token = request.cookies.get("refresh_token")
         if not refresh_token:
             return {"success": True}
@@ -375,6 +525,7 @@ class AuthService:
             return {"success": True}
 
         try:
+            lock_account_membership_changes(db)
             user = self._lock_user(db, payload["id"])
             if user is None:
                 return {"success": True}
@@ -393,7 +544,21 @@ class AuthService:
                 # Read-only no-op; request session teardown releases the lock.
                 return {"success": True}
 
-            refresh_session.revoked_at = datetime.utcnow()
+            now = datetime.utcnow()
+            refresh_session.revoked_at = now
+
+            auth_session = (
+                db.query(AuthSession)
+                .filter(
+                    AuthSession.id == refresh_session.auth_session_id,
+                    AuthSession.user_id == refresh_session.user_id,
+                )
+                .populate_existing()
+                .first()
+            )
+            if auth_session is not None and auth_session.revoked_at is None:
+                auth_session.revoked_at = now
+
             AuditService.record(
                 db=db,
                 action="auth.logout_succeeded",

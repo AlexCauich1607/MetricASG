@@ -8,17 +8,35 @@ test.describe('HU-051 - Sidebar administrativo', () => {
             height: 900
         });
 
-        // Sesión simulada exclusivamente para la prueba.
-        await page.addInitScript(() => {
-            sessionStorage.setItem(
-                'token',
-                JSON.stringify('e2e-test-token')
-            );
-
-            sessionStorage.setItem(
-                'role',
-                JSON.stringify('admin')
-            );
+        // Restauración de sesión controlada mediante contrato refresh + profile (IF12-43).
+        await page.route('**/api/**', async route => {
+            const url = new URL(route.request().url());
+            const path = url.pathname.replace(/\/$/, '');
+            if (path === '/api/auth/refresh-token' && route.request().method() === 'POST') {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({ token: 'e2e-test-token' })
+                });
+            }
+            if (path === '/api/users/profile/me' && route.request().method() === 'GET') {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        id: 9001,
+                        name: 'Admin E2E',
+                        email: 'admin@test.local',
+                        role: 'admin',
+                        profile_photo: null
+                    })
+                });
+            }
+            return route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({})
+            });
         });
     });
 

@@ -416,6 +416,7 @@ def test_access_token_for_nonexistent_user_is_rejected(
     token = AuthService().create_token({
         "id": str(nonexistent_user_id),
         "role": UserRole.USER.value,
+        "sid": str(uuid4()),
     })
 
     response = client.get(
@@ -463,7 +464,11 @@ def test_inactive_user_cannot_refresh_existing_session(
     db_session.flush()
 
     # Intentar renovar la sesión con el token existente.
-    response = client.post("/api/auth/refresh-token")
+    csrf_token = client.cookies.get("csrf_token")
+    response = client.post(
+        "/api/auth/refresh-token",
+        headers={"X-CSRF-Token": csrf_token} if csrf_token else {},
+    )
 
     assert response.status_code == 401
     assert response.json()["detail"] == (
