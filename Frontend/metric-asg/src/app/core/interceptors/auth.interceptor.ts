@@ -38,8 +38,17 @@ function getBrowserBaseOrigin(): string | undefined {
   return undefined;
 }
 
+interface RefreshRecord {
+  logoutState: LogoutStateService;
+  generation: number;
+  userId: unknown;
+  toToken: string;
+  fromTokens: Set<string>;
+}
+
 let isRefreshing = false;
 let refreshSubject = new BehaviorSubject<string | null>(null);
+let lastRefresh: RefreshRecord | null = null;
 
 export const authInterceptor: HttpInterceptorFn = (
   req: HttpRequest<unknown>,
@@ -50,6 +59,7 @@ export const authInterceptor: HttpInterceptorFn = (
   const allowedOrigin = inject(API_ORIGIN, { optional: true }) ?? DEFAULT_API_ORIGIN;
 
   const requestGeneration = logoutState.generation;
+  const requestUserId = SessionService.getSessionItem('id');
   const baseOrigin = getBrowserBaseOrigin();
 
   if (!isAuthorizedApiUrl(req.url, allowedOrigin, baseOrigin)) {
@@ -113,6 +123,8 @@ export const authInterceptor: HttpInterceptorFn = (
           auth,
           logoutState,
           requestGeneration,
+          requestUserId,
+          token ? String(token) : null,
           allowedOrigin,
           baseOrigin
         );
@@ -129,6 +141,8 @@ function handle401(
   auth: AuthService,
   logoutState: LogoutStateService,
   requestGeneration: number,
+  requestUserId: unknown,
+  sentToken: string | null,
   allowedOrigin: string,
   baseOrigin?: string
 ): Observable<HttpEvent<unknown>> {
@@ -138,11 +152,36 @@ function handle401(
 
   const isRequestInvalidated = (): boolean =>
     logoutState.isLoggingOut() ||
-    requestGeneration !== logoutState.generation;
+    requestGeneration !== logoutState.generation ||
+    requestUserId !== SessionService.getSessionItem('id');
 
   if (isRequestInvalidated()) {
     return throwError(
       () => new Error('Session invalidated by logout')
+    );
+  }
+
+  const currentTokenRaw = SessionService.getSessionItem('token');
+  const currentToken = currentTokenRaw ? String(currentTokenRaw) : null;
+
+  if (
+    !isRefreshing &&
+    sentToken &&
+    currentToken &&
+    currentToken !== sentToken &&
+    lastRefresh !== null &&
+    lastRefresh.logoutState === logoutState &&
+    lastRefresh.generation === requestGeneration &&
+    lastRefresh.userId === requestUserId &&
+    lastRefresh.toToken === currentToken &&
+    lastRefresh.fromTokens.has(sentToken)
+  ) {
+    return next(
+      req.clone({
+        setHeaders: {
+          Authorization: `Bearer ${currentToken}`
+        }
+      })
     );
   }
 
@@ -166,6 +205,27 @@ function handle401(
 
         SessionService.setSessionItem('token', res.token);
 
+        if (sentToken) {
+          const fromTokens =
+            lastRefresh &&
+            lastRefresh.logoutState === logoutState &&
+            lastRefresh.generation === requestGeneration &&
+            lastRefresh.userId === requestUserId &&
+            lastRefresh.toToken === sentToken
+              ? new Set(lastRefresh.fromTokens).add(sentToken)
+              : new Set([sentToken]);
+
+          lastRefresh = {
+            logoutState,
+            generation: requestGeneration,
+            userId: requestUserId,
+            toToken: res.token,
+            fromTokens
+          };
+        } else {
+          lastRefresh = null;
+        }
+
         refreshSettled = true;
         isRefreshing = false;
 
@@ -184,6 +244,7 @@ function handle401(
         if (!refreshSettled) {
           refreshSettled = true;
           isRefreshing = false;
+          lastRefresh = null;
 
           currentRefreshSubject.error(err);
         }
@@ -194,6 +255,7 @@ function handle401(
         if (!refreshSettled) {
           refreshSettled = true;
           isRefreshing = false;
+          lastRefresh = null;
 
           currentRefreshSubject.error(
             new Error('Token refresh cancelled')

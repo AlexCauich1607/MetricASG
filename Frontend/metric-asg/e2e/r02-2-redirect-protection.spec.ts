@@ -107,6 +107,7 @@ test.describe('R-02.2 Angular HTTP 307/308 Redirect Protection & Transport Regre
 
   let protectedAttemptCount = 0;
   let refreshCallCount = 0;
+  let releaseLate401: (() => void) | null = null;
 
   test.beforeAll(async () => {
     // Default security mode ALWAYS enforces FetchBackend + redirect: 'error' (zero target hits/bytes).
@@ -315,6 +316,34 @@ test.describe('R-02.2 Angular HTTP 307/308 Redirect Protection & Transport Regre
         return;
       }
 
+      if (pathname === '/api/protected-late-401') {
+        const seq = parsed.searchParams.get('seq');
+        const auth = String(req.headers['authorization'] || '');
+        if (auth === 'Bearer jwt-expired' && seq === '2') {
+          await new Promise<void>(resolve => {
+            releaseLate401 = resolve;
+          });
+        }
+        if (auth === 'Bearer jwt-expired' || !auth.startsWith('Bearer jwt-refreshed-')) {
+          res.writeHead(401, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ detail: 'Token expired' }));
+        } else {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true, auth, seq }));
+        }
+        return;
+      }
+
+      if (pathname === '/api/release-late-401' && req.method === 'POST') {
+        if (releaseLate401) {
+          releaseLate401();
+          releaseLate401 = null;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ released: true }));
+        return;
+      }
+
       if (pathname === '/api/protected-500') {
         res.writeHead(500, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ detail: 'Synthetic server error' }));
@@ -433,6 +462,10 @@ test.describe('R-02.2 Angular HTTP 307/308 Redirect Protection & Transport Regre
     unauthorizedRequests = [];
     protectedAttemptCount = 0;
     refreshCallCount = 0;
+    if (releaseLate401) {
+      releaseLate401();
+      releaseLate401 = null;
+    }
   });
 
   test('verifies effective HttpBackend in compiled Angular AppModule', async ({ page }) => {
@@ -865,5 +898,38 @@ test.describe('R-02.2 Angular HTTP 307/308 Redirect Protection & Transport Regre
     expect(refreshAfterLogout.status).toBe(401);
 
     console.log('[B2-T06] All functional regression checks passed.');
+  });
+
+  test('GF-02 deterministic late 401 after completed refresh does not trigger duplicate refresh', async ({ page }) => {
+    test.skip(isRedMode, 'Functional regression skipped only when R02_2_ALLOW_RED=1');
+
+    await page.goto(`${appOrigin}/__r02_harness.html`);
+    await page.waitForFunction(() => Boolean((window as unknown as { __r02Harness?: unknown }).__r02Harness));
+
+    const loginRes = await page.evaluate(async () => {
+      const h = (window as unknown as { __r02Harness: any }).__r02Harness;
+      h.clearSession();
+      return h.login('user@example.test', 'ValidPass123!');
+    });
+    expect(loginRes.ok).toBe(true);
+
+    const lateOutcome = await page.evaluate(async baseApi => {
+      const h = (window as unknown as { __r02Harness: any }).__r02Harness;
+      h.setToken('jwt-expired');
+
+      const p1 = h.sendRequest({ method: 'GET', url: `${baseApi}/api/protected-late-401?seq=1` });
+      const p2 = h.sendRequest({ method: 'GET', url: `${baseApi}/api/protected-late-401?seq=2` });
+
+      const r1 = await p1;
+      await fetch(`${baseApi}/api/release-late-401`, { method: 'POST' });
+      const r2 = await p2;
+
+      return { r1, r2, finalToken: h.getToken() };
+    }, apiOrigin);
+
+    expect(lateOutcome.r1.ok).toBe(true);
+    expect(lateOutcome.r2.ok).toBe(true);
+    expect(refreshCallCount).toBe(1);
+    expect(lateOutcome.finalToken).toBe('jwt-refreshed-1');
   });
 });
