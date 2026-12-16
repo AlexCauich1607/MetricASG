@@ -1,6 +1,12 @@
-from sqlalchemy.orm import Session
+from typing import Any, Dict
+
 from sqlalchemy import asc, desc
-from typing import Dict, Any
+from sqlalchemy.inspection import inspect as sa_inspect
+from sqlalchemy.orm import Session
+
+
+DEFAULT_READ_ALL_LIMIT = 100
+MAX_READ_ALL_LIMIT = 100
 
 
 class BaseService:
@@ -8,7 +14,23 @@ class BaseService:
         self.model = model
         self.db = db
 
-    def read_all(self, filters=None, order_by=None, order_dir="asc"):
+    def _primary_key_column(self):
+        pk_cols = list(sa_inspect(self.model).primary_key)
+        if pk_cols:
+            return pk_cols[0]
+        return getattr(self.model, "id", None)
+
+    def read_all(
+        self,
+        filters=None,
+        order_by=None,
+        order_dir="asc",
+        limit: int = DEFAULT_READ_ALL_LIMIT,
+        offset: int = 0,
+    ):
+        bounded_limit = max(1, min(int(limit), MAX_READ_ALL_LIMIT))
+        bounded_offset = max(0, int(offset))
+
         query = self.db.query(self.model)
         table_columns = self.model.__table__.columns
 
@@ -23,11 +45,18 @@ class BaseService:
                     else:
                         query = query.filter(column == value)
 
+        pk_col = self._primary_key_column()
         if order_by and order_by in table_columns:
             order_col = getattr(self.model, order_by)
-            query = query.order_by(asc(order_col) if order_dir == "asc" else desc(order_col))
+            order_expr = asc(order_col) if order_dir == "asc" else desc(order_col)
+            if pk_col is not None and order_col is not pk_col:
+                query = query.order_by(order_expr, asc(pk_col))
+            else:
+                query = query.order_by(order_expr)
+        elif pk_col is not None:
+            query = query.order_by(asc(pk_col))
 
-        return query.all()
+        return query.offset(bounded_offset).limit(bounded_limit).all()
 
     def read(self, item_id: int):
         return self.db.query(self.model).filter(self.model.id == item_id).first()
@@ -59,4 +88,4 @@ class BaseService:
 
         self.db.delete(obj)
         self.db.commit()
-        return True
+        return obj

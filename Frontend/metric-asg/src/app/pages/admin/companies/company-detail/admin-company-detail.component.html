@@ -1,0 +1,158 @@
+<div class="plan-modal">
+  <div class="modal-content bg-white">
+    <header class="modal-header">
+      <div class="plan-modal__identity">
+        <span class="plan-modal__icon" aria-hidden="true"><i class="bi bi-buildings"></i></span>
+        <div class="plan-modal__heading">
+          <h2 class="modal-title" id="admin-company-detail-title">{{ detail()?.name || data.companyName }}</h2>
+          <p>Detalle empresarial, miembros, historial ASG y operaciones administrativas.</p>
+        </div>
+      </div>
+      <button type="button" class="btn-close" aria-label="Cerrar" [disabled]="busy()" (click)="close()"></button>
+    </header>
+
+    <mat-dialog-content class="modal-body company-detail">
+      @if (loading()) {
+        <div class="py-4 text-center" role="status">
+          <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+          Cargando detalle empresarial...
+        </div>
+      } @else if (error()) {
+        <div class="alert alert-danger d-flex align-items-center justify-content-between" role="alert">
+          <span>No fue posible cargar el detalle de la empresa.</span>
+          <button type="button" class="asg-btn asg-btn--primary" (click)="loadDetail()">Reintentar</button>
+        </div>
+      } @else if (detail(); as company) {
+        @if (operationSuccess()) {
+          <div class="alert alert-success" role="status">{{ operationSuccess() }}</div>
+        }
+        @if (operationError()) {
+          <div class="alert alert-danger" role="alert">{{ operationError() }}</div>
+        }
+
+        <section class="plan-form-section" aria-label="Información general">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <h3 class="h6 mb-0">Información general</h3>
+            <span class="members-status" [class.members-status--active]="company.active" [class.members-status--inactive]="!company.active">
+              <span class="members-status__dot" aria-hidden="true"></span>
+              {{ company.active ? 'Activa' : 'Inactiva' }}
+            </span>
+          </div>
+          <dl class="plan-form-grid detail-grid">
+            <div><dt>Sector</dt><dd>{{ company.sector_name || 'Sin especificar' }}</dd></div>
+            <div><dt>Tamaño</dt><dd>{{ company.size_name || 'Sin especificar' }}</dd></div>
+            <div><dt>Miembros activos</dt><dd>{{ company.active_members_count }}</dd></div>
+            <div><dt>Evaluaciones completadas</dt><dd>{{ company.completed_evaluations_count }} de {{ company.total_evaluations_count }}</dd></div>
+            <div><dt>Ciclo ASG actual</dt><dd>{{ company.has_draft_evaluation ? 'Borrador en curso' : company.cycle_eligible ? 'Habilitada para evaluar' : 'En periodo de espera' }}</dd></div>
+            <div><dt>Próxima reevaluación</dt><dd>{{ company.next_evaluation ? (company.next_evaluation | date:'dd/MM/yyyy') : 'Sin fecha programada' }}</dd></div>
+          </dl>
+        </section>
+
+        <section class="plan-form-section" aria-labelledby="company-ops-heading">
+          <h3 id="company-ops-heading" class="h6 mb-2">Operaciones administrativas</h3>
+          <div class="d-flex flex-wrap gap-2">
+            @if (company.operations.can_deactivate) {
+              <button type="button" class="asg-btn asg-btn--secondary text-danger" [disabled]="busy()" (click)="startOperation('deactivate')">
+                <i class="bi bi-pause-circle" aria-hidden="true"></i> Desactivar empresa
+              </button>
+            }
+            @if (company.operations.can_reactivate) {
+              <button type="button" class="asg-btn asg-btn--primary" [disabled]="busy()" (click)="startOperation('reactivate')">
+                <i class="bi bi-play-circle" aria-hidden="true"></i> Reactivar empresa
+              </button>
+            }
+            @if (company.operations.can_enable_new_cycle) {
+              <button type="button" class="asg-btn asg-btn--secondary" [disabled]="busy()" (click)="startOperation('enable_cycle')">
+                <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Habilitar nuevo ciclo ASG
+              </button>
+            }
+          </div>
+          @if (company.operations.cycle_block_reason) {
+            <p class="small text-muted mt-2 mb-0">{{ company.operations.cycle_block_reason }}</p>
+          }
+
+          @if (pendingOperation(); as op) {
+            <div class="company-op-confirm mt-3 p-3 border rounded bg-light" role="region" aria-label="Confirmación de operación">
+              <p class="fw-semibold mb-2">
+                {{ op === 'deactivate' ? 'Confirmar desactivación de la empresa' : op === 'reactivate' ? 'Confirmar reactivación de la empresa' : 'Confirmar habilitación de nuevo ciclo ASG' }}
+              </p>
+              <label for="company-op-reason" class="form-label small">Motivo obligatorio (mínimo 5 caracteres)</label>
+              <textarea id="company-op-reason" class="form-control mb-2" rows="2" maxlength="500"
+                [(ngModel)]="reason" [disabled]="busy()" placeholder="Describe el motivo administrativo..."></textarea>
+              <div class="d-flex gap-2 justify-content-end">
+                <button type="button" class="asg-btn asg-btn--secondary" [disabled]="busy()" (click)="cancelOperation()">Cancelar</button>
+                <button type="button" class="asg-btn asg-btn--primary" [disabled]="!canConfirmOperation" (click)="confirmOperation()">
+                  @if (busy()) { <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> }
+                  Confirmar
+                </button>
+              </div>
+            </div>
+          }
+        </section>
+
+        <section class="plan-form-section" aria-labelledby="company-members-heading">
+          <h3 id="company-members-heading" class="h6 mb-2">Miembros empresariales ({{ membersTotal() }})</h3>
+          @for (member of company.members; track member.membership_id) {
+            <article class="detail-membership">
+              <div class="detail-membership__identity">
+                <app-user-avatar [name]="member.name" [lastname]="member.lastname" [email]="member.email" [photo]="member.profile_photo_thumbnail"></app-user-avatar>
+                <div>
+                  <h4 class="h6 mb-0">{{ memberName(member) }}</h4>
+                  <p class="small text-muted mb-0">{{ member.email }} · {{ roleLabel(member.role) }}</p>
+                </div>
+              </div>
+              <div class="d-flex flex-wrap gap-2 align-items-center">
+                <span class="members-status" [class.members-status--active]="member.status === 'ACTIVE'" [class.members-status--inactive]="member.status !== 'ACTIVE'">
+                  <span class="members-status__dot" aria-hidden="true"></span>
+                  Membresía {{ member.status === 'ACTIVE' ? 'activa' : 'inactiva' }}
+                </span>
+                <span class="small text-muted">Cuenta {{ member.user_active ? 'activa' : 'inactiva' }}</span>
+              </div>
+            </article>
+          } @empty {
+            <p class="small text-muted mb-0">No hay miembros registrados en esta empresa.</p>
+          }
+          @if (membersPageCount() > 1) {
+            <div class="d-flex align-items-center justify-content-between pt-2">
+              <button type="button" class="asg-btn asg-btn--secondary" [disabled]="membersPage() <= 1" (click)="goToMembersPage(membersPage() - 1)">Anterior</button>
+              <span class="small text-muted">Página {{ membersPage() }} de {{ membersPageCount() }}</span>
+              <button type="button" class="asg-btn asg-btn--secondary" [disabled]="membersPage() >= membersPageCount()" (click)="goToMembersPage(membersPage() + 1)">Siguiente</button>
+            </div>
+          }
+        </section>
+
+        <section class="plan-form-section" aria-labelledby="company-evals-heading">
+          <h3 id="company-evals-heading" class="h6 mb-2">Historial de evaluaciones ({{ evaluationsTotal() }})</h3>
+          @for (evaluation of company.evaluations; track evaluation.id) {
+            <article class="detail-membership">
+              <div>
+                <strong>Evaluación #{{ evaluation.id }}</strong>
+                <p class="small text-muted mb-0">{{ evaluation.methodology_name || 'Metodología ASG' }} · {{ evaluation.date ? (evaluation.date | date:'dd/MM/yyyy') : 'Sin fecha' }}</p>
+              </div>
+              <div class="d-flex flex-wrap gap-2 align-items-center">
+                <span class="badge" [class.bg-success]="evaluation.status === 'COMPLETED'" [class.bg-warning]="evaluation.status === 'DRAFT'" [class.text-dark]="evaluation.status === 'DRAFT'">
+                  {{ evaluation.status === 'COMPLETED' ? 'Completada' : 'Borrador' }}
+                </span>
+                @if (evaluation.global_score !== null) {
+                  <span class="small fw-semibold">{{ evaluation.global_score | number:'1.1-2' }}</span>
+                }
+                @if (evaluation.maturity_level_name) {
+                  <span class="small text-muted">{{ evaluation.maturity_level_name }}</span>
+                }
+              </div>
+            </article>
+          } @empty {
+            <p class="small text-muted mb-0">No hay evaluaciones registradas.</p>
+          }
+          @if (evaluationsPageCount() > 1) {
+            <div class="d-flex align-items-center justify-content-between pt-2">
+              <button type="button" class="asg-btn asg-btn--secondary" [disabled]="evaluationsPage() <= 1" (click)="goToEvaluationsPage(evaluationsPage() - 1)">Anterior</button>
+              <span class="small text-muted">Página {{ evaluationsPage() }} de {{ evaluationsPageCount() }}</span>
+              <button type="button" class="asg-btn asg-btn--secondary" [disabled]="evaluationsPage() >= evaluationsPageCount()" (click)="goToEvaluationsPage(evaluationsPage() + 1)">Siguiente</button>
+            </div>
+          }
+        </section>
+      }
+    </mat-dialog-content>
+  </div>
+</div>

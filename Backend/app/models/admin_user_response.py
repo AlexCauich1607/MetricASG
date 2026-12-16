@@ -28,12 +28,18 @@ class AdminDirectoryUser(BaseModel):
     lastname: str | None = None
     email: str
     position: str | None = None
+    profile_photo_thumbnail: str | None = None
     role: UserRole
     active: bool
     joined: datetime | None = None
     last_login: datetime | None = None
     company_count: int
     memberships: list[AdminDirectoryMembership]
+
+
+class AdminDirectoryCompanyOption(BaseModel):
+    id: int
+    name: str
 
 
 class AdminDirectorySummary(BaseModel):
@@ -45,4 +51,8 @@ class AdminDirectorySummary(BaseModel):
 
 class AdminUserDirectoryResponse(BaseModel):
     summary: AdminDirectorySummary
+    total: int = 0
+    limit: int = 50
+    offset: int = 0
+    companies: list[AdminDirectoryCompanyOption] = []
     users: list[AdminDirectoryUser]

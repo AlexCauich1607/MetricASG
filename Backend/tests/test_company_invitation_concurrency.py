@@ -16,6 +16,7 @@ from app.models.company_membership_model import (
     CompanyMembershipStatus,
 )
 from app.models.company_invitation_model import CompanyInvitation
+from app.models.email_outbox_model import EmailOutbox
 from app.models.user_model import User
 from app.services.company_invitation_service import (
     CompanyInvitationService,
@@ -235,6 +236,12 @@ def concurrent_invitation_data(independent_db_connections):
         second_connection.rollback()
 
         try:
+            if invitation_id is not None:
+                session.query(EmailOutbox).filter(
+                    EmailOutbox.entity_type == "company_invitation",
+                    EmailOutbox.entity_id == invitation_id,
+                ).delete(synchronize_session=False)
+
             if company_id is not None:
                 session.query(CompanyMembership).filter(
                     CompanyMembership.company_id == company_id

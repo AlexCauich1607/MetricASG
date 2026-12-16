@@ -22,7 +22,7 @@ const responses: Record<string, unknown> = {
   '/api/companies/me/memberships': [member], '/api/companies/501': company,
   '/api/companies/501/members': [{ membership_id: 1001, user_id: user.id, name: user.name, lastname: user.lastname, email: user.email, position: user.position, role: member.role, status: 'ACTIVE', joined_at: date }],
   '/api/company-sectors': [{ id: 1, name: 'Sector E2E' }], '/api/company-sizes': [{ id: 1, name: 'Tamano E2E' }],
-  '/api/users/profile/me': user, '/api/notifications/me': [], '/api/notifications/preferences/me': { in_app_enabled: true, email_enabled: false },
+  '/api/users/profile/me': user, '/api/notifications/me': [], '/api/notifications/me/unread-count': { unread_count: 0 }, '/api/notifications/me/center': [], '/api/notifications/preferences/me': { in_app_enabled: true, email_enabled: false },
   '/api/evaluations/results/me': result, '/api/evaluations/101/results': result, '/api/evaluations/100/results': { ...result, evaluation_id: 100, date: previousDate, global_score: 5 },
   '/api/evaluations/history/me': { history, averages: { global_score: 5.5, ambits: [{ ...history[0].ambits[0], score: 5.5 }] } },
   '/api/evaluations/dashboard/history/me': dashboard, '/api/evaluations/compare': comparison,
@@ -33,7 +33,7 @@ const responses: Record<string, unknown> = {
   '/api/benchmark': { available: true, methodology_id: 1, global_average: 5, ambits: [{ ambit_id: 1, name: ambit.name, letter: 'A', average: 5 }] },
   '/api/methodologies': [methodology], '/api/ambits': [ambit], '/api/maturity-levels': [level], '/api/ambit-components': [component], '/api/indicators': [indicator],
   '/api/admin/summary': { users: { total: 1 }, companies: { total: 1, completed_evaluation: 1, pending_evaluation: 0 }, asg: { global_average: 6 }, users_by_month: [{ month: '2026-11', count: 1 }], ambits: [{ id: 1, name: ambit.name, letter: 'A', color: ambit.color, maturity_levels: [{ id: 1, name: level.name, color: level.color, user_count: 1 }] }] },
-  '/api/admin/users/directory': { summary: { total: 1, administrators: 0, active: 1, without_company: 0 }, users: [{ ...user, company_count: 1, memberships: [{ ...member, company_active: true, status: 'ACTIVE' }] }] }
+  '/api/admin/users/directory': { summary: { total: 1, administrators: 0, active: 1, without_company: 0 }, total: 1, limit: 10, offset: 0, companies: [{ id: 501, name: 'Empresa E2E' }], users: [{ ...user, company_count: 1, memberships: [{ ...member, company_active: true, status: 'ACTIVE' }] }] }
 };
 async function setup(page: Page, role: 'user' | 'admin') {
   const unexpected: string[] = [];
@@ -353,7 +353,7 @@ test('HU-066 internal navigation - results and improvement', async ({ page }) =>
 // HU066_ACCESSIBILITY_AUDIT
 
 const accessibilityRoutes = [
-  ['public-home', '/home', 'body'],
+  ['public-home', '/home', '.home-hero__features'],
   ['public-login', '/login', '#email'],
   ['public-register', '/sing-up', '#name'],
   ...routes
@@ -393,6 +393,24 @@ for (const [name, path, marker] of accessibilityRoutes) {
 
         await expect(page.locator(marker).first())
           .toBeVisible({ timeout: 20_000 });
+
+        if (name === 'public-home') {
+          await expect(page.getByRole('main')).toBeVisible();
+          await expect(page.locator('h1').first()).toBeVisible();
+
+          const icons = page.locator(
+            '.home-hero__features .material-icons'
+          );
+
+          await expect(icons).toHaveCount(3);
+
+          for (const icon of await icons.all()) {
+            await expect(icon).toBeVisible();
+            await expect(icon).toHaveCSS(
+              'color', 'rgb(64, 117, 43)'
+            );
+          }
+        }
 
         await page.evaluate(() => document.fonts.ready);
 

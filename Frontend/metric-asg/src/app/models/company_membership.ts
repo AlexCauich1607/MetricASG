@@ -18,6 +18,7 @@ export interface CompanyMember {
   lastname: string | null;
   email: string;
   position: string | null;
+  profile_photo_thumbnail?: string | null;
   role: CompanyRole;
   status: CompanyMembershipStatus;
   joined_at: string;

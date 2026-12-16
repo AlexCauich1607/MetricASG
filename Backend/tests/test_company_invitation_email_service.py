@@ -12,9 +12,9 @@ def test_send_company_invitation_email_success():
     service = CompanyInvitationEmailService()
 
     with patch(
-        "app.services.company_invitation_email_service.settings"
+        "app.services.smtp_transport.settings"
     ) as mock_settings, patch(
-        "app.services.company_invitation_email_service.smtplib.SMTP"
+        "app.services.smtp_transport.smtplib.SMTP"
     ) as mock_smtp:
 
         mock_settings.smtp_enabled = True
@@ -22,10 +22,14 @@ def test_send_company_invitation_email_success():
         mock_settings.smtp_host = "smtp.test.local"
         mock_settings.smtp_port = 587
         mock_settings.smtp_use_starttls = True
+        mock_settings.smtp_use_ssl = False
+        mock_settings.smtp_timeout_seconds = 30
         mock_settings.smtp_username = "test-user"
         mock_settings.smtp_password = "test-password"
+        mock_settings.invitation_public_base_url = ""
 
         smtp_connection = MagicMock()
+        smtp_connection.send_message.return_value = {}
         mock_smtp.return_value.__enter__.return_value = smtp_connection
 
         service.send(
@@ -56,7 +60,9 @@ def test_send_company_invitation_email_success():
             "Invitación para unirte a una empresa en MetricASG"
         )
 
-        body = message.get_content()
+        plain_part = message.get_body(preferencelist=("plain",))
+        assert plain_part is not None
+        body = plain_part.get_content()
 
         assert "Test Company" in body
         assert "secure-test-token" in body
@@ -67,9 +73,9 @@ def test_send_company_invitation_email_rejects_disabled_smtp():
     service = CompanyInvitationEmailService()
 
     with patch(
-        "app.services.company_invitation_email_service.settings"
+        "app.services.smtp_transport.settings"
     ) as mock_settings, patch(
-        "app.services.company_invitation_email_service.smtplib.SMTP"
+        "app.services.smtp_transport.smtplib.SMTP"
     ) as mock_smtp:
 
         mock_settings.smtp_enabled = False

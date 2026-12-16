@@ -1,6 +1,6 @@
 from typing import Any, Dict
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.database.database import get_db
@@ -17,8 +17,12 @@ class MethodologiesController:
         )
 
         @self.router.get("/")
-        def read_all(db: Session = Depends(get_db)):
-            return MethodologyService(db).read_all()
+        def read_all(
+            limit: int = Query(100, ge=1, le=100),
+            offset: int = Query(0, ge=0),
+            db: Session = Depends(get_db),
+        ):
+            return MethodologyService(db).read_all(limit=limit, offset=offset)
 
         @self.router.get("/{methodology_id}")
         def read(

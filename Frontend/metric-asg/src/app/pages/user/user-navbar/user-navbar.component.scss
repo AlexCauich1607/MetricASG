@@ -44,37 +44,6 @@
   position: relative;
 }
 
-.notification-trigger {
-  border: none;
-  background: transparent;
-  color: #797979;
-  padding: 0.5rem;
-  position: relative;
-  cursor: pointer;
-
-  &:hover,
-  &:focus {
-    color: #000080;
-  }
-}
-
-.notification-indicator {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background-color: #96b572;
-  border: 1px solid #fff;
-}
-
-.notification-menu {
-  width: 350px;
-  max-width: calc(100vw - 24px);
-  overflow: hidden;
-}
-
 
 /* Encabezados compartidos de los desplegables */
 #mainNavbar .nav-dropdown__header {
@@ -96,61 +65,6 @@
     width: 1.1rem;
     font-size: 1rem;
     text-align: center;
-  }
-}
-
-
-.notification-content {
-  max-height: 360px;
-  overflow-y: auto;
-}
-
-.notification-state {
-  padding: 1.5rem 1rem;
-  text-align: center;
-  color: #526174;
-  font-size: 0.875rem;
-  font-weight: 400;
-}
-
-.notification-item {
-  display: flex;
-  gap: 0.75rem;
-  padding: 1rem;
-  border-bottom: 1px solid #eeeeee;
-
-  &:last-child {
-    border-bottom: none;
-  }
-}
-
-.notification-item-icon {
-  color: #000080;
-  font-size: 1.1rem;
-}
-
-.notification-item-body {
-  flex: 1;
-  min-width: 0;
-  font-size: 0.875rem;
-  font-weight: 500;
-
-  p {
-    color: #526174;
-    font-size: 0.875rem;
-    font-weight: 400;
-    line-height: 1.5;
-  }
-
-  small {
-    font-size: 0.75rem;
-    font-weight: 400;
-  }
-}
-
-@media (max-width: 576px) {
-  .notification-menu {
-    width: min(350px, calc(100vw - 24px));
   }
 }
 
@@ -319,87 +233,62 @@
 }
 
 
-/* HU-055: navegación móvil compacta */
-
 @media (max-width: 1199.98px) {
-
   #mainNavbar {
     max-height: calc(100dvh - 90px);
-    overflow-y: auto;
-    overflow-x: hidden;
+    overflow: hidden auto;
     padding-block: 0.75rem;
     overscroll-behavior: contain;
-  }
 
+    > .navbar-nav {
+      align-items: stretch !important;
+      gap: 0.25rem;
 
-  #mainNavbar>.navbar-nav {
-    align-items: stretch !important;
-    gap: 0.25rem;
-  }
+      > .nav-item {
+        width: 100%;
+        margin-inline: 0 !important;
 
-  #mainNavbar>.navbar-nav>.nav-item {
-    width: 100%;
-    margin-inline: 0 !important;
-  }
+        > .nav-link {
+          display: flex;
+          justify-content: flex-start;
+          width: 100%;
+          padding: 0.75rem 1rem;
+          text-align: left;
+        }
 
-  #mainNavbar>.navbar-nav>.nav-item>.nav-link {
-    display: flex;
-    justify-content: flex-start;
-    width: 100%;
-    padding: 0.75rem 1rem;
-    text-align: left;
-  }
+        &:last-child > button {
+          display: flex !important;
+          align-items: center;
+          justify-content: flex-start;
+          gap: 0.75rem;
+          width: 100%;
+          min-height: 44px;
+          padding: 0.5rem 1rem !important;
+          text-align: left;
+        }
 
-  #mainNavbar .company-context {
-    width: 100%;
-    max-width: none;
-  }
-}
+        &:last-child .sw-circle {
+          flex-shrink: 0;
+        }
+      }
+    }
 
+    .company-context {
+      width: 100%;
+      max-width: none;
+    }
 
-/* HU-055: accesos de notificaciones y perfil en móvil */
+    .notification-dropdown {
+      margin-top: 0.75rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid #e2e8f0;
+    }
 
-@media (max-width: 1199.98px) {
-  #mainNavbar .notification-dropdown {
-    margin-top: 0.75rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid #e2e8f0;
-  }
-
-  #mainNavbar .notification-trigger {
-    justify-content: flex-start !important;
-    gap: 0.75rem;
-    min-height: 44px;
-    padding: 0.75rem 1rem;
-    font-weight: 600;
-  }
-
-  #mainNavbar .notification-mobile-label,
-  #mainNavbar .profile-mobile-label {
-    color: #526174;
-    font-size: 0.875rem;
-    font-weight: 600;
-  }
-
-  #mainNavbar .notification-indicator {
-    top: 0.55rem;
-    left: 1.85rem;
-    right: auto;
-  }
-
-  #mainNavbar .navbar-nav>.nav-item:last-child>button {
-    display: flex !important;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 0.75rem;
-    width: 100%;
-    min-height: 44px;
-    padding: 0.5rem 1rem !important;
-    text-align: left;
-  }
-
-  #mainNavbar .navbar-nav>.nav-item:last-child .sw-circle {
-    flex-shrink: 0;
+    .profile-mobile-label {
+      color: #526174;
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
   }
 }
 

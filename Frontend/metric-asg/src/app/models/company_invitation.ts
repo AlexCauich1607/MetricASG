@@ -24,8 +24,26 @@ export interface CompanyInvitation {
     expires_at: string;
     accepted_at: string | null;
     last_resent_at: string | null;
+    delivery_status?: string | null;
 }
 
 export interface CompanyInvitationAccept {
     token: string;
+}
+
+export interface CompanyInvitationRevoke {
+    reason: string;
+}
+
+export interface CompanyInvitationListQuery {
+    limit?: number;
+    offset?: number;
+    status?: CompanyInvitationStatus;
+}
+
+export interface CompanyInvitationListResponse {
+    total: number;
+    limit: number;
+    offset: number;
+    invitations: CompanyInvitation[];
 }

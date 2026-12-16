@@ -183,4 +183,116 @@ describe('NotificationService', () => {
     expect(error).toHaveBeenCalledTimes(1);
     expect(error.calls.mostRecent().args[0].status).toBe(401);
   });
+
+  it('should request notification center with limit and offset', () => {
+    let response: any[] | undefined;
+
+    service.getNotificationCenter(10, 20).subscribe(res => {
+      response = res;
+    });
+
+    const request = http.expectOne(
+      req =>
+        req.url === `${apiUrl}/me/center` &&
+        req.params.get('limit') === '10' &&
+        req.params.get('offset') === '20'
+    );
+    expect(request.request.method).toBe('GET');
+
+    const mockItems = [
+      {
+        id: 11,
+        event_type: 'IMPROVEMENT_ACTION_DUE',
+        channel: 'IN_APP',
+        status: 'SENT',
+        title: 'Acción próxima',
+        message: 'Vence pronto',
+        company_id: 2,
+        resource_type: 'evaluation',
+        resource_id: 9,
+        created_at: '2026-12-15T10:00:00Z',
+        read_at: null
+      }
+    ];
+    request.flush(mockItems);
+    expect(response).toEqual(mockItems);
+  });
+
+  it('should fetch unread notification count', () => {
+    let count: number | undefined;
+
+    service.getUnreadCount().subscribe(res => {
+      count = res.unread_count;
+    });
+
+    const request = http.expectOne(`${apiUrl}/me/unread-count`);
+    expect(request.request.method).toBe('GET');
+    request.flush({ unread_count: 7 });
+    expect(count).toBe(7);
+  });
+
+  it('should mark a notification as read via PATCH', () => {
+    const result: { readAt: string | null } = { readAt: null };
+
+    service.markAsRead(42).subscribe(res => {
+      result.readAt = res.read_at;
+    });
+
+    const request = http.expectOne(`${apiUrl}/me/42/read`);
+    expect(request.request.method).toBe('PATCH');
+    expect(request.request.body).toEqual({});
+    request.flush({
+      id: 42,
+      event_type: 'COMPANY_INVITATION_CREATED',
+      channel: 'IN_APP',
+      status: 'SENT',
+      title: 'Invitación',
+      message: 'Nueva invitación',
+      company_id: 1,
+      resource_type: 'company_invitation',
+      resource_id: 4,
+      created_at: '2026-12-15T10:00:00Z',
+      read_at: '2026-12-15T10:05:00Z'
+    });
+    expect(result.readAt).toBe('2026-12-15T10:05:00Z');
+  });
+
+  it('should fetch and update per-event notification preferences', () => {
+    let listResult: any[] | undefined;
+    service.getMyEventPreferences().subscribe(res => {
+      listResult = res;
+    });
+    const getReq = http.expectOne(`${apiUrl}/preferences/me/events`);
+    expect(getReq.request.method).toBe('GET');
+    getReq.flush([
+      {
+        event_type: 'REEVALUATION_REMINDER',
+        in_app_enabled: true,
+        email_enabled: false
+      }
+    ]);
+    expect(listResult?.length).toBe(1);
+
+    let updated: any;
+    service.updateMyEventPreference('IMPROVEMENT_ACTION_OVERDUE', {
+      in_app_enabled: true,
+      email_enabled: true
+    }).subscribe(res => {
+      updated = res;
+    });
+    const putReq = http.expectOne(
+      `${apiUrl}/preferences/me/events/IMPROVEMENT_ACTION_OVERDUE`
+    );
+    expect(putReq.request.method).toBe('PUT');
+    expect(putReq.request.body).toEqual({
+      in_app_enabled: true,
+      email_enabled: true
+    });
+    putReq.flush({
+      event_type: 'IMPROVEMENT_ACTION_OVERDUE',
+      in_app_enabled: true,
+      email_enabled: true
+    });
+    expect(updated?.email_enabled).toBeTrue();
+  });
 });

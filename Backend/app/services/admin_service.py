@@ -5,7 +5,9 @@ from ..models.maturity_level_model import MaturityLevel
 from ..models.evaluation_ambit_score_model import EvaluationAmbitScore
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
-from sqlalchemy import func, extract
+from sqlalchemy import and_, case, exists, extract, func, or_
+
+from ..core.photo_thumbnail import build_profile_photo_thumbnail
 
 from ..models.auth_session_model import AuthSession
 from ..models.refresh_session_model import RefreshSession
@@ -17,6 +19,7 @@ from ..core.roles import UserRole, CompanyRole
 from .account_membership_lock import lock_account_membership_changes
 from ..models.company_membership_model import CompanyMembership, CompanyMembershipStatus
 from ..models.admin_user_response import (
+    AdminDirectoryCompanyOption,
     AdminDirectoryMembership, AdminDirectorySummary,
     AdminDirectoryUser, AdminUserDirectoryResponse,
 )
@@ -274,58 +277,163 @@ class AdminService:
             "ambits": list(result.values())
         }
         
-    def get_user_directory(self, db: Session) -> AdminUserDirectoryResponse:
-        # Explicit projections: never load credentials or large profile photos.
-        accounts = db.query(
-            User.id, User.name, User.lastname, User.email, User.position,
-            User.role, User.active, User.joined, User.last_login,
-        ).order_by(User.id.asc()).all()
+    @staticmethod
+    def _active_company_membership_exists(company_id: int | None = None):
+        conditions = [
+            CompanyMembership.user_id == User.id,
+            CompanyMembership.status == CompanyMembershipStatus.ACTIVE,
+            Company.id == CompanyMembership.company_id,
+            Company.active.is_(True),
+        ]
+        if company_id is not None:
+            conditions.append(CompanyMembership.company_id == company_id)
+        return exists().where(and_(*conditions))
 
-        memberships_by_user = {}
-        memberships = (
-            db.query(
-                CompanyMembership.user_id,
-                CompanyMembership.id.label("membership_id"),
-                CompanyMembership.company_id,
-                Company.name.label("company_name"),
-                Company.active.label("company_active"),
-                CompanyMembership.role, CompanyMembership.status,
-                CompanyMembership.joined_at,
+    @staticmethod
+    def _escape_like(term: str) -> str:
+        return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+    def get_user_directory(
+        self,
+        db: Session,
+        limit: int = 50,
+        offset: int = 0,
+        search: str | None = None,
+        role: UserRole | None = None,
+        active: bool | None = None,
+        company_id: int | None = None,
+        without_company: bool = False,
+    ) -> AdminUserDirectoryResponse:
+        bounded_limit = max(1, min(limit, 100))
+        bounded_offset = max(0, offset)
+
+        # Global statistics remain independent of active filters and pagination.
+        summary_row = db.query(
+            func.count(User.id).label("total"),
+            func.coalesce(
+                func.sum(case((User.role == UserRole.ADMIN, 1), else_=0)),
+                0,
+            ).label("administrators"),
+            func.coalesce(
+                func.sum(case((User.active.is_(True), 1), else_=0)),
+                0,
+            ).label("active"),
+        ).one()
+
+        without_company_total = (
+            db.query(func.count(User.id))
+            .filter(
+                User.role == UserRole.USER,
+                ~self._active_company_membership_exists(),
             )
-            .join(Company, Company.id == CompanyMembership.company_id)
-            .order_by(CompanyMembership.id.asc())
+            .scalar()
+            or 0
+        )
+
+        company_rows = (
+            db.query(Company.id, Company.name)
+            .filter(Company.active.is_(True))
+            .order_by(Company.name.asc(), Company.id.asc())
             .all()
         )
-        for membership in memberships:
-            values = dict(membership._mapping)
-            user_id = values.pop("user_id")
-            memberships_by_user.setdefault(user_id, []).append(
-                AdminDirectoryMembership(**values)
+        companies = [
+            AdminDirectoryCompanyOption(id=row.id, name=row.name)
+            for row in company_rows
+        ]
+
+        filtered = db.query(User.id)
+        if role is not None:
+            filtered = filtered.filter(User.role == role)
+        if active is not None:
+            filtered = filtered.filter(User.active.is_(active))
+        if without_company:
+            filtered = filtered.filter(
+                User.role == UserRole.USER,
+                ~self._active_company_membership_exists(),
             )
+        elif company_id is not None:
+            filtered = filtered.filter(
+                self._active_company_membership_exists(company_id)
+            )
+
+        if search and search.strip():
+            for raw_term in search.strip().split():
+                pattern = f"%{self._escape_like(raw_term)}%"
+                filtered = filtered.filter(
+                    or_(
+                        User.name.ilike(pattern, escape="\\"),
+                        User.lastname.ilike(pattern, escape="\\"),
+                        User.email.ilike(pattern, escape="\\"),
+                    )
+                )
+
+        filtered_total = filtered.count()
+
+        # Explicit projections: never load credentials; load profile_photo only for this page.
+        accounts = (
+            filtered.with_entities(
+                User.id, User.name, User.lastname, User.email, User.position,
+                User.role, User.active, User.joined, User.last_login,
+                User.profile_photo,
+            )
+            .order_by(User.id.asc())
+            .offset(bounded_offset)
+            .limit(bounded_limit)
+            .all()
+        )
+
+        user_ids = [account.id for account in accounts]
+        memberships_by_user: dict[int, list[AdminDirectoryMembership]] = {}
+        if user_ids:
+            memberships = (
+                db.query(
+                    CompanyMembership.user_id,
+                    CompanyMembership.id.label("membership_id"),
+                    CompanyMembership.company_id,
+                    Company.name.label("company_name"),
+                    Company.active.label("company_active"),
+                    CompanyMembership.role, CompanyMembership.status,
+                    CompanyMembership.joined_at,
+                )
+                .join(Company, Company.id == CompanyMembership.company_id)
+                .filter(CompanyMembership.user_id.in_(user_ids))
+                .order_by(CompanyMembership.id.asc())
+                .all()
+            )
+            for membership in memberships:
+                values = dict(membership._mapping)
+                user_id = values.pop("user_id")
+                memberships_by_user.setdefault(user_id, []).append(
+                    AdminDirectoryMembership(**values)
+                )
 
         users = []
         for account in accounts:
+            account_data = dict(account._mapping)
+            raw_photo = account_data.pop("profile_photo", None)
             links = memberships_by_user.get(account.id, [])
             company_count = sum(
                 link.status == CompanyMembershipStatus.ACTIVE
                 and link.company_active for link in links
             )
             users.append(AdminDirectoryUser(
-                **dict(account._mapping),
+                **account_data,
+                profile_photo_thumbnail=build_profile_photo_thumbnail(raw_photo),
                 company_count=company_count,
                 memberships=links,
             ))
 
         return AdminUserDirectoryResponse(
             summary=AdminDirectorySummary(
-                total=len(users),
-                administrators=sum(user.role == UserRole.ADMIN for user in users),
-                active=sum(user.active for user in users),
-                without_company=sum(
-                    user.role == UserRole.USER and user.company_count == 0
-                    for user in users
-                ),
+                total=int(summary_row.total or 0),
+                administrators=int(summary_row.administrators or 0),
+                active=int(summary_row.active or 0),
+                without_company=int(without_company_total),
             ),
+            total=int(filtered_total),
+            limit=bounded_limit,
+            offset=bounded_offset,
+            companies=companies,
             users=users,
         )
 

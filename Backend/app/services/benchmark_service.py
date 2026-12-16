@@ -102,6 +102,22 @@ class BenchmarkService:
         sector_id: int,
         size_id: int,
     ) -> tuple[int, float, list[dict]]:
+        true_count, bounded_global_sum_q, raw_ambits = (
+            self._compute_cohort_raw_aggregates_quantized(
+                methodology_id=methodology_id,
+                sector_id=sector_id,
+                size_id=size_id,
+            )
+        )
+        return true_count, bounded_global_sum_q / float(SCORE_QUANTUM), raw_ambits
+
+    def _compute_cohort_raw_aggregates_quantized(
+        self,
+        *,
+        methodology_id: int,
+        sector_id: int,
+        size_id: int,
+    ) -> tuple[int, int, list[dict]]:
         """Compute exact bounded sums and counts for the requested cohort only (internal)."""
         latest_evaluations = (
             self.db.query(
@@ -155,7 +171,6 @@ class BenchmarkService:
 
         true_count = int(global_stats[0] or 0)
         bounded_global_sum_q = int(global_stats[1] or 0)
-        bounded_global_sum = bounded_global_sum_q / float(SCORE_QUANTUM)
 
         # OBS-R02-C04 & F03: strictly filter EvaluationAmbitScore by eligible_evaluations BEFORE outerjoin
         # to Ambit, and quantize each individual contribution to integer 10^-4 units BEFORE summing.
@@ -212,7 +227,7 @@ class BenchmarkService:
             }
             for row in ambit_rows
         ]
-        return true_count, bounded_global_sum, raw_ambits
+        return true_count, bounded_global_sum_q, raw_ambits
 
     def _get_or_create_budget(
         self,
@@ -293,10 +308,12 @@ class BenchmarkService:
                     detail="Privacy budget exhausted for this benchmark cohort",
                 )
 
-            true_count, bounded_global_sum, raw_ambits = self._compute_cohort_raw_aggregates(
-                methodology_id=methodology_id,
-                sector_id=sector_id,
-                size_id=size_id,
+            true_count, bounded_global_sum_q, raw_ambits = (
+                self._compute_cohort_raw_aggregates_quantized(
+                    methodology_id=methodology_id,
+                    sector_id=sector_id,
+                    size_id=size_id,
+                )
             )
 
             # OBS-R02-C01: Exact sequential composition accounting across ALL draws.
@@ -313,7 +330,6 @@ class BenchmarkService:
             noisy_global_count = float(
                 true_count + sample_discrete_laplace(max(1, math.ceil(1.0 / eps_count_global)))
             )
-            bounded_global_sum_q = int(round(bounded_global_sum * SCORE_QUANTUM))
             noisy_global_sum_q = bounded_global_sum_q + sample_discrete_laplace(
                 max(1, math.ceil(QUANTIZED_SCORE_RANGE / eps_sum_global))
             )

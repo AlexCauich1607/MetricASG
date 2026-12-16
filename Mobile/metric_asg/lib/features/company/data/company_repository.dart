@@ -98,20 +98,36 @@ class CompanyRepository {
         .toList();
   }
 
-  Future<List<CompanyCatalogOption>> listSectors() async {
-    final response = await _client.get<List<dynamic>>('/api/company-sectors/');
-    return (response.data ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .map(CompanyCatalogOption.fromJson)
-        .toList();
-  }
+  Future<List<CompanyCatalogOption>> listSectors() =>
+      _listCatalog('/api/company-sectors/');
 
-  Future<List<CompanyCatalogOption>> listSizes() async {
-    final response = await _client.get<List<dynamic>>('/api/company-sizes/');
-    return (response.data ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .map(CompanyCatalogOption.fromJson)
-        .toList();
+  Future<List<CompanyCatalogOption>> listSizes() =>
+      _listCatalog('/api/company-sizes/');
+
+  Future<List<CompanyCatalogOption>> _listCatalog(String path) async {
+    const limit = 100;
+    final items = <CompanyCatalogOption>[];
+    final cancelToken = _client.createCancelToken();
+    try {
+      var offset = 0;
+      while (true) {
+        final response = await _client.get<List<dynamic>>(
+          path,
+          queryParameters: {'limit': limit, 'offset': offset},
+          cancelToken: cancelToken,
+        );
+        final page = response.data ?? const [];
+        items.addAll(page
+            .whereType<Map<String, dynamic>>()
+            .map(CompanyCatalogOption.fromJson));
+        if (page.length < limit) {
+          return items;
+        }
+        offset += page.length;
+      }
+    } finally {
+      _client.releaseCancelToken(cancelToken);
+    }
   }
 
   Future<int> createCompany({

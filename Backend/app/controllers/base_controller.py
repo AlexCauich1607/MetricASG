@@ -245,13 +245,17 @@ class BaseController:
             db: Session = Depends(get_db),
             order_by: Optional[str] = Query(None),
             order_dir: str = Query("asc"),
-            filters: Optional[str] = Query(None)
+            filters: Optional[str] = Query(None),
+            limit: int = Query(100, ge=1, le=100),
+            offset: int = Query(0, ge=0),
         ):
             filters_dict = parse_filters_query(filters, self.model)
             return self.service_class(self.model, db).read_all(
                 filters=filters_dict,
                 order_by=order_by,
-                order_dir=order_dir
+                order_dir=order_dir,
+                limit=limit,
+                offset=offset,
             )
 
         @self.router.get("/{item_id}", response_model=self.Schema, dependencies=read_dependencies)

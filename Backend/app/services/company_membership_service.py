@@ -13,6 +13,7 @@ from ..models.company_membership_response import (
 )
 from ..models.user_model import User
 from app.core.company_permissions import require_company_role
+from app.core.photo_thumbnail import build_profile_photo_thumbnail
 from app.core.roles import CompanyRole
 from app.services.audit_service import AuditService
 from .account_membership_lock import lock_account_membership_changes
@@ -339,6 +340,9 @@ class CompanyMembershipService:
                 lastname=membership.user.lastname,
                 email=membership.user.email,
                 position=membership.user.position,
+                profile_photo_thumbnail=build_profile_photo_thumbnail(
+                    membership.user.profile_photo
+                ),
                 role=membership.role,
                 status=membership.status,
                 joined_at=membership.joined_at,

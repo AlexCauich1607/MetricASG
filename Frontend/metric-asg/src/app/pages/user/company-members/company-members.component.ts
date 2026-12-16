@@ -31,6 +31,7 @@ import {
   UserCompanyMembership
 } from '../../../models/company_membership';
 import { CompanyInvitationService } from '../../../services/company-invitation.service';
+import { CompanyInvitation, CompanyInvitationStatus } from '../../../models/company_invitation';
 
 @Component({
   selector: 'app-company-members',
@@ -185,6 +186,16 @@ export class CompanyMembersComponent implements OnInit {
           this.invitationSuccess.set(false);
 
           this.invitationErrorMessage.set(null);
+
+          this.invitationsSeq++;
+          this.invitationsList.set([]);
+          this.invitationsTotal.set(0);
+          this.invitationsPage.set(1);
+          this.invitationsVisible.set(false);
+          this.invitationsLoading.set(false);
+          this.invitationsError.set(null);
+          this.revokeTargetId.set(null);
+          this.revokeReason.set('');
 
           this.removingMemberId.set(null);
 
@@ -465,6 +476,9 @@ export class CompanyMembersComponent implements OnInit {
           this.invitationSuccess.set(true);
           this.invitationEmail.set('');
           this.invitationRole.set(CompanyRole.COLLABORATOR);
+          if (this.invitationsVisible() && typeof this.invitationService.listCompanyInvitations === 'function') {
+            this.loadCompanyInvitations(1);
+          }
         },
         error: (err: HttpErrorResponse) => {
 
@@ -492,4 +506,181 @@ export class CompanyMembersComponent implements OnInit {
       });
   }
 
+  readonly invitationsList = signal<CompanyInvitation[]>([]);
+  readonly invitationsTotal = signal(0);
+  readonly invitationsPage = signal(1);
+  readonly invitationsPageSize = 10;
+  readonly invitationsStatusFilter = signal<'all' | CompanyInvitationStatus>('all');
+  readonly invitationsVisible = signal(false);
+  readonly invitationsLoading = signal(false);
+  readonly invitationsError = signal<string | null>(null);
+  readonly resendingInvitationId = signal<number | null>(null);
+  readonly revokingInvitationId = signal<number | null>(null);
+  readonly revokeTargetId = signal<number | null>(null);
+  readonly revokeReason = signal('');
+  private invitationsSeq = 0;
+
+  readonly invitationsPageCount = computed(() =>
+    Math.max(1, Math.ceil(this.invitationsTotal() / this.invitationsPageSize))
+  );
+
+  deliveryStatusLabel(status: string | null | undefined): string {
+    switch (status) {
+      case 'SENT':
+        return 'Aceptada por SMTP';
+      case 'PENDING':
+      case 'RETRY_PENDING':
+      case 'PROCESSING':
+        return 'Entrega pendiente';
+      case 'FAILED_PERMANENT':
+        return 'Fallo de entrega';
+      case 'CANCELLED':
+        return 'Entrega cancelada';
+      default:
+        return 'Invitación creada';
+    }
+  }
+
+  toggleInvitationsPanel(): void {
+    const next = !this.invitationsVisible();
+    this.invitationsVisible.set(next);
+    if (next) {
+      this.loadCompanyInvitations(1);
+    }
+  }
+
+  setInvitationsStatusFilter(value: string): void {
+    if (
+      value === 'all' ||
+      value === 'PENDING' ||
+      value === 'ACCEPTED' ||
+      value === 'REVOKED' ||
+      value === 'EXPIRED'
+    ) {
+      this.invitationsStatusFilter.set(value);
+      this.loadCompanyInvitations(1);
+    }
+  }
+
+  goToInvitationsPage(page: number): void {
+    const nextPage = Math.max(1, Math.min(page, this.invitationsPageCount()));
+    if (nextPage === this.invitationsPage()) {
+      return;
+    }
+    this.loadCompanyInvitations(nextPage);
+  }
+
+  loadCompanyInvitations(page: number = this.invitationsPage()): void {
+    const membership = this.companyContext.selectedMembership();
+    if (!membership || !this.hasCurrentContext() || membership.role !== CompanyRole.COMPANY_ADMIN) {
+      return;
+    }
+    const targetPage = Math.max(1, page);
+    const offset = (targetPage - 1) * this.invitationsPageSize;
+    const statusFilter = this.invitationsStatusFilter();
+    const seq = ++this.invitationsSeq;
+    const expectedKey = this.getContextKey(membership);
+
+    this.invitationsPage.set(targetPage);
+    this.invitationsLoading.set(true);
+    this.invitationsError.set(null);
+
+    this.invitationService.listCompanyInvitations(membership.company_id, {
+      limit: this.invitationsPageSize,
+      offset,
+      ...(statusFilter !== 'all' ? { status: statusFilter } : {})
+    })
+      .pipe(
+        takeUntil(this.cancelInvitation$),
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          if (seq === this.invitationsSeq) {
+            this.invitationsLoading.set(false);
+          }
+        })
+      )
+      .subscribe({
+        next: res => {
+          if (seq !== this.invitationsSeq || this.currentContextKey() !== expectedKey) {
+            return;
+          }
+          this.invitationsList.set(res.invitations);
+          this.invitationsTotal.set(res.total);
+        },
+        error: () => {
+          if (seq !== this.invitationsSeq || this.currentContextKey() !== expectedKey) {
+            return;
+          }
+          this.invitationsError.set('No fue posible cargar las invitaciones.');
+        }
+      });
+  }
+
+  resendInvitation(invitationId: number): void {
+    if (this.resendingInvitationId() !== null || this.revokingInvitationId() !== null) {
+      return;
+    }
+    const seq = this.invitationsSeq;
+    this.resendingInvitationId.set(invitationId);
+    this.invitationsError.set(null);
+    this.invitationService.resendInvitation(invitationId)
+      .pipe(
+        takeUntil(this.cancelInvitation$),
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.resendingInvitationId.set(null))
+      )
+      .subscribe({
+        next: updated => {
+          if (seq !== this.invitationsSeq) return;
+          this.invitationsList.set(
+            this.invitationsList().map(item => (item.id === updated.id ? updated : item))
+          );
+        },
+        error: () => {
+          if (seq !== this.invitationsSeq) return;
+          this.invitationsError.set('No fue posible reenviar la invitación.');
+        }
+      });
+  }
+
+  startRevokeInvitation(invitationId: number): void {
+    this.revokeTargetId.set(invitationId);
+    this.revokeReason.set('');
+    this.invitationsError.set(null);
+  }
+
+  cancelRevokeInvitation(): void {
+    this.revokeTargetId.set(null);
+    this.revokeReason.set('');
+  }
+
+  confirmRevokeInvitation(invitationId: number): void {
+    const reason = this.revokeReason().trim();
+    if (reason.length < 5 || this.revokingInvitationId() !== null) {
+      return;
+    }
+    const seq = this.invitationsSeq;
+    this.revokingInvitationId.set(invitationId);
+    this.invitationsError.set(null);
+    this.invitationService.revokeInvitation(invitationId, reason)
+      .pipe(
+        takeUntil(this.cancelInvitation$),
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.revokingInvitationId.set(null))
+      )
+      .subscribe({
+        next: updated => {
+          if (seq !== this.invitationsSeq) return;
+          this.invitationsList.set(
+            this.invitationsList().map(item => (item.id === updated.id ? updated : item))
+          );
+          this.revokeTargetId.set(null);
+          this.revokeReason.set('');
+        },
+        error: () => {
+          if (seq !== this.invitationsSeq) return;
+          this.invitationsError.set('No fue posible revocar la invitación.');
+        }
+      });
+  }
 }

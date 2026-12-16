@@ -15,19 +15,47 @@ from app.services.audit_service import AuditService
 class MethodologyCatalogService(BaseService):
     requires_actor = True
 
-    def read_all(self, filters=None, order_by=None, order_dir="asc"):
+    def read_all(
+        self,
+        filters=None,
+        order_by=None,
+        order_dir="asc",
+        limit: int = 100,
+        offset: int = 0,
+    ):
         if self.model is AmbitComponent and not order_by:
-            components = super().read_all(filters=filters)
+            from app.services.base_service import MAX_READ_ALL_LIMIT
 
-            return sorted(
-                components,
-                key=lambda item: (item.display_order, item.id),
+            bounded_limit = max(1, min(int(limit), MAX_READ_ALL_LIMIT))
+            bounded_offset = max(0, int(offset))
+            query = self.db.query(self.model)
+            table_columns = self.model.__table__.columns
+            if filters:
+                for field, value in filters.items():
+                    if value is not None and field in table_columns:
+                        column = getattr(self.model, field)
+                        if isinstance(value, (list, tuple, set)):
+                            query = query.filter(column.in_(value))
+                        elif isinstance(value, str):
+                            query = query.filter(column.ilike(f"{value}%"))
+                        else:
+                            query = query.filter(column == value)
+            return (
+                query.order_by(
+                    AmbitComponent.display_order.asc(),
+                    AmbitComponent.id.asc(),
+                )
+                .offset(bounded_offset)
+                .limit(bounded_limit)
+                .all()
             )
 
         return super().read_all(
             filters=filters,
             order_by=order_by,
             order_dir=order_dir,
+            limit=limit,
+            offset=offset,
         )
 
     def create(self, data: dict, actor_id: int):

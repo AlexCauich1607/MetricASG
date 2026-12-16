@@ -52,7 +52,7 @@ def test_alembic_revision_graph_has_single_head_f074c0a1e001():
     cfg = Config(str(ALEMBIC_INI))
     cfg.set_main_option("script_location", str(BACKEND_ROOT / "alembic"))
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["c9d6e4f3a1b5"]
+    assert script.get_heads() == ["d1e2f3a4b5c6"]
     rev = script.get_revision("f074c0a1e001")
     assert rev is not None
     assert rev.down_revision == "d4a8f1c3e2b7"
@@ -68,7 +68,7 @@ def test_migration_clean_install_from_base_empty_schema():
 
         command.upgrade(cfg, "head")
 
-        assert _current_alembic_version(engine) == "c9d6e4f3a1b5"
+        assert _current_alembic_version(engine) == "d1e2f3a4b5c6"
         assert not inspect(engine).has_table("company_relationships")
         assert inspect(engine).has_table("_test_environment_guard")
         verify_engine_identity(engine)
@@ -200,7 +200,7 @@ def test_migration_upgrade_empty_downgrade_and_non_empty_rejection():
                 )
 
     command.upgrade(cfg, "head")
-    assert _current_alembic_version(engine) == "c9d6e4f3a1b5"
+    assert _current_alembic_version(engine) == "d1e2f3a4b5c6"
     assert not inspect(engine).has_table("company_relationships")
 
 
@@ -235,5 +235,5 @@ def test_migration_rejects_incoming_foreign_key_dependency():
             conn.execute(text(f"DROP TABLE IF EXISTS {tmp_table}"))
 
     command.upgrade(cfg, "head")
-    assert _current_alembic_version(engine) == "c9d6e4f3a1b5"
+    assert _current_alembic_version(engine) == "d1e2f3a4b5c6"
     assert not inspect(engine).has_table("company_relationships")

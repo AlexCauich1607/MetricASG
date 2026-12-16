@@ -1,0 +1,187 @@
+.notification-trigger {
+  border: 0;
+  background: transparent;
+  color: #797979;
+  padding: 0.5rem;
+  position: relative;
+  cursor: pointer;
+
+  &:hover,
+  &:focus {
+    color: #000080;
+  }
+}
+
+.notification-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #000080;
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  border: 1px solid #fff;
+}
+
+.notification-menu {
+  width: min(350px, calc(100vw - 24px));
+  padding: 0.5rem;
+  border: 1px solid #d6dfe8;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 10%);
+  overflow: hidden;
+}
+
+.nav-dropdown__header {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0 0 0.35rem;
+  padding: 0.65rem 0.75rem 0.75rem;
+  border-bottom: 1px solid #d6dfe8;
+  color: #00245d;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.notification-content {
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.notification-state {
+  padding: 1.5rem 1rem;
+  text-align: center;
+  color: #526174;
+  font-size: 0.875rem;
+}
+
+.notification-item,
+.notification-pref-item {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #eee;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.notification-item {
+  display: flex;
+  gap: 0.75rem;
+
+  &--unread {
+    background: #f4f7fc;
+  }
+}
+
+.notification-item-link {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+
+  &:hover .fw-semibold,
+  &:focus-visible .fw-semibold {
+    text-decoration: underline;
+  }
+}
+
+.notification-item-message {
+  color: #526174;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  margin-top: 0.15rem;
+}
+
+.notification-item-meta,
+.notification-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.notification-item-meta {
+  margin-top: 0.35rem;
+}
+
+.notification-pagination {
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid #eee;
+}
+
+.notification-mark-read,
+.notification-pref-toggle {
+  font-size: 0.75rem;
+  color: #000080;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+}
+
+.notification-read-label {
+  font-size: 0.75rem;
+  color: #6c757d;
+}
+
+.notification-pref-title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+}
+
+.notification-pref-toggles {
+  display: flex;
+  gap: 1rem;
+}
+
+.notification-item-icon {
+  color: #000080;
+  font-size: 1.1rem;
+}
+
+.notification-item-body {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+
+  small {
+    font-size: 0.75rem;
+    font-weight: 400;
+  }
+}
+
+@media (max-width: 1199.98px) {
+  .notification-trigger {
+    justify-content: flex-start !important;
+    gap: 0.75rem;
+    min-height: 44px;
+    padding: 0.75rem 1rem;
+    font-weight: 600;
+  }
+
+  .notification-mobile-label {
+    color: #526174;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+}

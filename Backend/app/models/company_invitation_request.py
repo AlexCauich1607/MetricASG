@@ -18,6 +18,10 @@ class CompanyInvitationAccept(BaseModel):
     token: str = Field(min_length=1)
 
 
+class CompanyInvitationRevoke(BaseModel):
+    reason: str = Field(..., min_length=5, max_length=500)
+
+
 class CompanyInvitationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -31,6 +35,7 @@ class CompanyInvitationResponse(BaseModel):
     created_at: datetime
     accepted_at: datetime | None = None
     last_resent_at: datetime | None = None
+    delivery_status: str | None = None
 
 
 class CompanyInvitationAcceptedResponse(BaseModel):
@@ -38,3 +43,10 @@ class CompanyInvitationAcceptedResponse(BaseModel):
     company_id: int
     user_id: int
     status: str
+
+
+class CompanyInvitationListResponse(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    invitations: list[CompanyInvitationResponse]

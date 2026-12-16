@@ -1,0 +1,31 @@
+.company-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.75rem;
+}
+
+.detail-membership {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid #eceff4;
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.detail-membership__identity {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
