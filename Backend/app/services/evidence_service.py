@@ -144,7 +144,7 @@ class EvidenceService:
 
         if indicator is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Indicator does not belong to evaluation methodology",
             )
 
@@ -159,7 +159,7 @@ class EvidenceService:
 
         if response is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Indicator has no saved response in this evaluation",
             )
 

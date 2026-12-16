@@ -7,10 +7,7 @@ LEGACY_COMPANY_RELATIONSHIP_PREFIX = "/api/company-relationships"
 
 
 def test_legacy_company_relationship_routes_not_registered_in_fastapi():
-    registered_paths = [
-        getattr(route, "path", "")
-        for route in app.routes
-    ]
+    registered_paths = list(app.openapi().get("paths", {}).keys())
 
     legacy_paths = [
         path
@@ -58,9 +55,11 @@ def test_legacy_company_relationship_endpoints_return_404(
 
 
 def test_current_company_and_membership_routes_remain_registered(client):
-    registered_paths = {
-        getattr(route, "path", "")
-        for route in app.routes
+    schema_paths = app.openapi().get("paths", {})
+    registered_paths = set(schema_paths.keys())
+    methods_by_path = {
+        path: {method.upper() for method in ops.keys()}
+        for path, ops in schema_paths.items()
     }
 
     expected_paths = {
@@ -74,6 +73,13 @@ def test_current_company_and_membership_routes_remain_registered(client):
     }
 
     assert expected_paths.issubset(registered_paths)
+    assert "POST" in methods_by_path["/api/companies"]
+    assert "GET" in methods_by_path["/api/companies/me/memberships"]
+    assert {"GET", "PATCH"}.issubset(methods_by_path["/api/companies/{company_id}"])
+    assert "GET" in methods_by_path["/api/companies/{company_id}/members"]
+    assert "DELETE" in methods_by_path["/api/companies/{company_id}/members/{membership_id}"]
+    assert "POST" in methods_by_path["/api/company-invitations"]
+    assert "POST" in methods_by_path["/api/company-invitations/accept"]
 
     openapi_response = client.get("/openapi.json")
     assert openapi_response.status_code == 200

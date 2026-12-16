@@ -69,7 +69,7 @@
 
         <button type="button" class="toggle-password" (click)="togglePassword()"
           [attr.aria-label]="showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'">
-          <span class="material-icons">
+          <span class="material-icons" aria-hidden="true">
             {{ showPassword ? 'visibility_off' : 'visibility' }}
           </span>
         </button>

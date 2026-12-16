@@ -406,19 +406,21 @@ def test_p03_c9d6e4f3a1b5_downgrade_guard_preserves_consumed_budget():
     from alembic.config import Config
     from sqlalchemy import text
     from tests.postgres_test_guard import (
-        assert_app_settings_match_test_target,
-        create_guarded_engine,
-        validate_test_environment,
+        verify_migration_engine_identity,
+        create_guarded_migration_engine,
+        validate_migration_environment,
     )
 
     backend_root = Path(__file__).resolve().parents[1]
-    test_cfg = validate_test_environment()
-    assert_app_settings_match_test_target(settings.database_url)
-    engine = create_guarded_engine(test_cfg.test_database_url)
+    mig_cfg = validate_migration_environment()
+
+    engine = create_guarded_migration_engine(mig_cfg.test_database_url)
+    verify_migration_engine_identity(engine)
     cfg = Config(str(backend_root / "alembic.ini"))
     cfg.attributes["configure_logging"] = False
     cfg.set_main_option("script_location", str(backend_root / "alembic"))
-    cfg.set_main_option("sqlalchemy.url", test_cfg.test_database_url)
+    cfg.set_main_option("sqlalchemy.url", mig_cfg.test_database_url)
+    assert cfg.get_main_option("sqlalchemy.url") == mig_cfg.test_database_url
 
     cohort_key = f"p03-guard-{uuid4().hex[:8]}"
     try:

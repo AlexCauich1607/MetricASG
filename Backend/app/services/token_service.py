@@ -4,7 +4,8 @@ from uuid import UUID
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from jose import jwt, JWTError
+import jwt
+from jwt import PyJWTError
 from sqlalchemy.orm import Session
 
 from ..core.config import settings
@@ -26,16 +27,16 @@ def decode_token_for_use(token: str, expected_use: str) -> dict:
             token,
             settings.jwt_secret_key,
             algorithms=[settings.jwt_algorithm],
-            options={"require_exp": True},
+            options={"require": ["exp"]},
         )
 
         if payload.get("token_use") != expected_use:
-            raise JWTError("Invalid token purpose")
+            raise PyJWTError("Invalid token purpose")
 
         exp = payload.get("exp")
 
         if type(exp) is not int:
-            raise JWTError("Invalid expiration")
+            raise PyJWTError("Invalid expiration")
 
         raw_id = payload.get("id")
 
@@ -49,33 +50,33 @@ def decode_token_for_use(token: str, expected_use: str) -> dict:
         ):
             user_id = int(raw_id)
         else:
-            raise JWTError("Invalid user identity")
+            raise PyJWTError("Invalid user identity")
 
         if not 0 < user_id <= 2147483647:
-            raise JWTError("Invalid user identity")
+            raise PyJWTError("Invalid user identity")
 
         if expected_use == "access":
             sid = payload.get("sid")
 
             if type(sid) is not str or len(sid) != 36:
-                raise JWTError("Invalid session identifier")
+                raise PyJWTError("Invalid session identifier")
 
             if str(UUID(sid)) != sid:
-                raise JWTError("Invalid session identifier")
+                raise PyJWTError("Invalid session identifier")
 
         if expected_use == "refresh":
             jti = payload.get("jti")
 
             if type(jti) is not str or len(jti) != 36:
-                raise JWTError("Invalid refresh identifier")
+                raise PyJWTError("Invalid refresh identifier")
 
             if str(UUID(jti)) != jti:
-                raise JWTError("Invalid refresh identifier")
+                raise PyJWTError("Invalid refresh identifier")
 
         payload["id"] = user_id
         return payload
 
-    except (JWTError, ValueError, TypeError, OverflowError):
+    except (PyJWTError, ValueError, TypeError, OverflowError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",

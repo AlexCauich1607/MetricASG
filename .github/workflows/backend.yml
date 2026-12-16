@@ -12,7 +12,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:15
+        image: postgres:15@sha256:868b5ee219026c0f34c99d696d4494ccb3705cf1a18bed1e0b9de64d9c011ccd
         env:
           POSTGRES_USER: metricasg_ci_admin
           POSTGRES_PASSWORD: ci_admin_test_only
@@ -28,17 +28,11 @@ jobs:
     defaults:
       run:
         working-directory: Backend
+        shell: bash
 
     env:
       APP_ENV: test
-      DATABASE_URL: postgresql://metricasg_ci_tester:ci_tester_test_only@127.0.0.1:5432/metricasg_ci_test
-      TEST_DATABASE_URL: postgresql://metricasg_ci_tester:ci_tester_test_only@127.0.0.1:5432/metricasg_ci_test
-      TEST_DB_EXPECTED_HOST: "127.0.0.1"
-      TEST_DB_EXPECTED_PORT: "5432"
-      TEST_DB_EXPECTED_NAME: metricasg_ci_test
-      TEST_DB_EXPECTED_USER: metricasg_ci_tester
-      TEST_DB_RUN_ID: "ci-${{ github.run_id }}-${{ github.run_attempt }}"
-      JWT_SECRET_KEY: ci-test-secret-key
+      JWT_SECRET_KEY: ci-synthetic-key-only-for-testing-1234567890
       JWT_ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 30
       REFRESH_TOKEN_EXPIRE_DAYS: 7
@@ -53,7 +47,9 @@ jobs:
         with:
           python-version: "3.11"
           cache: "pip"
-          cache-dependency-path: Backend/requirements.txt
+          cache-dependency-path: |
+            Backend/requirements.txt
+            Backend/requirements-test.txt
 
       - name: Install PDF system dependencies
         run: |
@@ -69,7 +65,7 @@ jobs:
             fonts-dejavu-core
 
       - name: Install dependencies
-        run: python -m pip install -r requirements.txt
+        run: python -m pip install --require-hashes -r requirements.txt -r requirements-test.txt
 
       - name: Verify PDF rendering dependencies
         run: |
@@ -101,263 +97,194 @@ jobs:
           print("PDF rendering smoke test: OK")
           PY
 
-      - name: Provision isolated PostgreSQL test environment
+
+      - name: Provision three isolated PostgreSQL databases
+        env:
+          CI_MARKER: "ci-${{ github.run_id }}-${{ github.run_attempt }}"
         run: |
           python - <<'PY'
           import os
-
           from sqlalchemy import create_engine, text
-
-          admin_engine = create_engine(
-              "postgresql://metricasg_ci_admin:"
-              "ci_admin_test_only@127.0.0.1:5432/metricasg_ci_test"
-          )
-
-          try:
-              with admin_engine.begin() as connection:
-                  identity = connection.execute(text(
-                      "SELECT current_database(), current_user, "
-                      "inet_server_port()"
-                  )).one()
-
-                  assert tuple(identity) == (
-                      "metricasg_ci_test",
-                      "metricasg_ci_admin",
-                      5432,
-                  )
-
-                  tables = connection.execute(text(
-                      "SELECT COUNT(*) FROM pg_tables "
-                      "WHERE schemaname = 'public'"
-                  )).scalar_one()
-
-                  assert tables == 0, "Expected a fresh CI database"
-
-                  statements = [
-                      '''
-                      CREATE ROLE metricasg_ci_tester
-                          LOGIN
-                          NOSUPERUSER
-                          NOCREATEDB
-                          NOCREATEROLE
-                          NOREPLICATION
-                          NOBYPASSRLS
-                          PASSWORD 'ci_tester_test_only'
-                      ''',
-                      "REVOKE ALL ON DATABASE metricasg_ci_test FROM PUBLIC",
-                      '''
-                      GRANT CONNECT, CREATE, TEMPORARY
-                      ON DATABASE metricasg_ci_test
-                      TO metricasg_ci_tester
-                      ''',
-                      "REVOKE CREATE ON SCHEMA public FROM PUBLIC",
-                      '''
-                      GRANT USAGE, CREATE ON SCHEMA public
-                      TO metricasg_ci_tester
-                      ''',
-                      '''
-                      CREATE TABLE public._test_environment_guard (
-                          id INTEGER PRIMARY KEY
-                              DEFAULT 1 CHECK (id = 1),
-                          run_id TEXT NOT NULL,
-                          environment_tag TEXT NOT NULL,
-                          provisioned_at TIMESTAMPTZ
-                              NOT NULL DEFAULT NOW()
-                      )
-                      ''',
-                      '''
-                      REVOKE ALL
-                      ON TABLE public._test_environment_guard
-                      FROM PUBLIC, metricasg_ci_tester
-                      ''',
-                      '''
-                      GRANT SELECT
-                      ON TABLE public._test_environment_guard
-                      TO metricasg_ci_tester
-                      ''',
-                  ]
-
-                  for statement in statements:
-                      connection.execute(text(statement))
-
-                  connection.execute(
-                      text(
-                          "INSERT INTO public._test_environment_guard "
-                          "(id, run_id, environment_tag) "
-                          "VALUES (1, :run_id, 'github_actions_ci')"
-                      ),
-                      {"run_id": os.environ["TEST_DB_RUN_ID"]},
-                  )
-
-              print("CI PostgreSQL provisioning: OK")
-
-          finally:
-              admin_engine.dispose()
-          PY
-
-      - name: Verify isolated PostgreSQL identity
-        run: |
-          python - <<'PY'
-          import os
-
-          from sqlalchemy import text
-
-          from tests.postgres_test_guard import (
-              validate_test_environment,
-              assert_app_settings_match_test_target,
-              create_guarded_engine,
-              verify_engine_identity,
-          )
-
-          validate_test_environment()
-
-          from app.core.config import settings
-
-          assert_app_settings_match_test_target(
-              settings.database_url
-          )
-
-          engine = create_guarded_engine(
-              os.environ["TEST_DATABASE_URL"]
-          )
-
-          try:
-              verify_engine_identity(engine)
-
-              with engine.connect() as connection:
-                  privileges = connection.execute(text(
-                      '''
-                      SELECT
-                          has_table_privilege(
-                              current_user,
-                              'public._test_environment_guard',
-                              'SELECT'
-                          ),
-                          has_table_privilege(
-                              current_user,
-                              'public._test_environment_guard',
-                              'INSERT'
-                          ),
-                          has_table_privilege(
-                              current_user,
-                              'public._test_environment_guard',
-                              'UPDATE'
-                          ),
-                          has_table_privilege(
-                              current_user,
-                              'public._test_environment_guard',
-                              'DELETE'
-                          ),
-                          has_table_privilege(
-                              current_user,
-                              'public._test_environment_guard',
-                              'TRUNCATE'
-                          )
-                      '''
-                  )).one()
-
-                  assert tuple(privileges) == (
-                      True, False, False, False, False
-                  )
-
-                  role = connection.execute(text(
-                      '''
-                      SELECT
-                          rolsuper,
-                          rolcreatedb,
-                          rolcreaterole,
-                          rolreplication,
-                          rolbypassrls
-                      FROM pg_roles
-                      WHERE rolname = current_user
-                      '''
-                  )).one()
-
-                  assert not any(role)
-
-                  owner = connection.execute(text(
-                      '''
-                      SELECT tableowner
-                      FROM pg_tables
-                      WHERE schemaname = 'public'
-                        AND tablename = '_test_environment_guard'
-                      '''
-                  )).scalar_one()
-
-                  assert owner == "metricasg_ci_admin"
-
-              print("CI PostgreSQL identity and privileges: OK")
-
-          finally:
+          from itertools import permutations
+          roles = {"test": "tester", "migration": "migrator", "concurrency": "concurrent"}
+          base = "postgresql://metricasg_ci_admin:ci_admin_test_only@127.0.0.1:5432/"
+          admin = create_engine(base + "postgres", isolation_level="AUTOCOMMIT")
+          with admin.connect() as c:
+              assert c.execute(text("SELECT current_user")).scalar_one() == "metricasg_ci_admin"
+              for key, suffix in roles.items():
+                  role = "metricasg_ci_" + suffix
+                  db = "metricasg_ci_" + key
+                  c.execute(text(f"CREATE ROLE {role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'ci_{suffix}_test_only'"))
+                  if key != "test":
+                      c.execute(text(f"CREATE DATABASE {db} OWNER metricasg_ci_admin"))
+                  c.execute(text(f"REVOKE ALL ON DATABASE {db} FROM PUBLIC"))
+                  c.execute(text(f"GRANT CONNECT, CREATE, TEMPORARY ON DATABASE {db} TO {role}"))
+              for a, b in permutations(roles, 2):
+                  assert not c.execute(text("SELECT has_database_privilege(:r,:d,'CONNECT')"), {"r": "metricasg_ci_"+roles[a], "d": "metricasg_ci_"+b}).scalar_one()
+              for suffix in roles.values():
+                  flags = c.execute(text("SELECT rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls FROM pg_roles WHERE rolname=:r"), {"r":"metricasg_ci_"+suffix}).one()
+                  assert not any(flags)
+          admin.dispose()
+          for key, suffix in roles.items():
+              role = "metricasg_ci_" + suffix
+              db = "metricasg_ci_" + key
+              engine = create_engine(base + db)
+              with engine.begin() as c:
+                  assert tuple(c.execute(text("SELECT current_database(),current_user,inet_server_port()")).one()) == (db,"metricasg_ci_admin",5432)
+                  assert c.execute(text("SELECT count(*) FROM pg_tables WHERE schemaname='public'")).scalar_one() == 0
+                  c.execute(text("REVOKE CREATE ON SCHEMA public FROM PUBLIC"))
+                  c.execute(text(f"GRANT USAGE, CREATE ON SCHEMA public TO {role}"))
+                  c.execute(text("CREATE TABLE public._test_environment_guard (id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id=1), run_id TEXT NOT NULL, environment_tag TEXT NOT NULL, provisioned_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"))
+                  c.execute(text(f"REVOKE ALL ON public._test_environment_guard FROM PUBLIC, {role}"))
+                  c.execute(text(f"GRANT SELECT ON public._test_environment_guard TO {role}"))
+                  c.execute(text("INSERT INTO public._test_environment_guard(id,run_id,environment_tag) VALUES (1,:run,:tag)"), {"run":os.environ["CI_MARKER"]+"-"+key,"tag":"github_actions_ci_"+key})
               engine.dispose()
+          print("Three isolated databases, six cross-CONNECT denials and role checks: OK")
           PY
 
-      - name: Run isolated schema migration tests
+      - name: Apply and verify Alembic heads - test
+        env:
+          TEST_DB_EXPECTED_HOST: "127.0.0.1"
+          TEST_DB_EXPECTED_PORT: "5432"
+          TEST_DB_EXPECTED_NAME: "metricasg_ci_test"
+          TEST_DB_EXPECTED_USER: "metricasg_ci_tester"
+          TEST_DB_RUN_ID: "ci-${{ github.run_id }}-${{ github.run_attempt }}-test"
+          DATABASE_URL: "postgresql://metricasg_ci_tester:ci_tester_test_only@127.0.0.1:5432/metricasg_ci_test"
+          TEST_DATABASE_URL: "postgresql://metricasg_ci_tester:ci_tester_test_only@127.0.0.1:5432/metricasg_ci_test"
         run: |
-          python -m pytest -ra -x --strict-markers -m migration tests/test_company_relationship_migration.py
-
-      - name: Apply database migrations
-        run: alembic upgrade head
-
-      - name: Verify database migration result
-        run: |
+          alembic upgrade head
           python - <<'PY'
           import os
-
           from sqlalchemy import text
           from alembic.config import Config
           from alembic.script import ScriptDirectory
-
-          from tests.postgres_test_guard import (
-              create_guarded_engine,
-              verify_engine_identity,
-          )
-
-          engine = create_guarded_engine(
-              os.environ["TEST_DATABASE_URL"]
-          )
-
+          from tests.postgres_test_guard import create_guarded_engine, verify_engine_identity
+          engine = create_guarded_engine(os.environ["TEST_DATABASE_URL"])
           try:
               verify_engine_identity(engine)
-
-              expected = sorted(
-                  ScriptDirectory.from_config(
-                      Config("alembic.ini")
-                  ).get_heads()
-              )
-
-              with engine.connect() as connection:
-                  actual = sorted(
-                      connection.execute(text(
-                          "SELECT version_num "
-                          "FROM public.alembic_version"
-                      )).scalars().all()
-                  )
-
-                  assert actual == expected
-
-              print("Alembic heads:", ",".join(actual))
-              print("CI migration validation: OK")
-
+              with engine.connect() as c:
+                  assert sorted(c.execute(text("SELECT version_num FROM public.alembic_version")).scalars()) == sorted(ScriptDirectory.from_config(Config("alembic.ini")).get_heads())
           finally:
               engine.dispose()
           PY
 
-      - name: Run HU-069 security unit tests
+      - name: Apply and verify Alembic heads - concurrency
+        env:
+          TEST_DB_EXPECTED_HOST: "127.0.0.1"
+          TEST_DB_EXPECTED_PORT: "5432"
+          TEST_DB_EXPECTED_NAME: "metricasg_ci_concurrency"
+          TEST_DB_EXPECTED_USER: "metricasg_ci_concurrent"
+          TEST_DB_RUN_ID: "ci-${{ github.run_id }}-${{ github.run_attempt }}-concurrency"
+          DATABASE_URL: "postgresql://metricasg_ci_concurrent:ci_concurrent_test_only@127.0.0.1:5432/metricasg_ci_concurrency"
+          TEST_DATABASE_URL: "postgresql://metricasg_ci_concurrent:ci_concurrent_test_only@127.0.0.1:5432/metricasg_ci_concurrency"
+          ESTAB_A_TEST_DB: "metricasg_ci_concurrency"
         run: |
-          python -m pytest --noconftest -q tests/test_hu069_auth_security_unit.py
+          alembic upgrade head
+          python - <<'PY'
+          import os
+          from sqlalchemy import text
+          from alembic.config import Config
+          from alembic.script import ScriptDirectory
+          from tests.postgres_test_guard import create_guarded_engine, verify_engine_identity
+          engine = create_guarded_engine(os.environ["TEST_DATABASE_URL"])
+          try:
+              verify_engine_identity(engine)
+              with engine.connect() as c:
+                  assert sorted(c.execute(text("SELECT version_num FROM public.alembic_version")).scalars()) == sorted(ScriptDirectory.from_config(Config("alembic.ini")).get_heads())
+          finally:
+              engine.dispose()
+          PY
 
-      - name: Run PostgreSQL guard unit tests
+      - name: Snapshot regression schema before migrations
+        env:
+          PG_CONTAINER: "${{ job.services.postgres.id }}"
         run: |
-          python -m pytest --noconftest -q tests/test_postgres_test_guard_unit.py
+          docker exec "$PG_CONTAINER" pg_dump -U metricasg_ci_admin -d metricasg_ci_test --schema-only --no-comments | sed -E '/^\\(un)?restrict[[:space:]]/d' > "$RUNNER_TEMP/reg-schema-before.sql"
+          docker exec "$PG_CONTAINER" psql -U metricasg_ci_admin -d metricasg_ci_test -At -v ON_ERROR_STOP=1 -c 'SELECT * FROM public._test_environment_guard ORDER BY id; SELECT version_num FROM public.alembic_version ORDER BY version_num;' >> "$RUNNER_TEMP/reg-schema-before.sql"
 
-      - name: Run HU-070 audit and seed unit tests
+      - name: Run migration
+        env:
+          MIGRATION_DB_EXPECTED_HOST: "127.0.0.1"
+          MIGRATION_DB_EXPECTED_PORT: "5432"
+          MIGRATION_DB_EXPECTED_NAME: "metricasg_ci_migration"
+          MIGRATION_DB_EXPECTED_USER: "metricasg_ci_migrator"
+          MIGRATION_DB_RUN_ID: "ci-${{ github.run_id }}-${{ github.run_attempt }}-migration"
+          DATABASE_URL: "postgresql://disabled:disabled@127.0.0.1:1/disabled_test_db"
+          MIGRATION_DATABASE_URL: "postgresql://metricasg_ci_migrator:ci_migrator_test_only@127.0.0.1:5432/metricasg_ci_migration"
         run: |
-          python -m pytest --noconftest -q tests/test_hu070_audit_and_seed_unit.py
+          python -m pytest --noconftest -ra -x --strict-markers -m migration tests/test_company_relationship_migration.py tests/test_if12_52_dp_benchmarking.py --junitxml="$RUNNER_TEMP/migration.xml"
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          root = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], "migration.xml")).getroot()
+          cases = root.findall(".//testcase")
+          assert len(cases) == 4, len(cases)
+          assert not any(c.find(tag) is not None for c in cases for tag in ("failure", "error", "skipped"))
+          print("migration: 4 passed")
+          PY
 
-      - name: Run backend regression tests
+      - name: Verify regression schema unchanged
+        env:
+          PG_CONTAINER: "${{ job.services.postgres.id }}"
         run: |
-          python -m pytest -ra -m "not migration" \
-            --ignore=tests/test_hu069_auth_security_unit.py \
-            --ignore=tests/test_postgres_test_guard_unit.py \
-            --ignore=tests/test_hu070_audit_and_seed_unit.py
+          docker exec "$PG_CONTAINER" pg_dump -U metricasg_ci_admin -d metricasg_ci_test --schema-only --no-comments | sed -E '/^\\(un)?restrict[[:space:]]/d' > "$RUNNER_TEMP/reg-schema-after.sql"
+          docker exec "$PG_CONTAINER" psql -U metricasg_ci_admin -d metricasg_ci_test -At -v ON_ERROR_STOP=1 -c 'SELECT * FROM public._test_environment_guard ORDER BY id; SELECT version_num FROM public.alembic_version ORDER BY version_num;' >> "$RUNNER_TEMP/reg-schema-after.sql"
+          cmp "$RUNNER_TEMP/reg-schema-before.sql" "$RUNNER_TEMP/reg-schema-after.sql"
+
+      - name: Run unit
+        env:
+          DATABASE_URL: "postgresql://disabled:disabled@127.0.0.1:1/disabled_test_db"
+        run: |
+          python -m pytest --noconftest -ra tests/test_jwt_pyjwt_security_unit.py tests/test_hu069_auth_security_unit.py tests/test_postgres_test_guard_unit.py tests/test_hu070_audit_and_seed_unit.py --junitxml="$RUNNER_TEMP/unit.xml"
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          root = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], "unit.xml")).getroot()
+          cases = root.findall(".//testcase")
+          assert len(cases) == 167, len(cases)
+          assert not any(c.find(tag) is not None for c in cases for tag in ("failure", "error", "skipped"))
+          print("unit: 167 passed")
+          PY
+
+      - name: Run regression
+        env:
+          TEST_DB_EXPECTED_HOST: "127.0.0.1"
+          TEST_DB_EXPECTED_PORT: "5432"
+          TEST_DB_EXPECTED_NAME: "metricasg_ci_test"
+          TEST_DB_EXPECTED_USER: "metricasg_ci_tester"
+          TEST_DB_RUN_ID: "ci-${{ github.run_id }}-${{ github.run_attempt }}-test"
+          DATABASE_URL: "postgresql://metricasg_ci_tester:ci_tester_test_only@127.0.0.1:5432/metricasg_ci_test"
+          TEST_DATABASE_URL: "postgresql://metricasg_ci_tester:ci_tester_test_only@127.0.0.1:5432/metricasg_ci_test"
+        run: |
+          python -m pytest -ra -m "not migration" --ignore=tests/test_jwt_pyjwt_security_unit.py --ignore=tests/test_hu069_auth_security_unit.py --ignore=tests/test_postgres_test_guard_unit.py --ignore=tests/test_hu070_audit_and_seed_unit.py --ignore=tests/test_auth_session_concurrency.py --ignore=tests/test_prod05_ai_concurrency.py --deselect=tests/test_if12_52_dp_benchmarking.py::test_if12_52_concurrent_publish_different_cohorts_respects_atomic_global_budget --junitxml="$RUNNER_TEMP/regression.xml"
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          root = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], "regression.xml")).getroot()
+          cases = root.findall(".//testcase")
+          assert len(cases) == 2019, len(cases)
+          assert not any(c.find(tag) is not None for c in cases for tag in ("failure", "error", "skipped"))
+          print("regression: 2019 passed")
+          PY
+
+      - name: Run concurrency
+        env:
+          TEST_DB_EXPECTED_HOST: "127.0.0.1"
+          TEST_DB_EXPECTED_PORT: "5432"
+          TEST_DB_EXPECTED_NAME: "metricasg_ci_concurrency"
+          TEST_DB_EXPECTED_USER: "metricasg_ci_concurrent"
+          TEST_DB_RUN_ID: "ci-${{ github.run_id }}-${{ github.run_attempt }}-concurrency"
+          DATABASE_URL: "postgresql://metricasg_ci_concurrent:ci_concurrent_test_only@127.0.0.1:5432/metricasg_ci_concurrency"
+          TEST_DATABASE_URL: "postgresql://metricasg_ci_concurrent:ci_concurrent_test_only@127.0.0.1:5432/metricasg_ci_concurrency"
+          ESTAB_A_TEST_DB: "metricasg_ci_concurrency"
+        run: |
+          python -m pytest -ra tests/test_auth_session_concurrency.py tests/test_prod05_ai_concurrency.py tests/test_if12_52_dp_benchmarking.py::test_if12_52_concurrent_publish_different_cohorts_respects_atomic_global_budget --junitxml="$RUNNER_TEMP/concurrency.xml"
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          root = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], "concurrency.xml")).getroot()
+          cases = root.findall(".//testcase")
+          assert len(cases) == 16, len(cases)
+          assert not any(c.find(tag) is not None for c in cases for tag in ("failure", "error", "skipped"))
+          print("concurrency: 16 passed")
+          PY

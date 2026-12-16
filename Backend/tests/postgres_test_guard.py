@@ -38,6 +38,15 @@ REQUIRED_TEST_ENV_VARS: tuple[str, ...] = (
     "TEST_DB_RUN_ID",
 )
 
+REQUIRED_MIGRATION_ENV_VARS: tuple[str, ...] = (
+    "MIGRATION_DATABASE_URL",
+    "MIGRATION_DB_EXPECTED_HOST",
+    "MIGRATION_DB_EXPECTED_PORT",
+    "MIGRATION_DB_EXPECTED_NAME",
+    "MIGRATION_DB_EXPECTED_USER",
+    "MIGRATION_DB_RUN_ID",
+)
+
 FORBIDDEN_PG_OVERRIDE_ENV_VARS: tuple[str, ...] = (
     "PGHOST",
     "PGHOSTADDR",
@@ -540,3 +549,219 @@ def create_guarded_derived_engine(
         derived_engine.dispose()
         raise
     return derived_engine
+
+
+def _assert_migration_isolated_from_general_db(
+    migration_url: URL,
+    migration_config: ExpectedTestDatabaseConfig,
+    resolved_env: Mapping[str, str],
+) -> None:
+    """Ensure migration target DB and role are strictly distinct from general DB."""
+    general_name = (resolved_env.get("TEST_DB_EXPECTED_NAME") or "").strip()
+    general_user = (resolved_env.get("TEST_DB_EXPECTED_USER") or "").strip()
+
+    if general_name and general_name == migration_config.expected_name:
+        raise PostgresTestGuardError(
+            "MIGRATION_DB_EXPECTED_NAME must differ from TEST_DB_EXPECTED_NAME"
+        )
+    if general_user and general_user == migration_config.expected_user:
+        raise PostgresTestGuardError(
+            "MIGRATION_DB_EXPECTED_USER must differ from TEST_DB_EXPECTED_USER"
+        )
+
+    for key in ("DATABASE_URL", "TEST_DATABASE_URL"):
+        raw_general = (resolved_env.get(key) or "").strip()
+        if not raw_general:
+            continue
+        try:
+            general_url = make_url(raw_general)
+        except (ArgumentError, ValueError, TypeError):
+            continue
+        if (general_url.database or "").strip() == migration_config.expected_name:
+            raise PostgresTestGuardError(
+                f"MIGRATION_DATABASE_URL must not target the same database as {key}"
+            )
+        if (general_url.username or "").strip() == migration_config.expected_user:
+            raise PostgresTestGuardError(
+                f"MIGRATION_DATABASE_URL must not use the same role as {key}"
+            )
+        if (
+            (general_url.host or "").strip().lower(),
+            general_url.port,
+            general_url.database,
+        ) == (
+            (migration_url.host or "").strip().lower(),
+            migration_url.port,
+            migration_url.database,
+        ):
+            raise PostgresTestGuardError(
+                f"MIGRATION_DATABASE_URL must not match {key}"
+            )
+
+
+def load_expected_migration_config(
+    env: Mapping[str, str] | None = None,
+) -> ExpectedTestDatabaseConfig:
+    """Validate explicit configuration for the isolated migration test database."""
+    resolved_env = _resolve_env(env)
+
+    present_pg_overrides = [
+        key for key in FORBIDDEN_PG_OVERRIDE_ENV_VARS if key in resolved_env
+    ]
+    if present_pg_overrides:
+        raise PostgresTestGuardError(
+            "Forbidden libpq PG* override variables present in environment: "
+            f"{', '.join(present_pg_overrides)}"
+        )
+
+    values = {
+        key: _require_non_empty(resolved_env, key)
+        for key in REQUIRED_MIGRATION_ENV_VARS
+    }
+
+    expected_host = _validate_tcp_host(
+        values["MIGRATION_DB_EXPECTED_HOST"], "MIGRATION_DB_EXPECTED_HOST"
+    )
+    try:
+        expected_port = int(values["MIGRATION_DB_EXPECTED_PORT"])
+    except ValueError as exc:
+        raise PostgresTestGuardError(
+            "MIGRATION_DB_EXPECTED_PORT must be a valid integer"
+        ) from exc
+
+    if not (1 <= expected_port <= 65535):
+        raise PostgresTestGuardError(
+            "MIGRATION_DB_EXPECTED_PORT must be between 1 and 65535"
+        )
+
+    expected_name = _validate_database_name(
+        values["MIGRATION_DB_EXPECTED_NAME"], "MIGRATION_DB_EXPECTED_NAME"
+    )
+    expected_user = values["MIGRATION_DB_EXPECTED_USER"]
+
+    config = ExpectedTestDatabaseConfig(
+        database_url=values["MIGRATION_DATABASE_URL"],
+        test_database_url=values["MIGRATION_DATABASE_URL"],
+        expected_host=expected_host,
+        expected_port=expected_port,
+        expected_name=expected_name,
+        expected_user=expected_user,
+        run_id=values["MIGRATION_DB_RUN_ID"],
+    )
+
+    migration_url = _parse_and_validate_url(
+        config.test_database_url,
+        source="MIGRATION_DATABASE_URL",
+        config=config,
+    )
+    _assert_migration_isolated_from_general_db(
+        migration_url, config, resolved_env
+    )
+    return config
+
+
+def validate_migration_environment(
+    env: Mapping[str, str] | None = None,
+) -> ExpectedTestDatabaseConfig:
+    """Validate isolated migration DB configuration before DDL operations."""
+    return load_expected_migration_config(env=env)
+
+
+def assert_authorized_migration_database(
+    db_or_connection: Connection | Session,
+    env: Mapping[str, str] | None = None,
+) -> tuple[str, str, str]:
+    """Verify live PostgreSQL migration DB, role, TCP transport, and marker."""
+    config = load_expected_migration_config(env=env)
+
+    identity_row = db_or_connection.execute(
+        text("SELECT current_database(), current_user, inet_server_port()")
+    ).one()
+    current_db, current_user, server_port = identity_row
+
+    _validate_database_name(current_db, "current_database()")
+    if current_db != config.expected_name:
+        raise PostgresTestGuardError(
+            f"Connected database '{current_db}' does not match "
+            f"MIGRATION_DB_EXPECTED_NAME '{config.expected_name}'"
+        )
+    if current_user != config.expected_user:
+        raise PostgresTestGuardError(
+            f"Connected user '{current_user}' does not match "
+            f"MIGRATION_DB_EXPECTED_USER '{config.expected_user}'"
+        )
+    if server_port is None or server_port != config.expected_port:
+        raise PostgresTestGuardError(
+            "Connected PostgreSQL TCP port does not match expected migration port"
+        )
+
+    try:
+        marker_row = db_or_connection.execute(
+            text(
+                f"SELECT run_id, environment_tag FROM {GUARD_MARKER_TABLE} WHERE id = 1"
+            )
+        ).one_or_none()
+    except SQLAlchemyError as exc:
+        raise PostgresTestGuardError(
+            f"Missing or unreadable {GUARD_MARKER_TABLE} on migration database"
+        ) from exc
+
+    if marker_row is None or marker_row[0] != config.run_id:
+        raise PostgresTestGuardError(
+            f"PostgreSQL run marker in {GUARD_MARKER_TABLE} does not match "
+            "MIGRATION_DB_RUN_ID"
+        )
+    if "migration" not in str(marker_row[1]).lower():
+        raise PostgresTestGuardError(
+            f"PostgreSQL environment_tag '{marker_row[1]}' is not authorized "
+            "for migration tests"
+        )
+
+    return current_db, current_user, marker_row[0]
+
+
+def verify_migration_engine_identity(
+    engine: Engine,
+    env: Mapping[str, str] | None = None,
+) -> tuple[str, str, str]:
+    """Verify static URL target and live identity of a migration engine."""
+    config = load_expected_migration_config(env=env)
+    _parse_and_validate_url(
+        engine.url,
+        source="migration_engine.url",
+        config=config,
+    )
+    with engine.connect() as connection:
+        return assert_authorized_migration_database(connection, env=env)
+
+
+def create_guarded_migration_engine(
+    url: str | URL,
+    *,
+    env: Mapping[str, str] | None = None,
+    **create_engine_kwargs: Any,
+) -> Engine:
+    """Create a SQLAlchemy engine only after validating the migration target."""
+    config = load_expected_migration_config(env=env)
+    validated_url = _parse_and_validate_url(
+        url,
+        source="create_guarded_migration_engine.url",
+        config=config,
+    )
+    _validate_engine_kwargs(create_engine_kwargs)
+    engine = create_engine(validated_url, **create_engine_kwargs)
+    try:
+        verify_migration_engine_identity(engine, env=env)
+    except Exception:
+        engine.dispose()
+        raise
+    return engine
+
+
+def assert_migration_marker_selected(markexpr: str | None) -> None:
+    """Require @pytest.mark.migration tests to run only with `-m migration`."""
+    normalized = (markexpr or "").strip()
+    if normalized != "migration":
+        raise PostgresTestGuardError(
+            "Tests marked @pytest.mark.migration must run exclusively with -m migration"
+        )
