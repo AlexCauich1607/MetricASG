@@ -125,7 +125,7 @@ class ImprovementActionService:
 
         if indicator is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Indicator does not belong to evaluation methodology",
             )
 
@@ -140,7 +140,7 @@ class ImprovementActionService:
 
         if response is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Indicator has no saved response in this evaluation",
             )
 
@@ -308,7 +308,7 @@ class ImprovementActionService:
 
             if not changes:
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail="At least one field must be provided",
                 )
 
@@ -327,7 +327,7 @@ class ImprovementActionService:
                 for field in required_fields
             ):
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail="Required fields cannot be null",
                 )
 

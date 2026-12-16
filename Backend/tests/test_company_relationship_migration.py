@@ -7,14 +7,11 @@ from alembic.script import ScriptDirectory
 import pytest
 from sqlalchemy import inspect, text
 
-from app.core.config import settings
 from app.core.roles import UserRole
 from tests.postgres_test_guard import (
-    assert_app_settings_match_test_target,
-    create_guarded_engine,
-    validate_test_environment,
-    verify_engine_identity,
-
+    create_guarded_migration_engine,
+    validate_migration_environment,
+    verify_migration_engine_identity,
 )
 
 
@@ -31,13 +28,12 @@ def _make_alembic_config(database_url: str) -> Config:
 
 
 def _get_guarded_migration_context():
-    test_cfg = validate_test_environment()
-    assert_app_settings_match_test_target(settings.database_url)
-    # create_guarded_engine validates the authorized target.
-    engine = create_guarded_engine(test_cfg.test_database_url)
-    verify_engine_identity(engine)
-    alembic_cfg = _make_alembic_config(test_cfg.test_database_url)
-    assert alembic_cfg.get_main_option("sqlalchemy.url") == settings.database_url
+    mig_cfg = validate_migration_environment()
+    # create_guarded_migration_engine validates the isolated migration target.
+    engine = create_guarded_migration_engine(mig_cfg.test_database_url)
+    verify_migration_engine_identity(engine)
+    alembic_cfg = _make_alembic_config(mig_cfg.test_database_url)
+    assert alembic_cfg.get_main_option("sqlalchemy.url") == mig_cfg.test_database_url
     return engine, alembic_cfg
 
 
@@ -71,7 +67,7 @@ def test_migration_clean_install_from_base_empty_schema():
         assert _current_alembic_version(engine) == "d1e2f3a4b5c6"
         assert not inspect(engine).has_table("company_relationships")
         assert inspect(engine).has_table("_test_environment_guard")
-        verify_engine_identity(engine)
+        verify_migration_engine_identity(engine)
     finally:
         engine.dispose()
 

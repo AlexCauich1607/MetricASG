@@ -8,9 +8,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
 from tests.postgres_test_guard import (
+    PostgresTestGuardError,
     assert_app_settings_match_test_target,
+    assert_migration_marker_selected,
     create_guarded_engine,
     install_connection_guard,
+    validate_migration_environment,
     validate_test_environment,
     verify_engine_identity,
 )
@@ -101,3 +104,9 @@ def independent_db_connections():
     with engine.connect() as first_connection:
         with engine.connect() as second_connection:
             yield first_connection, second_connection
+
+
+def pytest_runtest_setup(item):
+    if item.get_closest_marker("migration") is not None:
+        assert_migration_marker_selected(item.config.getoption("-m"))
+        validate_migration_environment()

@@ -46,7 +46,7 @@ class CompanyMembershipService:
 
                 if sector is None:
                     raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                         detail="Company sector not found",
                     )
 
@@ -55,7 +55,7 @@ class CompanyMembershipService:
 
                 if company_size is None:
                     raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                         detail="Company size not found",
                     )
 
@@ -141,7 +141,7 @@ class CompanyMembershipService:
 
             if not changes:
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail="At least one field must be provided",
                 )
 
@@ -150,7 +150,7 @@ class CompanyMembershipService:
 
                 if name is None or not name.strip():
                     raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                         detail="Company name cannot be empty",
                     )
 
@@ -161,7 +161,7 @@ class CompanyMembershipService:
 
                 if sector is None:
                     raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                         detail="Company sector not found",
                     )
 
@@ -170,7 +170,7 @@ class CompanyMembershipService:
 
                 if company_size is None:
                     raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                         detail="Company size not found",
                     )
 

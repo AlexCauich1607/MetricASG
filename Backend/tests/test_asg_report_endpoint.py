@@ -4,7 +4,7 @@ from uuid import uuid4
 from unittest.mock import Mock
 
 import pytest
-from jose import jwt
+import jwt
 from sqlalchemy import event
 
 from app.core.config import settings

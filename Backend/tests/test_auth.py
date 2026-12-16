@@ -1,4 +1,4 @@
-from jose import jwt
+import jwt
 from fastapi import HTTPException
 from app.core.config import settings
 from app.models.refresh_session_model import RefreshSession

@@ -55,7 +55,7 @@ class AIRecommendationValidationService:
             )
 
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Invalid AI recommendation response",
             ) from None
 
@@ -93,7 +93,7 @@ class AIRecommendationValidationService:
             )
 
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Invalid AI recommendation response",
             ) from None
 
@@ -106,7 +106,7 @@ class AIRecommendationValidationService:
             )
 
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Invalid AI recommendation response",
             ) from None
 
@@ -130,7 +130,7 @@ class AIRecommendationValidationService:
 
             if gap_key not in allowed_gaps:
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail=(
                         "AI recommendation does not match "
                         "an authorized evaluation gap"
@@ -147,7 +147,7 @@ class AIRecommendationValidationService:
 
             if recommendation_key in seen_recommendations:
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail="Duplicate AI recommendation",
                 )
 
@@ -156,7 +156,7 @@ class AIRecommendationValidationService:
 
         if not context.gaps and response.recommendations:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=(
                     "AI recommendations require "
                     "registered evaluation gaps"

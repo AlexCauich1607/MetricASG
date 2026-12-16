@@ -6,7 +6,7 @@ import base64
 import json
 
 import pytest
-from jose import jwt
+import jwt
 
 from app.core.roles import UserRole
 from app.models.refresh_session_model import RefreshSession
@@ -176,8 +176,8 @@ def test_rotated_refresh_preserves_purpose_and_new_identifier(
     replacement = result.cookies.get("refresh_token")
     assert bool(replacement)
 
-    original_claims = jwt.get_unverified_claims(original)
-    new_claims = jwt.get_unverified_claims(replacement)
+    original_claims = jwt.decode(original, options={"verify_signature": False})
+    new_claims = jwt.decode(replacement, options={"verify_signature": False})
 
     correct_purpose = new_claims.get("token_use") == "refresh"
     new_identifier = new_claims["jti"] != original_claims["jti"]
@@ -203,8 +203,8 @@ def test_refresh_uses_current_database_role(api, db_session, user):
 
     assert bool(refresh)
 
-    access_claims = jwt.get_unverified_claims(access)
-    refresh_claims = jwt.get_unverified_claims(refresh)
+    access_claims = jwt.decode(access, options={"verify_signature": False})
+    refresh_claims = jwt.decode(refresh, options={"verify_signature": False})
 
     access_role_ok = access_claims.get("role") == user.role
     refresh_role_ok = refresh_claims.get("role") == user.role

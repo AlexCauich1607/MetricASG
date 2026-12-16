@@ -1,43 +1,79 @@
 services:
   db:
-    image: postgres:15
+    image: postgres:15@sha256:868b5ee219026c0f34c99d696d4494ccb3705cf1a18bed1e0b9de64d9c011ccd
     restart: always
     mem_limit: 512m
     cpus: 1.5
     env_file:
-      - ../.env
-    ports:
-      - "5432:5432"
+      - path: ../.env
+        required: false
+    networks:
+      - db_private
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   api:
-    build: .
-    container_name: asg_metrics_api
+    build:
+      context: .
+      target: runtime
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000
     mem_limit: 768m
     cpus: 2.0
-
+    networks:
+      - app_net
+      - db_private
     volumes:
       - evidence_data:/data/evidences
     env_file:
-      - ../.env
-    ports:
-      - "8000:8000"
+      - path: ../.env
+        required: false
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
   reminder_scheduler:
-    build: .
+    build:
+      context: .
+      target: runtime
     command: python -u -m app.commands.run_reminder_scheduler
     restart: unless-stopped
+    stop_grace_period: 15s
     mem_limit: 256m
     cpus: 0.5
-
+    networks:
+      - app_net
+      - db_private
     env_file:
-      - ../.env
-
+      - path: ../.env
+        required: false
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.commands.run_reminder_scheduler", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+networks:
+  app_net:
+    driver: bridge
+  db_private:
+    driver: bridge
+    internal: true
 
 volumes:
   postgres_data:

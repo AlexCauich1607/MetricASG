@@ -25,11 +25,15 @@ from tests.postgres_test_guard import (  # noqa: E402
     REQUIRED_TEST_ENV_VARS,
     PostgresTestGuardError,
     assert_app_settings_match_test_target,
+    assert_authorized_migration_database,
     assert_authorized_test_database,
     create_guarded_derived_engine,
     create_guarded_engine,
+    create_guarded_migration_engine,
+    validate_migration_environment,
     validate_test_environment,
     verify_engine_target,
+    verify_migration_engine_identity,
 )
 
 
@@ -487,3 +491,94 @@ def test_hardening_preserves_existing_ai_schema_options():
             "options": "-csearch_path=test_ai_review_abcdef"
         }
     })
+
+
+def _valid_migration_env(**overrides: str) -> dict[str, str]:
+    mig_url = (
+        "postgresql://isolated_migrator:synthetic_pass@"
+        "127.0.0.1:55432/synthetic_isolated_migration"
+    )
+    env = _valid_env()
+    env.update({
+        "MIGRATION_DATABASE_URL": mig_url,
+        "MIGRATION_DB_EXPECTED_HOST": "127.0.0.1",
+        "MIGRATION_DB_EXPECTED_PORT": "55432",
+        "MIGRATION_DB_EXPECTED_NAME": "synthetic_isolated_migration",
+        "MIGRATION_DB_EXPECTED_USER": "isolated_migrator",
+        "MIGRATION_DB_RUN_ID": "run-mig-001",
+    })
+    env.update(overrides)
+    return env
+
+
+def test_migration_guard_rejects_missing_configuration():
+    env = _valid_env()
+    with pytest.raises(PostgresTestGuardError, match="MIGRATION_DATABASE_URL"):
+        validate_migration_environment(env)
+
+
+def test_migration_guard_rejects_same_db_as_general_db():
+    same_url = (
+        "postgresql://isolated_migrator:synthetic_pass@"
+        "127.0.0.1:55432/synthetic_isolated_db"
+    )
+    env = _valid_migration_env(
+        MIGRATION_DATABASE_URL=same_url,
+        MIGRATION_DB_EXPECTED_NAME="synthetic_isolated_db",
+    )
+    with pytest.raises(PostgresTestGuardError, match="TEST_DB_EXPECTED_NAME"):
+        validate_migration_environment(env)
+
+
+def test_migration_guard_rejects_same_role_as_general_db():
+    same_role_url = (
+        "postgresql://isolated_tester:synthetic_pass@"
+        "127.0.0.1:55432/synthetic_isolated_migration"
+    )
+    env = _valid_migration_env(
+        MIGRATION_DATABASE_URL=same_role_url,
+        MIGRATION_DB_EXPECTED_USER="isolated_tester",
+    )
+    with pytest.raises(PostgresTestGuardError, match="TEST_DB_EXPECTED_USER"):
+        validate_migration_environment(env)
+
+
+@pytest.mark.parametrize("protected_db", sorted(PROTECTED_DATABASE_NAMES))
+def test_migration_guard_rejects_protected_or_unauthorized_targets(protected_db):
+    bad_url = (
+        f"postgresql://isolated_migrator:synthetic_pass@"
+        f"127.0.0.1:55432/{protected_db}"
+    )
+    env = _valid_migration_env(
+        MIGRATION_DATABASE_URL=bad_url,
+        MIGRATION_DB_EXPECTED_NAME=protected_db,
+    )
+    with pytest.raises(PostgresTestGuardError, match="protected database"):
+        validate_migration_environment(env)
+
+
+def test_migration_guard_rejects_non_migration_environment_tag():
+    env = _valid_migration_env()
+    conn = MagicMock()
+    conn.execute.side_effect = [
+        SimpleNamespace(
+            one=lambda: ("synthetic_isolated_migration", "isolated_migrator", 55432)
+        ),
+        SimpleNamespace(
+            one_or_none=lambda: ("run-mig-001", "github_actions_ci")
+        ),
+    ]
+    with pytest.raises(PostgresTestGuardError, match="not authorized for migration"):
+        assert_authorized_migration_database(conn, env=env)
+
+
+def test_conftest_migration_marker_guard_rejects_wrong_marker():
+    from tests.postgres_test_guard import assert_migration_marker_selected
+
+    with pytest.raises(PostgresTestGuardError, match="-m migration"):
+        assert_migration_marker_selected("not migration")
+
+    with pytest.raises(PostgresTestGuardError, match="-m migration"):
+        assert_migration_marker_selected("")
+
+    assert_migration_marker_selected("migration")

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from jose import jwt
+import jwt
 
 from app.core.roles import UserRole
 from app.models.auth_session_model import AuthSession
@@ -59,8 +59,8 @@ def admin_user(db_session):
 # ============================================================ A. Login y SID
 def test_login_issues_valid_sid_and_links_refresh_session(api, db_session, user):
     access, refresh = _login(api, user)
-    access_claims = jwt.get_unverified_claims(access)
-    refresh_claims = jwt.get_unverified_claims(refresh)
+    access_claims = jwt.decode(access, options={"verify_signature": False})
+    refresh_claims = jwt.decode(refresh, options={"verify_signature": False})
 
     sid = access_claims.get("sid")
     assert isinstance(sid, str) and len(sid) == 36
@@ -84,8 +84,8 @@ def test_two_logins_create_independent_sids(api, db_session, user):
     access_1, _ = _login(api, user)
     access_2, _ = _login(api, user)
 
-    sid_1 = jwt.get_unverified_claims(access_1)["sid"]
-    sid_2 = jwt.get_unverified_claims(access_2)["sid"]
+    sid_1 = jwt.decode(access_1, options={"verify_signature": False})["sid"]
+    sid_2 = jwt.decode(access_2, options={"verify_signature": False})["sid"]
 
     assert sid_1 != sid_2
     assert (
@@ -99,8 +99,8 @@ def test_two_logins_create_independent_sids(api, db_session, user):
 # ============================================================ B. Refresh
 def test_refresh_preserves_sid_rotates_jti_and_keeps_prior_access_valid(api, user):
     access_1, refresh_1 = _login(api, user)
-    sid_1 = jwt.get_unverified_claims(access_1)["sid"]
-    jti_1 = jwt.get_unverified_claims(refresh_1)["jti"]
+    sid_1 = jwt.decode(access_1, options={"verify_signature": False})["sid"]
+    jti_1 = jwt.decode(refresh_1, options={"verify_signature": False})["jti"]
 
     res = _refresh(api, refresh_1)
     assert res.status_code == 200
@@ -109,8 +109,8 @@ def test_refresh_preserves_sid_rotates_jti_and_keeps_prior_access_valid(api, use
     refresh_2 = res.cookies.get("refresh_token")
     assert refresh_2
 
-    sid_2 = jwt.get_unverified_claims(access_2)["sid"]
-    jti_2 = jwt.get_unverified_claims(refresh_2)["jti"]
+    sid_2 = jwt.decode(access_2, options={"verify_signature": False})["sid"]
+    jti_2 = jwt.decode(refresh_2, options={"verify_signature": False})["jti"]
 
     assert sid_2 == sid_1
     assert jti_2 != jti_1
@@ -123,7 +123,7 @@ def test_refresh_rejects_revoked_logical_session_without_reactivation(
     api, db_session, user
 ):
     _, refresh = _login(api, user)
-    jti = jwt.get_unverified_claims(refresh)["jti"]
+    jti = jwt.decode(refresh, options={"verify_signature": False})["jti"]
     rs = db_session.query(RefreshSession).filter_by(jti=jti).first()
     auth_session = db_session.get(AuthSession, rs.auth_session_id)
     auth_session.revoked_at = datetime.utcnow()
@@ -152,7 +152,7 @@ def test_access_jwt_with_nonexistent_sid_rejected(api, user):
 
 def test_access_jwt_with_revoked_sid_rejected(api, db_session, user):
     access, _ = _login(api, user)
-    sid = jwt.get_unverified_claims(access)["sid"]
+    sid = jwt.decode(access, options={"verify_signature": False})["sid"]
     auth_session = db_session.query(AuthSession).filter_by(sid=sid).first()
     auth_session.revoked_at = datetime.utcnow()
     db_session.flush()
@@ -162,7 +162,7 @@ def test_access_jwt_with_revoked_sid_rejected(api, db_session, user):
 
 def test_access_jwt_with_other_users_sid_rejected(api, user, other_user):
     other_access, _ = _login(api, other_user)
-    other_sid = jwt.get_unverified_claims(other_access)["sid"]
+    other_sid = jwt.decode(other_access, options={"verify_signature": False})["sid"]
 
     forged = _craft({
         "id": str(user.id),
@@ -194,7 +194,7 @@ def test_deactivated_user_revokes_sessions_and_prevents_resurrection(
 
 def test_expired_or_wrong_purpose_access_jwt_rejected(api, user):
     access, _ = _login(api, user)
-    sid = jwt.get_unverified_claims(access)["sid"]
+    sid = jwt.decode(access, options={"verify_signature": False})["sid"]
 
     expired = _craft({
         "id": str(user.id),
@@ -285,7 +285,7 @@ def test_logout_with_valid_access_revokes_rotated_refresh_and_sid(api, user):
 def test_logout_with_expired_access_is_idempotent_and_does_not_revoke_other_sessions(api, user):
     access_1, _ = _login(api, user)
     access_2, refresh_2 = _login(api, user)
-    sid_1 = jwt.get_unverified_claims(access_1)["sid"]
+    sid_1 = jwt.decode(access_1, options={"verify_signature": False})["sid"]
 
     expired = _craft({
         "id": str(user.id),
@@ -302,7 +302,7 @@ def test_logout_with_expired_access_is_idempotent_and_does_not_revoke_other_sess
 
 def test_logout_with_other_users_sid_cannot_revoke_victim_session(api, user, other_user):
     victim_access, victim_refresh = _login(api, user)
-    victim_sid = jwt.get_unverified_claims(victim_access)["sid"]
+    victim_sid = jwt.decode(victim_access, options={"verify_signature": False})["sid"]
 
     forged_other = _craft({
         "id": str(other_user.id),

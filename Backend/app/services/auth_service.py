@@ -2,9 +2,8 @@ from datetime import datetime, timedelta
 
 from fastapi import HTTPException, Response, Request
 from sqlalchemy.orm import Session
-from passlib.context import CryptContext
 from uuid import UUID, uuid4
-from jose import jwt
+import jwt
 from passlib.hash import argon2
 
 from app.core.config import settings
@@ -19,8 +18,6 @@ from app.core.roles import UserRole
 from app.services.account_membership_lock import lock_account_membership_changes
 from app.services.audit_service import AuditService
 from app.services.token_service import decode_token_for_use
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # Precomputed once at module load with standard Argon2id cost parameters
 # to avoid timing differences when a login email does not exist.

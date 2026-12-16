@@ -44,9 +44,16 @@ if config.config_file_name is not None and config.attributes.get("configure_logg
 target_metadata = Base.metadata
 
 
+def _resolve_target_url() -> str:
+    configured = config.get_main_option("sqlalchemy.url")
+    if configured and configured.strip():
+        return configured.strip()
+    return settings.database_url
+
+
 def run_migrations_offline() -> None:
     context.configure(
-        url=settings.database_url,
+        url=_resolve_target_url(),
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -59,7 +66,7 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     connectable = create_engine(
-        settings.database_url,
+        _resolve_target_url(),
         poolclass=pool.NullPool,
     )
 

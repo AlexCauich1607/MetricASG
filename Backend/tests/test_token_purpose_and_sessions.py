@@ -26,7 +26,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from jose import jwt
+import jwt
 
 from app.core.config import settings
 from app.core.roles import UserRole
@@ -141,13 +141,13 @@ def _db_refresh_session(db, user, *, revoked=False, expired=False):
 # ============================================================ SEC-04 (finalidad)
 def test_sec04_login_access_token_carries_token_use_access(api, user):
     access, _ = _login(api, user)
-    claims = jwt.get_unverified_claims(access)
+    claims = jwt.decode(access, options={"verify_signature": False})
     assert claims.get("token_use") == "access", f"claims present: {sorted(claims)}"
 
 
 def test_sec04_login_refresh_token_carries_token_use_refresh_and_jti(api, user):
     _, refresh = _login(api, user)
-    claims = jwt.get_unverified_claims(refresh)
+    claims = jwt.decode(refresh, options={"verify_signature": False})
     assert claims.get("token_use") == "refresh", f"claims present: {sorted(claims)}"
     assert claims.get("jti"), "refresh token without jti"
 
@@ -241,7 +241,7 @@ def test_sec04_refreshed_access_token_carries_token_use_access(api, user):
     _, refresh = _login(api, user)
     r = _refresh(api, refresh)
     assert r.status_code == 200
-    assert jwt.get_unverified_claims(r.json()["token"]).get("token_use") == "access"
+    assert jwt.decode(r.json()["token"], options={"verify_signature": False}).get("token_use") == "access"
 
 
 # ============================================================ SEC-05 (password)
