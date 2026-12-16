@@ -12,7 +12,10 @@ import { of, Subject, throwError } from 'rxjs';
 
 import { UserNavbarComponent } from './user-navbar.component';
 import { NotificationService } from '../../../services/notification.service';
-import { ReevaluationNotification } from '../../../models/notification';
+import {
+  NOTIFICATION_EVENT_TYPES,
+  NotificationCenterItem
+} from '../../../models/notification';
 import { CompanyContextService } from '../../../services/company-context.service';
 
 import { MatDialog } from '@angular/material/dialog';
@@ -34,28 +37,50 @@ describe('UserNavbarComponent', () => {
   let dialogClosed$: Subject<any>;
   let authService: jasmine.SpyObj<AuthService>;
 
-  const mockNotifications: ReevaluationNotification[] = [
+  const mockNotifications: NotificationCenterItem[] = [
     {
       id: 1,
-      target_date: '2027-05-05',
-      reminder_type: 'FIRST',
-      created_at: '2027-04-05T09:00:00'
+      event_type: 'REEVALUATION_REMINDER',
+      channel: 'IN_APP',
+      status: 'SENT',
+      title: 'Próxima evaluación ASG',
+      message: 'Faltan 30 días para tu próxima evaluación.',
+      company_id: 3,
+      resource_type: 'evaluation',
+      resource_id: null,
+      created_at: '2027-04-05T09:00:00Z',
+      read_at: null
     },
     {
       id: 2,
-      target_date: '2027-05-05',
-      reminder_type: 'SECOND',
-      created_at: '2027-04-28T09:00:00'
+      event_type: 'IMPROVEMENT_ACTION_DUE',
+      channel: 'IN_APP',
+      status: 'SENT',
+      title: 'Acción próxima a vencer',
+      message: 'La acción vence en 3 días.',
+      company_id: 3,
+      resource_type: 'evaluation',
+      resource_id: 12,
+      created_at: '2027-04-28T09:00:00Z',
+      read_at: null
     },
     {
       id: 3,
-      target_date: '2027-05-05',
-      reminder_type: 'DUE',
-      created_at: '2027-05-05T09:00:00'
+      event_type: 'COMPANY_INVITATION_CREATED',
+      channel: 'IN_APP',
+      status: 'SENT',
+      title: 'Invitación empresarial',
+      message: 'Tienes una nueva invitación.',
+      company_id: null,
+      resource_type: 'company_invitation',
+      resource_id: 5,
+      created_at: '2027-05-05T09:00:00Z',
+      read_at: '2027-05-05T10:00:00Z'
     }
   ];
 
   beforeEach(async () => {
+    SessionService.establishSession({ token: 'memory-jwt', id: 1, role: 'user' });
 
     authService = jasmine.createSpyObj<AuthService>(
       'AuthService',
@@ -68,11 +93,33 @@ describe('UserNavbarComponent', () => {
 
     notificationService = jasmine.createSpyObj<NotificationService>(
       'NotificationService',
-      ['getMyNotifications']
+      [
+        'getNotificationCenter',
+        'getUnreadCount',
+        'markAsRead',
+        'getMyEventPreferences',
+        'updateMyEventPreference'
+      ]
     );
 
-    notificationService.getMyNotifications.and.returnValue(
-      of([])
+    notificationService.getNotificationCenter.and.returnValue(of([]));
+    notificationService.getUnreadCount.and.returnValue(of({ unread_count: 0 }));
+    notificationService.markAsRead.and.returnValue(
+      of({ ...mockNotifications[0], read_at: '2027-04-05T10:00:00Z' })
+    );
+    notificationService.getMyEventPreferences.and.returnValue(
+      of(NOTIFICATION_EVENT_TYPES.map(event_type => ({
+        event_type,
+        in_app_enabled: true,
+        email_enabled: true
+      })))
+    );
+    notificationService.updateMyEventPreference.and.returnValue(
+      of({
+        event_type: 'REEVALUATION_REMINDER',
+        in_app_enabled: false,
+        email_enabled: true
+      })
     );
     companyContext = jasmine.createSpyObj<CompanyContextService>(
       'CompanyContextService',
@@ -423,59 +470,235 @@ describe('UserNavbarComponent', () => {
     }));
   });
 
-  it('should load notifications on initialization', () => {
-    notificationService.getMyNotifications.and.returnValue(
-      of(mockNotifications)
-    );
+  it('should load notification center and unread count on initialization', () => {
+    notificationService.getNotificationCenter.and.returnValue(of(mockNotifications));
+    notificationService.getUnreadCount.and.returnValue(of({ unread_count: 14 }));
 
     fixture.detectChanges();
 
-    expect(notificationService.getMyNotifications)
-      .toHaveBeenCalledTimes(1);
-
+    expect(notificationService.getNotificationCenter).toHaveBeenCalledWith(10, 0);
+    expect(notificationService.getUnreadCount).toHaveBeenCalledTimes(1);
     expect(component.notifications.length).toBe(3);
+    expect(component.unreadCount).toBe(14);
     expect(component.notificationsError).toBeFalse();
   });
 
   it('should display an empty state', () => {
     fixture.detectChanges();
 
-    const element: HTMLElement =
-      fixture.nativeElement;
-
-    expect(element.textContent)
-      .toContain('No tienes recordatorios por el momento.');
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.textContent).toContain('No tienes notificaciones por el momento.');
   });
 
-  it('should display notification messages', () => {
-    notificationService.getMyNotifications.and.returnValue(
-      of(mockNotifications)
+  it('should display notification titles, messages, and read/unread state', () => {
+    notificationService.getNotificationCenter.and.returnValue(of(mockNotifications));
+    notificationService.getUnreadCount.and.returnValue(of({ unread_count: 2 }));
+
+    fixture.detectChanges();
+
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.textContent).toContain('Próxima evaluación ASG');
+    expect(element.textContent).toContain('Faltan 30 días');
+    expect(element.textContent).toContain('Acción próxima a vencer');
+    expect(element.textContent).toContain('Marcar como leída');
+    expect(element.textContent).toContain('Leída');
+  });
+
+  it('should mark individual notification as read and update unread count coherently', () => {
+    notificationService.getNotificationCenter.and.returnValue(of(mockNotifications));
+    notificationService.getUnreadCount.and.returnValues(
+      of({ unread_count: 2 }),
+      of({ unread_count: 1 })
+    );
+    notificationService.markAsRead.and.returnValue(
+      of({ ...mockNotifications[0], read_at: '2027-04-05T10:00:00Z' })
+    );
+
+    fixture.detectChanges();
+    component.markNotificationAsRead(component.notifications[0]);
+
+    expect(notificationService.markAsRead).toHaveBeenCalledOnceWith(1);
+    expect(component.notifications[0].read_at).toBe('2027-04-05T10:00:00Z');
+    expect(component.unreadCount).toBe(1);
+  });
+
+  it('should refresh on open and paginate notification center', () => {
+    const fullPage = Array.from({ length: 10 }, (_, idx) => ({
+      ...mockNotifications[0],
+      id: idx + 1
+    }));
+    notificationService.getNotificationCenter.and.returnValue(of(fullPage));
+
+    fixture.detectChanges();
+    expect(component.hasNextPage).toBeTrue();
+
+    component.goToNotificationPage(2);
+    expect(notificationService.getNotificationCenter).toHaveBeenCalledWith(10, 10);
+
+    component.onNotificationsOpened();
+    expect(notificationService.getNotificationCenter).toHaveBeenCalledWith(10, 10);
+    expect(notificationService.getUnreadCount).toHaveBeenCalled();
+  });
+
+  it('should load and update the 5 backend event preferences', () => {
+    fixture.detectChanges();
+    component.togglePreferencesView();
+
+    expect(notificationService.getMyEventPreferences).toHaveBeenCalledTimes(1);
+    expect(component.eventPreferences.length).toBe(5);
+
+    component.toggleEventPreference(component.eventPreferences[0], 'in_app_enabled');
+    expect(notificationService.updateMyEventPreference).toHaveBeenCalledWith(
+      'REEVALUATION_REMINDER',
+      { in_app_enabled: false, email_enabled: true }
+    );
+  });
+
+  it('should navigate only to authorized internal routes', () => {
+    const router = TestBed.inject(Router);
+    const navSpy = spyOn(router, 'navigateByUrl');
+    (companyContext.memberships as any).set([
+      {
+        membership_id: 10,
+        company_id: 3,
+        company_name: 'Empresa A',
+        role: CompanyRole.COMPANY_ADMIN,
+        joined_at: '2026-11-09T10:00:00'
+      }
+    ]);
+    (companyContext.selectedCompanyId as any).set(3);
+
+    fixture.detectChanges();
+
+    component.onNotificationSelect(mockNotifications[1]);
+    expect(navSpy).toHaveBeenCalledWith('/user/improvement/plan/12');
+
+    navSpy.calls.reset();
+    component.onNotificationSelect({
+      ...mockNotifications[1],
+      company_id: 999
+    });
+    expect(navSpy).toHaveBeenCalledWith('/user/home');
+
+    navSpy.calls.reset();
+    component.onNotificationSelect({
+      ...mockNotifications[0],
+      event_type: 'UNKNOWN_EXTERNAL_TYPE'
+    });
+    expect(navSpy).not.toHaveBeenCalled();
+  });
+
+  it('should ignore stale responses after session change or logout', () => {
+    const pendingCenter = new Subject<NotificationCenterItem[]>();
+    notificationService.getNotificationCenter.and.returnValue(pendingCenter.asObservable());
+
+    fixture.detectChanges();
+    expect(component.notificationsLoading).toBeTrue();
+
+    SessionService.logout();
+    pendingCenter.next(mockNotifications);
+    pendingCenter.complete();
+
+    expect(component.notifications).toEqual([]);
+    expect(component.unreadCount).toBe(0);
+  });
+
+  it('should not let an earlier GET overwrite a newer PATCH read state or unread count', () => {
+    const staleCenterGet$ = new Subject<NotificationCenterItem[]>();
+    const staleUnreadGet$ = new Subject<{ unread_count: number }>();
+    const patch$ = new Subject<NotificationCenterItem>();
+    const freshUnreadGet$ = new Subject<{ unread_count: number }>();
+
+    notificationService.getNotificationCenter.and.returnValues(
+      of(mockNotifications),
+      staleCenterGet$.asObservable()
+    );
+    notificationService.getUnreadCount.and.returnValues(
+      of({ unread_count: 2 }),
+      staleUnreadGet$.asObservable(),
+      freshUnreadGet$.asObservable()
+    );
+    notificationService.markAsRead.and.returnValue(patch$.asObservable());
+
+    fixture.detectChanges();
+    component.loadNotifications();
+    component.loadUnreadCount();
+
+    component.markNotificationAsRead(component.notifications[0]);
+    patch$.next({ ...mockNotifications[0], read_at: '2027-04-05T10:00:00Z' });
+    patch$.complete();
+
+    // Deliver stale GET responses that started before PATCH completed.
+    staleCenterGet$.next(mockNotifications);
+    staleCenterGet$.complete();
+    staleUnreadGet$.next({ unread_count: 2 });
+    staleUnreadGet$.complete();
+
+    expect(component.notifications[0].read_at).toBe('2027-04-05T10:00:00Z');
+    expect(component.unreadCount).toBe(1);
+
+    freshUnreadGet$.next({ unread_count: 1 });
+    freshUnreadGet$.complete();
+    expect(component.unreadCount).toBe(1);
+  });
+
+  it('should keep unread count coherent across two concurrent individual mark-as-read calls', () => {
+    const patch1$ = new Subject<NotificationCenterItem>();
+    const patch2$ = new Subject<NotificationCenterItem>();
+    const finalUnread$ = new Subject<{ unread_count: number }>();
+
+    notificationService.getNotificationCenter.and.returnValue(of(mockNotifications));
+    notificationService.getUnreadCount.and.returnValues(
+      of({ unread_count: 2 }),
+      finalUnread$.asObservable()
+    );
+    notificationService.markAsRead.and.returnValues(
+      patch1$.asObservable(),
+      patch2$.asObservable()
     );
 
     fixture.detectChanges();
 
-    const element: HTMLElement =
-      fixture.nativeElement;
+    component.markNotificationAsRead(component.notifications[0]);
+    component.markNotificationAsRead(component.notifications[1]);
 
-    expect(element.textContent)
-      .toContain('Faltan 30 días');
+    patch2$.next({ ...mockNotifications[1], read_at: '2027-04-28T10:00:00Z' });
+    patch2$.complete();
+    expect(component.unreadCount).toBe(1);
 
-    expect(element.textContent)
-      .toContain('Faltan 7 días');
+    patch1$.next({ ...mockNotifications[0], read_at: '2027-04-05T10:00:00Z' });
+    patch1$.complete();
+    expect(component.unreadCount).toBe(0);
 
-    expect(element.textContent)
-      .toContain('Hoy corresponde realizar');
+    finalUnread$.next({ unread_count: 0 });
+    finalUnread$.complete();
+    expect(component.unreadCount).toBe(0);
+    expect(component.markingIds.size).toBe(0);
   });
 
-  it('should format the evaluation date', () => {
-    fixture.detectChanges();
+  it('should prevent pending callbacks from mutating state after account switch', () => {
+    const patch$ = new Subject<NotificationCenterItem>();
+    notificationService.getNotificationCenter.and.returnValue(of(mockNotifications));
+    notificationService.getUnreadCount.and.returnValue(of({ unread_count: 2 }));
+    notificationService.markAsRead.and.returnValue(patch$.asObservable());
 
-    expect(component.formatReminderDate('2027-05-05'))
-      .toBe('05/05/2027');
+    fixture.detectChanges();
+    component.markNotificationAsRead(component.notifications[0]);
+    expect(component.markingIds.has(1)).toBeTrue();
+
+    // Switch to a different authenticated session.
+    SessionService.establishSession({ token: 'other-jwt', id: 99, role: 'user' });
+    component.unreadCount = 5;
+    component.markingIds.clear();
+
+    patch$.next({ ...mockNotifications[0], read_at: '2027-04-05T10:00:00Z' });
+    patch$.complete();
+
+    expect(component.unreadCount).toBe(5);
   });
 
   it('should handle notification loading errors', () => {
-    notificationService.getMyNotifications.and.returnValue(
+    notificationService.getNotificationCenter.and.returnValue(
       throwError(() => new Error('Network error'))
     );
 
@@ -484,21 +707,17 @@ describe('UserNavbarComponent', () => {
     expect(component.notificationsError).toBeTrue();
     expect(component.notifications).toEqual([]);
 
-    const element: HTMLElement =
-      fixture.nativeElement;
-
-    expect(element.textContent)
-      .toContain('No se pudieron cargar los recordatorios.');
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.textContent).toContain('No se pudieron cargar las notificaciones.');
   });
 
   it('should retry after a failed request', () => {
-    notificationService.getMyNotifications.and.returnValues(
+    notificationService.getNotificationCenter.and.returnValues(
       throwError(() => new Error('Network error')),
       of(mockNotifications)
     );
 
     fixture.detectChanges();
-
     expect(component.notificationsError).toBeTrue();
 
     component.loadNotifications();
@@ -506,45 +725,34 @@ describe('UserNavbarComponent', () => {
 
     expect(component.notificationsError).toBeFalse();
     expect(component.notifications.length).toBe(3);
-
-    expect(notificationService.getMyNotifications)
-      .toHaveBeenCalledTimes(2);
+    expect(notificationService.getNotificationCenter).toHaveBeenCalledTimes(2);
   });
 
   it('should display loading state while request is pending', () => {
-    const pendingRequest =
-      new Subject<ReevaluationNotification[]>();
+    const pendingRequest = new Subject<NotificationCenterItem[]>();
 
-    notificationService.getMyNotifications.and.returnValue(
+    notificationService.getNotificationCenter.and.returnValue(
       pendingRequest.asObservable()
     );
 
     fixture.detectChanges();
-
     expect(component.notificationsLoading).toBeTrue();
 
-    const element: HTMLElement =
-      fixture.nativeElement;
-
-    expect(element.textContent)
-      .toContain('Cargando recordatorios...');
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.textContent).toContain('Cargando notificaciones...');
 
     pendingRequest.next(mockNotifications);
     pendingRequest.complete();
 
     fixture.detectChanges();
-
     expect(component.notificationsLoading).toBeFalse();
   });
 
   it('should load company memberships on initialization', () => {
     fixture.detectChanges();
 
-    expect(companyContext.loadMemberships)
-      .toHaveBeenCalledTimes(1);
-
-    expect(notificationService.getMyNotifications)
-      .toHaveBeenCalledTimes(1);
+    expect(companyContext.loadMemberships).toHaveBeenCalledTimes(1);
+    expect(notificationService.getNotificationCenter).toHaveBeenCalledTimes(1);
   });
 
   it('should display memberships and allow changing the selected company', () => {

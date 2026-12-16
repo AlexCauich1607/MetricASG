@@ -162,71 +162,30 @@
 
         }
 
-        <!-- Recordatorios de reevaluación -->
+        <!-- Centro de notificaciones -->
         <li class="nav-item dropdown mx-2 notification-dropdown">
-          <button type="button" class="nav-link notification-trigger d-flex align-items-center justify-content-center"
-            data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
-            aria-label="Ver recordatorios de evaluación" (click)="loadNotifications()">
-            <i class="bi bi-bell fs-5"></i>
-            <span class="d-xl-none notification-mobile-label">
-              Notificaciones
-            </span>
-            @if (notifications.length > 0) {
-            <span class="notification-indicator"></span>
-            }
-          </button>
-
-          <div class="dropdown-menu dropdown-menu-end notification-menu">
-            <div class="notification-header nav-dropdown__header">
-              <i class="bi bi-bell" aria-hidden="true"></i>
-              <span>Notificaciones</span>
-            </div>
-
-            <div class="notification-content">
-              @if (notificationsLoading) {
-              <div class="notification-state">
-                <span class="spinner-border spinner-border-sm me-2"></span>
-                Cargando recordatorios...
-              </div>
-              } @else if (notificationsError) {
-              <div class="notification-state text-danger">
-                No se pudieron cargar los recordatorios.
-              </div>
-
-              <button type="button" class="btn btn-sm btn-outline-secondary mx-3 mb-3" (click)="loadNotifications()">
-                Reintentar
-              </button>
-              } @else if (notifications.length === 0) {
-              <div class="notification-state">
-                <i class="bi bi-bell-slash d-block fs-4 mb-2"></i>
-                No tienes recordatorios por el momento.
-              </div>
-              } @else {
-              @for (notification of notifications; track notification.id) {
-              <div class="notification-item">
-                <div class="notification-item-icon">
-                  <i class="bi bi-calendar-event"></i>
-                </div>
-
-                <div class="notification-item-body">
-                  <div class="fw-semibold">
-                    {{ getReminderTitle(notification.reminder_type) }}
-                  </div>
-
-                  <p class="mb-1">
-                    {{ getReminderMessage(notification) }}
-                  </p>
-
-                  <small class="text-muted">
-                    Fecha de evaluación:
-                    {{ formatReminderDate(notification.target_date) }}
-                  </small>
-                </div>
-              </div>
-              }
-              }
-            </div>
-          </div>
+          <app-notification-menu
+            [notifications]="notifications"
+            [notificationsLoading]="notificationsLoading"
+            [notificationsError]="notificationsError"
+            [unreadCount]="unreadCount"
+            [currentPage]="currentPage"
+            [hasNextPage]="hasNextPage"
+            [markingIds]="markingIds"
+            [showPreferences]="showPreferences"
+            [eventPreferences]="eventPreferences"
+            [preferencesLoading]="preferencesLoading"
+            [preferencesError]="preferencesError"
+            [savingPreferenceTypes]="savingPreferenceTypes"
+            (opened)="onNotificationsOpened()"
+            (togglePreferences)="togglePreferencesView()"
+            (reloadNotifications)="loadNotifications($event)"
+            (pageChange)="goToNotificationPage($event)"
+            (notificationSelected)="onNotificationSelect($event)"
+            (markReadRequested)="markNotificationAsRead($event.notification, $event.event)"
+            (reloadPreferences)="loadEventPreferences()"
+            (preferenceToggled)="toggleEventPreference($event.pref, $event.channel)">
+          </app-notification-menu>
         </li>
 
         <li class="nav-item dropdown mx-2">

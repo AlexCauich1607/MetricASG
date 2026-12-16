@@ -1,0 +1,149 @@
+<button type="button" class="nav-link notification-trigger d-flex align-items-center justify-content-center"
+  data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+  [attr.aria-label]="unreadCount > 0 ? 'Notificaciones (' + unreadCount + ' sin leer)' : 'Notificaciones'"
+  (click)="opened.emit()">
+  <i class="bi bi-bell fs-5" aria-hidden="true"></i>
+  <span class="d-xl-none notification-mobile-label">
+    Notificaciones
+  </span>
+  @if (unreadCount > 0) {
+  <span class="notification-badge" aria-hidden="true">
+    {{ unreadCount > 99 ? '99+' : unreadCount }}
+  </span>
+  }
+</button>
+
+<div class="dropdown-menu dropdown-menu-end notification-menu">
+  <div class="notification-header nav-dropdown__header">
+    <i class="bi" [class]="showPreferences ? 'bi-sliders' : 'bi-bell'" aria-hidden="true"></i>
+    <span>{{ showPreferences ? 'Preferencias' : 'Notificaciones' }}</span>
+    <button type="button" class="btn btn-sm btn-link ms-auto p-0 notification-pref-toggle"
+      [attr.aria-label]="showPreferences ? 'Volver a notificaciones' : 'Configurar preferencias de notificación'"
+      [title]="showPreferences ? 'Volver a notificaciones' : 'Preferencias de notificación'"
+      (click)="togglePreferences.emit()">
+      <i class="bi" [class]="showPreferences ? 'bi-arrow-left' : 'bi-gear'" aria-hidden="true"></i>
+    </button>
+  </div>
+
+  @if (showPreferences) {
+  <div class="notification-content notification-preferences">
+    @if (preferencesLoading) {
+    <div class="notification-state" role="status">
+      <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+      Cargando preferencias...
+    </div>
+    } @else if (preferencesError && eventPreferences.length === 0) {
+    <div class="notification-state text-danger" role="alert">
+      No se pudieron cargar las preferencias.
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary mx-3 mb-3"
+      (click)="reloadPreferences.emit()">
+      Reintentar
+    </button>
+    } @else {
+    @if (preferencesError) {
+    <div class="px-3 pt-2 text-danger small" role="alert">
+      No se pudo actualizar la preferencia. Intenta nuevamente.
+    </div>
+    }
+    @for (pref of eventPreferences; track pref.event_type) {
+    <div class="notification-pref-item">
+      <div class="notification-pref-title">{{ getEventTypeLabel(pref.event_type) }}</div>
+      <div class="notification-pref-toggles">
+        <label class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox"
+            [checked]="pref.in_app_enabled"
+            [disabled]="savingPreferenceTypes.has(pref.event_type)"
+            (change)="preferenceToggled.emit({ pref, channel: 'in_app_enabled' })" />
+          <span class="form-check-label small">En app</span>
+        </label>
+        <label class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox"
+            [checked]="pref.email_enabled"
+            [disabled]="savingPreferenceTypes.has(pref.event_type)"
+            (change)="preferenceToggled.emit({ pref, channel: 'email_enabled' })" />
+          <span class="form-check-label small">Correo</span>
+        </label>
+      </div>
+    </div>
+    }
+    }
+  </div>
+  } @else {
+  <div class="notification-content">
+    @if (notificationsLoading) {
+    <div class="notification-state" role="status">
+      <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+      Cargando notificaciones...
+    </div>
+    } @else if (notificationsError) {
+    <div class="notification-state text-danger" role="alert">
+      No se pudieron cargar las notificaciones.
+    </div>
+
+    <button type="button" class="btn btn-sm btn-outline-secondary mx-3 mb-3"
+      (click)="reloadNotifications.emit(currentPage)">
+      Reintentar
+    </button>
+    } @else if (notifications.length === 0) {
+    <div class="notification-state" role="status">
+      <i class="bi bi-bell-slash d-block fs-4 mb-2" aria-hidden="true"></i>
+      No tienes notificaciones por el momento.
+    </div>
+    } @else {
+    @for (notification of notifications; track notification.id) {
+    <div class="notification-item"
+      [class.notification-item--unread]="notification.read_at === null">
+      <div class="notification-item-icon" aria-hidden="true">
+        <i class="bi" [class]="getNotificationIcon(notification.event_type)"></i>
+      </div>
+
+      <div class="notification-item-body">
+        <button type="button" class="notification-item-link"
+          (click)="notificationSelected.emit(notification)">
+          <span class="fw-semibold d-block">
+            {{ notification.title }}
+          </span>
+          <span class="notification-item-message d-block">
+            {{ notification.message }}
+          </span>
+        </button>
+
+        <div class="notification-item-meta">
+          <small class="text-muted">
+            {{ formatNotificationDate(notification.created_at) }}
+          </small>
+          @if (notification.read_at === null) {
+          <button type="button" class="btn btn-link btn-sm p-0 notification-mark-read"
+            [disabled]="markingIds.has(notification.id)"
+            [attr.aria-label]="'Marcar como leída: ' + notification.title"
+            (click)="markReadRequested.emit({ notification, event: $event })">
+            {{ markingIds.has(notification.id) ? 'Marcando...' : 'Marcar como leída' }}
+          </button>
+          } @else {
+          <span class="notification-read-label">Leída</span>
+          }
+        </div>
+      </div>
+    </div>
+    }
+    }
+  </div>
+
+  @if (!notificationsLoading && !notificationsError && (currentPage > 1 || hasNextPage)) {
+  <div class="notification-pagination" aria-label="Paginación de notificaciones">
+    <button type="button" class="btn btn-sm btn-outline-secondary"
+      [disabled]="currentPage <= 1"
+      (click)="pageChange.emit(currentPage - 1)">
+      Anterior
+    </button>
+    <span class="small text-muted">Página {{ currentPage }}</span>
+    <button type="button" class="btn btn-sm btn-outline-secondary"
+      [disabled]="!hasNextPage"
+      (click)="pageChange.emit(currentPage + 1)">
+      Siguiente
+    </button>
+  </div>
+  }
+  }
+</div>

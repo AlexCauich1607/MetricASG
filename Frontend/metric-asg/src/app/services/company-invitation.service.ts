@@ -1,13 +1,15 @@
 
 import { Injectable } from '@angular/core';
 import { apiUrl } from '../core/config/api-origin';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 import {
     CompanyInvitation,
     CompanyInvitationCreate,
-    CompanyInvitationAccept
+    CompanyInvitationAccept,
+    CompanyInvitationListQuery,
+    CompanyInvitationListResponse
 } from '../models/company_invitation';
 
 @Injectable({
@@ -42,6 +44,32 @@ export class CompanyInvitationService {
         return this.http.post<CompanyInvitation>(
             `${this.apiUrl}/${invitationId}/resend`,
             {}
+        );
+    }
+
+    revokeInvitation(
+        invitationId: number,
+        reason: string
+    ): Observable<CompanyInvitation> {
+        return this.http.post<CompanyInvitation>(
+            `${this.apiUrl}/${invitationId}/revoke`,
+            { reason }
+        );
+    }
+
+    listCompanyInvitations(
+        companyId: number,
+        query?: CompanyInvitationListQuery
+    ): Observable<CompanyInvitationListResponse> {
+        let params = new HttpParams();
+        if (query) {
+            if (query.limit !== undefined) params = params.set('limit', String(query.limit));
+            if (query.offset !== undefined) params = params.set('offset', String(query.offset));
+            if (query.status !== undefined) params = params.set('status', query.status);
+        }
+        return this.http.get<CompanyInvitationListResponse>(
+            `${this.apiUrl}/company/${companyId}`,
+            { params }
         );
     }
 }

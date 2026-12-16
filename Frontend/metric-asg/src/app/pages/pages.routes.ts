@@ -84,6 +84,13 @@ export const pagesRoutes: Routes = [
       },
 
       {
+        path: 'companies',
+        loadComponent: () =>
+          import('./admin/companies/admin-companies.component')
+            .then(m => m.AdminCompaniesComponent)
+      },
+
+      {
         path: 'company',
         loadComponent: () =>
           import('./admin/company/company.component')

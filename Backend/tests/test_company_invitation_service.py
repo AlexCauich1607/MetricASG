@@ -686,14 +686,15 @@ def test_accept_invitation_rejects_invalid_requests(
     assert audit_events == []
 
 
-def test_create_and_send_invitation_success(db_session):
+def test_create_and_send_invitation_success(db_session, monkeypatch):
+    from app.core.config import settings
+    from app.models.email_outbox_model import EmailOutbox, EmailOutboxStatus
+
     data = create_invitation_data(db_session)
     service = CompanyInvitationService()
+    monkeypatch.setattr(settings, "smtp_enabled", True)
 
     with patch.object(
-        CompanyInvitationEmailService,
-        "ensure_available",
-    ) as mock_ensure_available, patch.object(
         CompanyInvitationEmailService,
         "send",
     ) as mock_send:
@@ -705,11 +706,11 @@ def test_create_and_send_invitation_success(db_session):
             email=data["recipient"].email,
         )
 
-    mock_ensure_available.assert_called_once()
     mock_send.assert_called_once()
 
     assert isinstance(invitation, CompanyInvitation)
     assert invitation.status == CompanyInvitationStatus.PENDING
+    assert invitation.delivery_status == "SENT"
     assert invitation.email == data["recipient"].email
 
     send_kwargs = mock_send.call_args.kwargs
@@ -733,78 +734,73 @@ def test_create_and_send_invitation_success(db_session):
     assert stored_invitation is not None
     assert stored_invitation.status == CompanyInvitationStatus.PENDING
 
+    outbox = (
+        db_session.query(EmailOutbox)
+        .filter(EmailOutbox.entity_id == invitation.id)
+        .one()
+    )
+    assert outbox.status == EmailOutboxStatus.SENT
+    assert outbox.encrypted_payload is None
 
-def test_create_and_send_invitation_rejects_disabled_smtp(
+
+def test_create_and_send_invitation_schedules_retry_when_smtp_disabled(
     db_session,
+    monkeypatch,
 ):
+    from app.core.config import settings
+    from app.models.email_outbox_model import EmailOutbox, EmailOutboxStatus
+
     data = create_invitation_data(db_session)
     service = CompanyInvitationService()
+    monkeypatch.setattr(settings, "smtp_enabled", False)
 
     with patch.object(
         CompanyInvitationEmailService,
-        "ensure_available",
-        side_effect=RuntimeError("SMTP is disabled"),
-    ), patch.object(
-        CompanyInvitationEmailService,
         "send",
     ) as mock_send:
-
-        with pytest.raises(
-            RuntimeError,
-            match="SMTP is disabled",
-        ):
-            service.create_and_send_invitation(
-                db=db_session,
-                company_id=data["company"].id,
-                invited_by_user_id=data["inviter"].id,
-                email=data["recipient"].email,
-            )
-
+        invitation = service.create_and_send_invitation(
+            db=db_session,
+            company_id=data["company"].id,
+            invited_by_user_id=data["inviter"].id,
+            email=data["recipient"].email,
+        )
         mock_send.assert_not_called()
 
-    invitations = (
-        db_session.query(CompanyInvitation)
-        .filter(
-            CompanyInvitation.company_id == data["company"].id,
-            CompanyInvitation.email == data["recipient"].email,
-        )
-        .all()
+    assert invitation.status == CompanyInvitationStatus.PENDING
+    assert invitation.delivery_status == "PENDING"
+    outbox = (
+        db_session.query(EmailOutbox)
+        .filter(EmailOutbox.entity_id == invitation.id)
+        .one()
     )
-
-    assert invitations == []
+    assert outbox.status == EmailOutboxStatus.PENDING
 
 
 def test_create_and_send_invitation_handles_email_failure(
     db_session,
+    monkeypatch,
 ):
+    from app.core.config import settings
+    from app.services.smtp_transport import SmtpTransientError
+
     data = create_invitation_data(db_session)
     service = CompanyInvitationService()
+    monkeypatch.setattr(settings, "smtp_enabled", True)
 
     with patch.object(
         CompanyInvitationEmailService,
-        "ensure_available",
-    ), patch.object(
-        CompanyInvitationEmailService,
         "send",
-        side_effect=OSError("SMTP connection failed"),
+        side_effect=SmtpTransientError("SMTP connection failed"),
     ) as mock_send:
-
-        with pytest.raises(HTTPException) as exc:
-            service.create_and_send_invitation(
-                db=db_session,
-                company_id=data["company"].id,
-                invited_by_user_id=data["inviter"].id,
-                email=data["recipient"].email,
-            )
-
+        invitation = service.create_and_send_invitation(
+            db=db_session,
+            company_id=data["company"].id,
+            invited_by_user_id=data["inviter"].id,
+            email=data["recipient"].email,
+        )
         mock_send.assert_called_once()
 
-    assert exc.value.status_code == 503
-    assert exc.value.detail == (
-        "Invitation was created, but email "
-        "delivery could not be completed"
-    )
-
+    assert invitation.delivery_status == "RETRY_PENDING"
     db_session.expire_all()
 
     invitations = (
@@ -836,9 +832,13 @@ def test_create_and_send_invitation_handles_email_failure(
     assert recipient_memberships == []
 
 
-def test_resend_invitation_rotates_token(db_session):
+def test_resend_invitation_rotates_token(db_session, monkeypatch):
+    from app.core.config import settings
+    from app.models.email_outbox_model import EmailOutbox, EmailOutboxStatus
+
     data = create_invitation_data(db_session)
     service = CompanyInvitationService()
+    monkeypatch.setattr(settings, "smtp_enabled", True)
 
     invitation, original_token = service.create_invitation(
         db=db_session,
@@ -854,9 +854,6 @@ def test_resend_invitation_rotates_token(db_session):
 
     with patch.object(
         CompanyInvitationEmailService,
-        "ensure_available",
-    ), patch.object(
-        CompanyInvitationEmailService,
         "send",
     ) as mock_send:
 
@@ -867,6 +864,18 @@ def test_resend_invitation_rotates_token(db_session):
         )
 
     mock_send.assert_called_once()
+    assert resent_invitation.delivery_status == "SENT"
+
+    orders = (
+        db_session.query(EmailOutbox)
+        .filter(EmailOutbox.entity_id == original_id)
+        .order_by(EmailOutbox.delivery_generation.asc())
+        .all()
+    )
+    assert len(orders) == 2
+    assert orders[0].status == EmailOutboxStatus.CANCELLED
+    assert orders[0].encrypted_payload is None
+    assert orders[1].status == EmailOutboxStatus.SENT
 
     new_token = mock_send.call_args.kwargs["token"]
 
@@ -1018,9 +1027,12 @@ def test_resend_invitation_rejects_invalid_requests(
         )
 
 
-def test_resend_invitation_enforces_cooldown(db_session):
+def test_resend_invitation_enforces_cooldown(db_session, monkeypatch):
+    from app.core.config import settings
+
     data = create_invitation_data(db_session)
     service = CompanyInvitationService()
+    monkeypatch.setattr(settings, "smtp_enabled", True)
 
     invitation, _ = service.create_invitation(
         db=db_session,
@@ -1030,9 +1042,6 @@ def test_resend_invitation_enforces_cooldown(db_session):
     )
 
     with patch.object(
-        CompanyInvitationEmailService,
-        "ensure_available",
-    ), patch.object(
         CompanyInvitationEmailService,
         "send",
     ) as mock_send:
@@ -1074,9 +1083,12 @@ def test_resend_invitation_enforces_cooldown(db_session):
     assert invitation.status == CompanyInvitationStatus.PENDING
 
 
-def test_resend_invitation_allowed_after_cooldown(db_session):
+def test_resend_invitation_allowed_after_cooldown(db_session, monkeypatch):
+    from app.core.config import settings
+
     data = create_invitation_data(db_session)
     service = CompanyInvitationService()
+    monkeypatch.setattr(settings, "smtp_enabled", True)
 
     invitation, _ = service.create_invitation(
         db=db_session,
@@ -1086,9 +1098,6 @@ def test_resend_invitation_allowed_after_cooldown(db_session):
     )
 
     with patch.object(
-        CompanyInvitationEmailService,
-        "ensure_available",
-    ), patch.object(
         CompanyInvitationEmailService,
         "send",
     ) as mock_send:
@@ -1143,9 +1152,14 @@ def test_resend_invitation_allowed_after_cooldown(db_session):
     )
 
 
-def test_resend_invitation_handles_email_failure(db_session):
+def test_resend_invitation_handles_email_failure(db_session, monkeypatch):
+    from app.core.config import settings
+    from app.models.email_outbox_model import EmailOutbox, EmailOutboxStatus
+    from app.services.smtp_transport import SmtpTransientError
+
     data = create_invitation_data(db_session)
     service = CompanyInvitationService()
+    monkeypatch.setattr(settings, "smtp_enabled", True)
 
     invitation, original_token = service.create_invitation(
         db=db_session,
@@ -1159,27 +1173,19 @@ def test_resend_invitation_handles_email_failure(db_session):
 
     with patch.object(
         CompanyInvitationEmailService,
-        "ensure_available",
-    ), patch.object(
-        CompanyInvitationEmailService,
         "send",
-        side_effect=OSError("SMTP connection failed"),
+        side_effect=SmtpTransientError("SMTP connection failed"),
     ) as mock_send:
 
-        with pytest.raises(HTTPException) as exc:
-            service.resend_invitation(
-                db=db_session,
-                invitation_id=original_id,
-                requested_by_user_id=data["inviter"].id,
-            )
+        resent = service.resend_invitation(
+            db=db_session,
+            invitation_id=original_id,
+            requested_by_user_id=data["inviter"].id,
+        )
 
         mock_send.assert_called_once()
 
-    assert exc.value.status_code == 503
-    assert exc.value.detail == (
-        "Invitation was updated, but email "
-        "delivery could not be completed"
-    )
+    assert resent.delivery_status == "RETRY_PENDING"
 
     db_session.expire_all()
 
@@ -1199,6 +1205,17 @@ def test_resend_invitation_handles_email_failure(db_session):
         attempted_token
     )
 
+    latest_order = (
+        db_session.query(EmailOutbox)
+        .filter(
+            EmailOutbox.entity_id == original_id,
+            EmailOutbox.delivery_generation == 2,
+        )
+        .one()
+    )
+    assert latest_order.status == EmailOutboxStatus.RETRY_PENDING
+    assert latest_order.encrypted_payload is not None
+
     with pytest.raises(HTTPException) as token_exc:
         service.accept_invitation(
             db=db_session,
@@ -1209,9 +1226,14 @@ def test_resend_invitation_handles_email_failure(db_session):
     assert token_exc.value.status_code == 404
 
 
-def test_resend_invitation_recovers_after_email_failure(db_session):
+def test_resend_invitation_recovers_after_email_failure(db_session, monkeypatch):
+    from app.core.config import settings
+    from app.services.email_outbox_service import EmailOutboxService
+    from app.services.smtp_transport import SmtpTransientError
+
     data = create_invitation_data(db_session)
     service = CompanyInvitationService()
+    monkeypatch.setattr(settings, "smtp_enabled", True)
 
     invitation, original_token = service.create_invitation(
         db=db_session,
@@ -1222,20 +1244,16 @@ def test_resend_invitation_recovers_after_email_failure(db_session):
 
     with patch.object(
         CompanyInvitationEmailService,
-        "ensure_available",
-    ), patch.object(
-        CompanyInvitationEmailService,
         "send",
-        side_effect=OSError("SMTP connection failed"),
+        side_effect=SmtpTransientError("SMTP connection failed"),
     ):
-        with pytest.raises(HTTPException) as exc:
-            service.resend_invitation(
-                db=db_session,
-                invitation_id=invitation.id,
-                requested_by_user_id=data["inviter"].id,
-            )
+        failed_resend = service.resend_invitation(
+            db=db_session,
+            invitation_id=invitation.id,
+            requested_by_user_id=data["inviter"].id,
+        )
 
-    assert exc.value.status_code == 503
+    assert failed_resend.delivery_status == "RETRY_PENDING"
 
     db_session.refresh(invitation)
 
@@ -1243,16 +1261,32 @@ def test_resend_invitation_recovers_after_email_failure(db_session):
 
     assert failed_token_hash != service._hash_token(original_token)
 
-    # Simulamos que han transcurrido más de cinco minutos.
+    # First verify Outbox recovery keeps the SAME token when processed.
+    from app.models.email_outbox_model import EmailOutbox
+
+    pending_order = (
+        db_session.query(EmailOutbox)
+        .filter(
+            EmailOutbox.entity_id == invitation.id,
+            EmailOutbox.delivery_generation == 2,
+        )
+        .one()
+    )
+    pending_order.next_attempt_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    db_session.flush()
+
+    with patch.object(CompanyInvitationEmailService, "send") as mock_retry_send:
+        stats = EmailOutboxService().process_batch(db_session)
+    assert stats["sent"] == 1
+    mock_retry_send.assert_called_once()
+
+    # Simulamos que han transcurrido más de cinco minutos para probar rotación en reenvío explícito.
     invitation.last_resent_at = (
         datetime.now(timezone.utc) - timedelta(minutes=6)
     )
     db_session.commit()
 
     with patch.object(
-        CompanyInvitationEmailService,
-        "ensure_available",
-    ), patch.object(
         CompanyInvitationEmailService,
         "send",
     ) as mock_send:
@@ -1264,6 +1298,7 @@ def test_resend_invitation_recovers_after_email_failure(db_session):
         )
 
     mock_send.assert_called_once()
+    assert recovered_invitation.delivery_status == "SENT"
 
     recovered_token = mock_send.call_args.kwargs["token"]
 
@@ -1573,9 +1608,13 @@ def test_create_invitation_respects_notification_preferences(
 
 def test_resend_invitation_generates_recipient_notification(
     db_session,
+    monkeypatch,
 ):
+    from app.core.config import settings
+
     data = create_invitation_data(db_session)
     service = CompanyInvitationService()
+    monkeypatch.setattr(settings, "smtp_enabled", True)
 
     invitation, _ = service.create_invitation(
         db=db_session,
@@ -1585,9 +1624,6 @@ def test_resend_invitation_generates_recipient_notification(
     )
 
     with patch.object(
-        CompanyInvitationEmailService,
-        "ensure_available",
-    ), patch.object(
         CompanyInvitationEmailService,
         "send",
     ) as mock_send:
@@ -1630,9 +1666,13 @@ def test_resend_invitation_generates_recipient_notification(
 
 def test_resend_invitation_respects_event_preferences(
     db_session,
+    monkeypatch,
 ):
+    from app.core.config import settings
+
     data = create_invitation_data(db_session)
     service = CompanyInvitationService()
+    monkeypatch.setattr(settings, "smtp_enabled", True)
 
     invitation, _ = service.create_invitation(
         db=db_session,
@@ -1652,9 +1692,6 @@ def test_resend_invitation_respects_event_preferences(
     db_session.flush()
 
     with patch.object(
-        CompanyInvitationEmailService,
-        "ensure_available",
-    ), patch.object(
         CompanyInvitationEmailService,
         "send",
     ) as mock_send:
@@ -1678,9 +1715,13 @@ def test_resend_invitation_respects_event_preferences(
 
 def test_multiple_resends_generate_distinct_notifications(
     db_session,
+    monkeypatch,
 ):
+    from app.core.config import settings
+
     data = create_invitation_data(db_session)
     service = CompanyInvitationService()
+    monkeypatch.setattr(settings, "smtp_enabled", True)
 
     invitation, _ = service.create_invitation(
         db=db_session,
@@ -1690,9 +1731,6 @@ def test_multiple_resends_generate_distinct_notifications(
     )
 
     with patch.object(
-        CompanyInvitationEmailService,
-        "ensure_available",
-    ), patch.object(
         CompanyInvitationEmailService,
         "send",
     ) as mock_send:
@@ -1948,9 +1986,15 @@ def test_accept_invitation_succeeds_after_inviter_authority_restored(
 
 def test_resend_by_other_admin_preserves_original_issuer_and_expiration_rules(
     db_session,
+    monkeypatch,
 ):
+    from app.core.config import settings
+    from app.core.outbox_crypto import decrypt_outbox_payload
+    from app.models.email_outbox_model import EmailOutbox, EmailOutboxStatus
+
     data = create_invitation_data(db_session)
     service = CompanyInvitationService()
+    monkeypatch.setattr(settings, "smtp_enabled", False)
 
     second_admin = User(
         name="Second",
@@ -1992,21 +2036,30 @@ def test_resend_by_other_admin_preserves_original_issuer_and_expiration_rules(
     inviter_membership.status = CompanyMembershipStatus.INACTIVE
     db_session.commit()
 
-    with patch.object(
-        CompanyInvitationEmailService,
-        "ensure_available",
-    ), patch.object(
-        CompanyInvitationEmailService,
-        "send",
-    ) as mock_send:
-        resent = service.resend_invitation(
-            db=db_session,
-            invitation_id=invitation.id,
-            requested_by_user_id=second_admin.id,
-        )
+    resent = service.resend_invitation(
+        db=db_session,
+        invitation_id=invitation.id,
+        requested_by_user_id=second_admin.id,
+    )
 
     assert resent.invited_by_user_id == data["inviter"].id
-    resent_token = mock_send.call_args.kwargs["token"]
+
+    order = (
+        db_session.query(EmailOutbox)
+        .filter(
+            EmailOutbox.entity_id == invitation.id,
+            EmailOutbox.delivery_generation == 2,
+        )
+        .one()
+    )
+    resent_token = decrypt_outbox_payload(
+        order.encrypted_payload,
+        key_id=order.encryption_key_id,
+        entity_type=order.entity_type,
+        entity_id=order.entity_id,
+        delivery_generation=order.delivery_generation,
+        event_type=order.event_type,
+    )["token"]
 
     with pytest.raises(HTTPException) as exc:
         service.accept_invitation(
@@ -2015,3 +2068,13 @@ def test_resend_by_other_admin_preserves_original_issuer_and_expiration_rules(
             current_user_id=data["recipient"].id,
         )
     assert exc.value.status_code == 403
+
+    # Outbox processor also cancels delivery when original issuer lost authorization.
+    monkeypatch.setattr(settings, "smtp_enabled", True)
+    from app.services.email_outbox_service import EmailOutboxService
+
+    stats = EmailOutboxService().process_batch(db_session)
+    assert stats["cancelled"] == 1
+    db_session.refresh(order)
+    assert order.status == EmailOutboxStatus.CANCELLED
+    assert order.encrypted_payload is None

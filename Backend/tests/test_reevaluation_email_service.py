@@ -57,11 +57,11 @@ def test_smtp_disabled_rejects_sending(reminder):
     service = ReevaluationEmailService()
 
     with patch(
-        "app.services.reevaluation_email_service.settings.smtp_enabled",
+        "app.services.smtp_transport.settings.smtp_enabled",
         False,
     ):
         with patch(
-            "app.services.reevaluation_email_service.smtplib.SMTP"
+            "app.services.smtp_transport.smtplib.SMTP"
         ) as smtp_mock:
             with pytest.raises(RuntimeError, match="SMTP is disabled"):
                 service.send("user@example.com", reminder)
@@ -70,6 +70,8 @@ def test_smtp_disabled_rejects_sending(reminder):
 
 
 def test_smtp_sends_message_with_starttls(reminder):
+    import ssl
+
     service = ReevaluationEmailService()
 
     config = {
@@ -80,16 +82,19 @@ def test_smtp_sends_message_with_starttls(reminder):
         "smtp_password": "test-password",
         "smtp_from_email": "notifications@example.com",
         "smtp_use_starttls": True,
+        "smtp_use_ssl": False,
+        "smtp_timeout_seconds": 30,
     }
 
     with patch.multiple(
-        "app.services.reevaluation_email_service.settings",
+        "app.services.smtp_transport.settings",
         **config,
     ):
         with patch(
-            "app.services.reevaluation_email_service.smtplib.SMTP"
+            "app.services.smtp_transport.smtplib.SMTP"
         ) as smtp_mock:
             smtp = smtp_mock.return_value.__enter__.return_value
+            smtp.send_message.return_value = {}
 
             service.send("user@example.com", reminder)
 
@@ -100,6 +105,10 @@ def test_smtp_sends_message_with_starttls(reminder):
             )
 
             smtp.starttls.assert_called_once()
+            tls_ctx = smtp.starttls.call_args.kwargs.get("context")
+            assert isinstance(tls_ctx, ssl.SSLContext)
+            assert tls_ctx.check_hostname is True
+            assert tls_ctx.verify_mode == ssl.CERT_REQUIRED
 
             smtp.login.assert_called_once_with(
                 "test-user",
@@ -118,10 +127,12 @@ def test_smtp_sends_message_with_starttls(reminder):
 
 
 def test_smtp_error_is_propagated(reminder):
+    from app.services.smtp_transport import SmtpTransientError
+
     service = ReevaluationEmailService()
 
     with patch.multiple(
-        "app.services.reevaluation_email_service.settings",
+        "app.services.smtp_transport.settings",
         smtp_enabled=True,
         smtp_host="smtp.example.com",
         smtp_port=587,
@@ -129,13 +140,13 @@ def test_smtp_error_is_propagated(reminder):
         smtp_password="",
         smtp_from_email="notifications@example.com",
         smtp_use_starttls=True,
+        smtp_use_ssl=False,
+        smtp_timeout_seconds=30,
     ):
         with patch(
-            "app.services.reevaluation_email_service.smtplib.SMTP",
+            "app.services.smtp_transport.smtplib.SMTP",
             side_effect=ConnectionError("SMTP unavailable"),
         ):
-            with pytest.raises(
-                ConnectionError,
-                match="SMTP unavailable",
-            ):
+            with pytest.raises(SmtpTransientError) as exc:
                 service.send("user@example.com", reminder)
+            assert isinstance(exc.value.__cause__, ConnectionError)

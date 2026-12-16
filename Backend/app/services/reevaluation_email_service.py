@@ -1,54 +1,23 @@
-
-import smtplib
-
-from email.message import EmailMessage
-
-from app.core.config import settings
 from app.models.reevaluation_reminder_model import ReminderType
+from app.services.smtp_transport import SmtpTransport
 
 
 class ReevaluationEmailService:
-
     SUBJECTS = {
         ReminderType.FIRST: "Tu próxima evaluación ASG se acerca",
         ReminderType.SECOND: "Recordatorio de evaluación ASG",
         ReminderType.DUE: "Hoy corresponde realizar tu evaluación ASG",
     }
 
+    def __init__(self, transport: SmtpTransport | None = None) -> None:
+        self.transport = transport or SmtpTransport()
+
     def send(self, recipient: str, reminder) -> None:
-        if not settings.smtp_enabled:
-            raise RuntimeError(
-                "SMTP is disabled"
-            )
-
-        message = EmailMessage()
-
-        message["From"] = settings.smtp_from_email
-        message["To"] = recipient
-        message["Subject"] = self.SUBJECTS[reminder.reminder_type]
-
-        message.set_content(
-            self._build_message(reminder)
+        self.transport.send_message(
+            recipient=recipient,
+            subject=self.SUBJECTS[reminder.reminder_type],
+            text_body=self._build_message(reminder),
         )
-
-        with smtplib.SMTP(
-            settings.smtp_host,
-            settings.smtp_port,
-            timeout=30,
-        ) as smtp:
-            smtp.ehlo()
-
-            if settings.smtp_use_starttls:
-                smtp.starttls()
-                smtp.ehlo()
-
-            if settings.smtp_username:
-                smtp.login(
-                    settings.smtp_username,
-                    settings.smtp_password,
-                )
-
-            smtp.send_message(message)
 
     def _build_message(self, reminder) -> str:
         target_date = reminder.target_date.strftime("%d/%m/%Y")

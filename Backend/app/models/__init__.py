@@ -30,3 +30,4 @@ from app.models.benchmark_publication_model import (
     BenchmarkPrivacyBudget,
     BenchmarkPublication,
 )
+from app.models.email_outbox_model import EmailOutbox

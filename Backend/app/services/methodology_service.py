@@ -11,10 +11,12 @@ class MethodologyService:
     def __init__(self, db):
         self.db = db
 
-    def read_all(self):
+    def read_all(self, limit: int = 100, offset: int = 0):
         return (
             self.db.query(Methodology)
             .order_by(Methodology.id.asc())
+            .offset(max(0, int(offset)))
+            .limit(max(1, min(100, int(limit))))
             .all()
         )
 

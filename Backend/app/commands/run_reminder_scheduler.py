@@ -12,6 +12,9 @@ from app.commands.generate_reevaluation_reminders import (
 from app.commands.generate_improvement_action_notifications import (
     main as generate_improvement_action_notifications,
 )
+from app.commands.process_email_outbox import (
+    main as process_email_outbox,
+)
 
 logging.basicConfig(level=logging.INFO)
 
@@ -26,6 +29,10 @@ def run_notification_jobs() -> None:
         (
             "Improvement action notifications",
             generate_improvement_action_notifications,
+        ),
+        (
+            "Email outbox processor",
+            process_email_outbox,
         ),
     )
 
@@ -80,13 +87,26 @@ def run_scheduler():
         timezone.key,
     )
 
-    while True:
-        run_notification_jobs()
+    last_daily_run_date = None
 
-        delay = seconds_until_next_run(timezone)
+    while True:
+        now_local = datetime.now(timezone)
+        if last_daily_run_date != now_local.date() and now_local.hour >= 9:
+            run_notification_jobs()
+            last_daily_run_date = now_local.date()
+        elif settings.outbox_processor_enabled:
+            try:
+                process_email_outbox()
+            except Exception:
+                logger.exception("Email outbox processing failed")
+
+        if settings.outbox_processor_enabled:
+            delay = float(settings.outbox_poll_interval_seconds)
+        else:
+            delay = seconds_until_next_run(timezone)
 
         logger.info(
-            "Next reminder generation in %.0f seconds",
+            "Next scheduler wakeup in %.0f seconds",
             delay,
         )
 

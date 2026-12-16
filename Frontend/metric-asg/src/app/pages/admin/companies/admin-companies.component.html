@@ -1,0 +1,171 @@
+<div class="admin-page users-page" role="main">
+  <header class="admin-page-header users-intro" role="group">
+    <div>
+      <p class="users-eyebrow"><i class="bi bi-buildings" aria-hidden="true"></i> Administración</p>
+      <h1>Gestión de empresas</h1>
+      <p>Supervisa las empresas registradas, su estado operativo y su ciclo de evaluación ASG.</p>
+    </div>
+  </header>
+
+  <div class="admin-page-body users-body">
+    @if (directory(); as data) {
+      <section class="asg-card plan-progress users-summary" aria-labelledby="companies-summary-title">
+        <header class="plan-section-header">
+          <span class="plan-section-header__icon" aria-hidden="true"><i class="bi bi-buildings"></i></span>
+          <div class="plan-section-header__content">
+            <h2 id="companies-summary-title">Resumen empresarial</h2>
+            <p>Distribución general del estado operativo y elegibilidad de ciclo.</p>
+          </div>
+        </header>
+        <dl class="plan-metrics">
+          <div class="plan-metric plan-metric--total"><i class="bi bi-buildings" aria-hidden="true"></i><dt>Total de empresas</dt><dd>{{ data.summary.total }}</dd></div>
+          <div class="plan-metric plan-metric--completed"><i class="bi bi-check-circle" aria-hidden="true"></i><dt>Empresas activas</dt><dd>{{ data.summary.active }}</dd></div>
+          <div class="plan-metric plan-metric--pending"><i class="bi bi-pause-circle" aria-hidden="true"></i><dt>Empresas inactivas</dt><dd>{{ data.summary.inactive }}</dd></div>
+          <div class="plan-metric plan-metric--in-progress"><i class="bi bi-arrow-repeat" aria-hidden="true"></i><dt>Elegibles para ciclo</dt><dd>{{ data.summary.cycle_eligible }}</dd></div>
+        </dl>
+      </section>
+    }
+
+    <section class="asg-card users-directory" aria-labelledby="companies-directory-title" [attr.aria-busy]="loading()">
+      <header class="plan-section-header">
+        <span class="plan-section-header__icon" aria-hidden="true"><i class="bi bi-building-check"></i></span>
+        <div class="plan-section-header__content">
+          <h2 id="companies-directory-title">Directorio de empresas</h2>
+          <p>Filtra por estado, sector o tamaño y consulta el detalle operativo.</p>
+        </div>
+      </header>
+
+      @if (error()) {
+        <div class="users-message" role="alert">
+          No fue posible cargar el directorio empresarial.
+          <button type="button" class="asg-btn asg-btn--primary" (click)="loadCompanies()">Reintentar</button>
+        </div>
+      } @else {
+        <section class="plan-filters users-search" aria-labelledby="company-filters-title">
+          <div class="users-filter-header">
+            <h3 id="company-filters-title"><i class="bi bi-sliders" aria-hidden="true"></i> Filtrar empresas</h3>
+            <button type="button" class="asg-btn asg-btn--secondary" [disabled]="!hasActiveFilters()" (click)="clearFilters()">
+              <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Limpiar filtros
+            </button>
+          </div>
+          <div class="users-filter-controls">
+            <div class="plan-filters__field">
+              <label for="company-search">Buscar empresa</label>
+              <div class="plan-filters__search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input #searchInput id="company-search" type="search" class="form-control" placeholder="Nombre de la empresa" autocomplete="off"
+                  [value]="search()" (input)="onSearchInput(searchInput.value)" (search)="setSearch(searchInput.value)">
+              </div>
+            </div>
+            <div class="plan-filters__field">
+              <label for="company-status">Estado</label>
+              <select #statusInput id="company-status" class="form-select" [value]="statusFilter()" (change)="setStatus(statusInput.value)">
+                <option value="all">Todas</option>
+                <option value="active">Activas</option>
+                <option value="inactive">Inactivas</option>
+              </select>
+            </div>
+            <div class="plan-filters__field">
+              <label for="company-sector">Sector</label>
+              <select #sectorInput id="company-sector" class="form-select" [value]="sectorFilter()" (change)="setSector(sectorInput.value)">
+                <option value="all">Todos los sectores</option>
+                @for (sector of directory()?.sectors ?? []; track sector.id) {
+                  <option [value]="sector.id">{{ sector.name }}</option>
+                }
+              </select>
+            </div>
+            <div class="plan-filters__field">
+              <label for="company-size">Tamaño</label>
+              <select #sizeInput id="company-size" class="form-select" [value]="sizeFilter()" (change)="setSize(sizeInput.value)">
+                <option value="all">Todos los tamaños</option>
+                @for (size of directory()?.sizes ?? []; track size.id) {
+                  <option [value]="size.id">{{ size.name }}</option>
+                }
+              </select>
+            </div>
+          </div>
+        </section>
+
+        @if (loading()) {
+          <div class="users-message" role="status">
+            <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+            Cargando empresas...
+          </div>
+        } @else if (rows().length) {
+          <p class="users-result-count" role="status">{{ totalCount() }} empresas encontradas</p>
+          <div class="users-table-scroll" tabindex="0" role="region" aria-label="Tabla de empresas">
+            <table class="users-table" role="table">
+              <thead>
+                <tr>
+                  <th scope="col">Empresa</th>
+                  <th scope="col">Sector / Tamaño</th>
+                  <th scope="col">Miembros activos</th>
+                  <th scope="col">Evaluaciones</th>
+                  <th scope="col">Próxima reevaluación</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (company of rows(); track company.id) {
+                  <tr>
+                    <td>
+                      <strong>{{ company.name }}</strong>
+                      <div class="small text-muted">#{{ company.id }}</div>
+                    </td>
+                    <td>
+                      <div>{{ company.sector_name || 'Sin sector' }}</div>
+                      <div class="small text-muted">{{ company.size_name || 'Sin tamaño' }}</div>
+                    </td>
+                    <td>{{ company.active_members_count }}</td>
+                    <td>
+                      {{ company.completed_evaluations_count }} completadas
+                      @if (company.has_draft_evaluation) {
+                        <span class="badge bg-warning text-dark ms-1">Borrador</span>
+                      }
+                    </td>
+                    <td>{{ company.next_evaluation ? (company.next_evaluation | date:'dd/MM/yyyy') : 'Sin fecha' }}</td>
+                    <td>
+                      <span class="members-status" [class.members-status--active]="company.active" [class.members-status--inactive]="!company.active">
+                        <span class="members-status__dot" aria-hidden="true"></span>
+                        {{ company.active ? 'Activa' : 'Inactiva' }}
+                      </span>
+                    </td>
+                    <td>
+                      <button type="button" class="plan-action-card__details-button w-auto" [attr.aria-label]="'Ver detalle de ' + company.name" (click)="openDetail(company)">
+                        <i class="bi bi-eye" aria-hidden="true"></i> Ver detalle
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <nav class="users-pagination" aria-label="Paginación de empresas">
+            <p class="users-result-count" role="status">Mostrando {{ firstResult() }}–{{ lastResult() }} de {{ totalCount() }} empresas</p>
+            @if (pageCount() > 1) {
+              <div class="users-page-buttons">
+                <button type="button" class="asg-btn asg-btn--secondary" aria-label="Página anterior" [disabled]="page() === 1" (click)="goToPage(page() - 1)">
+                  <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                </button>
+                @for (number of pageNumbers(); track number) {
+                  <button type="button" class="asg-btn asg-btn--secondary users-page-number" [attr.aria-current]="page() === number ? 'page' : null" [attr.aria-label]="'Página ' + number" (click)="goToPage(number)">{{ number }}</button>
+                }
+                <button type="button" class="asg-btn asg-btn--secondary" aria-label="Página siguiente" [disabled]="page() === pageCount()" (click)="goToPage(page() + 1)">
+                  <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </button>
+              </div>
+            }
+          </nav>
+        } @else {
+          <div class="users-message" role="status">
+            No se encontraron empresas.
+            @if (hasActiveFilters()) {
+              <button type="button" class="asg-btn asg-btn--secondary" (click)="clearFilters()">Limpiar filtros</button>
+            }
+          </div>
+        }
+      }
+    </section>
+  </div>
+</div>

@@ -1,5 +1,6 @@
 
 import hashlib
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -25,6 +26,7 @@ from app.services.company_invitation_email_service import (
 from app.core.roles import CompanyRole
 from app.core.company_permissions import require_company_role
 from app.services.audit_service import AuditService
+from app.services.email_outbox_service import EmailOutboxService
 from .account_membership_lock import lock_account_membership_changes
 
 from app.models.notification_event_preference_request import (
@@ -36,6 +38,18 @@ from app.services.notification_service import NotificationService
 class CompanyInvitationService:
     INVITATION_EXPIRATION_DAYS = 7
     RESEND_COOLDOWN_MINUTES = 5
+    _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]+")
+
+    @classmethod
+    def _sanitize_reason(cls, reason: str) -> str:
+        cleaned = cls._CONTROL_CHARS_RE.sub(" ", reason).strip()
+        cleaned = " ".join(cleaned.split())
+        if len(cleaned) < 5:
+            raise HTTPException(
+                status_code=422,
+                detail="Reason must contain at least 5 non-whitespace characters",
+            )
+        return cleaned[:500]
 
     @staticmethod
     def _hash_token(token: str) -> str:
@@ -232,8 +246,18 @@ class CompanyInvitationService:
                 resource_id=invitation.id,
             )
 
+            company = db.get(Company, company_id)
+            outbox_order = EmailOutboxService().enqueue_company_invitation_email(
+                db,
+                invitation=invitation,
+                company_name=company.name if company else "",
+                token=token,
+                event_type=NotificationEventType.COMPANY_INVITATION_CREATED.value,
+            )
+
             db.commit()
             db.refresh(invitation)
+            invitation._outbox_order_id = outbox_order.id
 
         except IntegrityError as exc:
             db.rollback()
@@ -269,11 +293,7 @@ class CompanyInvitationService:
         email: str,
         role: CompanyRole = CompanyRole.COLLABORATOR,
     ) -> CompanyInvitation:
-        email_service = CompanyInvitationEmailService()
-
-        email_service.ensure_available()
-
-        invitation, token = self.create_invitation(
+        invitation, _token = self.create_invitation(
             db=db,
             company_id=company_id,
             invited_by_user_id=invited_by_user_id,
@@ -281,22 +301,15 @@ class CompanyInvitationService:
             role=role,
         )
 
-        company = db.get(Company, company_id)
-
-        try:
-            email_service.send(
-                recipient=invitation.email,
-                company_name=company.name,
-                token=token,
+        order_id = getattr(invitation, "_outbox_order_id", None)
+        if order_id is not None:
+            delivery_status = EmailOutboxService().deliver_single_order(
+                db,
+                order_id=order_id,
             )
-        except Exception as exc:
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    "Invitation was created, but email "
-                    "delivery could not be completed"
-                ),
-            ) from exc
+            invitation.delivery_status = delivery_status
+        else:
+            invitation.delivery_status = "PENDING"
 
         return invitation
 
@@ -307,9 +320,6 @@ class CompanyInvitationService:
         invitation_id: int,
         requested_by_user_id: int,
     ) -> CompanyInvitation:
-        email_service = CompanyInvitationEmailService()
-        email_service.ensure_available()
-
         try:
             invitation = (
                 db.query(CompanyInvitation)
@@ -403,6 +413,15 @@ class CompanyInvitationService:
                 resource_id=invitation.id,
             )
 
+            company = db.get(Company, invitation.company_id)
+            outbox_order = EmailOutboxService().enqueue_company_invitation_email(
+                db,
+                invitation=invitation,
+                company_name=company.name if company else "",
+                token=token,
+                event_type=NotificationEventType.COMPANY_INVITATION_RESENT.value,
+            )
+
             db.commit()
             db.refresh(invitation)
 
@@ -410,25 +429,175 @@ class CompanyInvitationService:
             db.rollback()
             raise
 
-        company = db.get(Company, invitation.company_id)
+        delivery_status = EmailOutboxService().deliver_single_order(
+            db,
+            order_id=outbox_order.id,
+        )
+        invitation.delivery_status = delivery_status
+        return invitation
 
+    def revoke_invitation(
+        self,
+        db: Session,
+        invitation_id: int,
+        requested_by_user_id: int,
+        reason: str,
+    ) -> CompanyInvitation:
+        sanitized_reason = self._sanitize_reason(reason)
         try:
-            email_service.send(
-                recipient=invitation.email,
-                company_name=company.name,
-                token=token,
+            lock_account_membership_changes(db)
+            invitation = (
+                db.query(CompanyInvitation)
+                .filter(CompanyInvitation.id == invitation_id)
+                .with_for_update()
+                .first()
+            )
+            if not invitation:
+                raise HTTPException(status_code=404, detail="Invitation not found")
+
+            actor = db.get(User, requested_by_user_id, populate_existing=True)
+            if not actor or not actor.active:
+                raise HTTPException(status_code=403, detail="User is not active")
+
+            company = db.get(Company, invitation.company_id, populate_existing=True)
+            if not company or not company.active:
+                raise HTTPException(status_code=404, detail="Company not found or inactive")
+
+            require_company_role(
+                db,
+                actor,
+                invitation.company_id,
+                CompanyRole.COMPANY_ADMIN,
             )
 
-        except Exception as exc:
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    "Invitation was updated, but email "
-                    "delivery could not be completed"
-                ),
-            ) from exc
+            if invitation.status == CompanyInvitationStatus.REVOKED:
+                db.commit()
+                return invitation
 
-        return invitation
+            if invitation.status == CompanyInvitationStatus.ACCEPTED:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Accepted invitation cannot be revoked",
+                )
+
+            now = self._utc_now()
+            if (
+                invitation.status == CompanyInvitationStatus.EXPIRED
+                or invitation.expires_at <= now
+            ):
+                if invitation.status == CompanyInvitationStatus.PENDING:
+                    invitation.status = CompanyInvitationStatus.EXPIRED
+                    db.commit()
+                raise HTTPException(
+                    status_code=409,
+                    detail="Expired invitation cannot be revoked",
+                )
+
+            previous_status = invitation.status.value
+            invitation.status = CompanyInvitationStatus.REVOKED
+
+            EmailOutboxService().cancel_pending_for_entity(
+                db,
+                entity_type=EmailOutboxService.ENTITY_COMPANY_INVITATION,
+                entity_id=invitation.id,
+                reason=f"Invitation revoked: {sanitized_reason}",
+            )
+
+            AuditService.record(
+                db=db,
+                action="company_invitation.revoked",
+                resource_type="company_invitation",
+                resource_id=invitation.id,
+                actor_id=requested_by_user_id,
+                company_id=invitation.company_id,
+                context={
+                    "previous_status": previous_status,
+                    "new_status": CompanyInvitationStatus.REVOKED.value,
+                    "role": invitation.role.value,
+                    "reason": sanitized_reason,
+                },
+            )
+            db.commit()
+            db.refresh(invitation)
+            invitation.delivery_status = "CANCELLED"
+            return invitation
+        except Exception:
+            db.rollback()
+            raise
+
+    def list_company_invitations(
+        self,
+        db: Session,
+        company_id: int,
+        current_user_id: int,
+        limit: int = 20,
+        offset: int = 0,
+        status: CompanyInvitationStatus | None = None,
+    ) -> dict:
+        from app.models.email_outbox_model import EmailOutbox
+
+        bounded_limit = max(1, min(limit, 100))
+        bounded_offset = max(0, offset)
+
+        actor = db.get(User, current_user_id, populate_existing=True)
+        if not actor or not actor.active:
+            raise HTTPException(status_code=403, detail="User is not active")
+
+        company = db.get(Company, company_id, populate_existing=True)
+        if not company or not company.active:
+            raise HTTPException(status_code=404, detail="Company not found or inactive")
+
+        require_company_role(db, actor, company_id, CompanyRole.COMPANY_ADMIN)
+
+        base = db.query(CompanyInvitation).filter(
+            CompanyInvitation.company_id == company_id
+        )
+        if status is not None:
+            base = base.filter(CompanyInvitation.status == status)
+
+        total = int(base.count())
+        invitations = (
+            base.order_by(
+                CompanyInvitation.created_at.desc(),
+                CompanyInvitation.id.desc(),
+            )
+            .offset(bounded_offset)
+            .limit(bounded_limit)
+            .all()
+        )
+
+        inv_ids = [inv.id for inv in invitations]
+        delivery_by_inv: dict[int, str] = {}
+        if inv_ids:
+            outbox_rows = (
+                db.query(
+                    EmailOutbox.entity_id,
+                    EmailOutbox.status,
+                    EmailOutbox.delivery_generation,
+                )
+                .filter(
+                    EmailOutbox.entity_type == EmailOutboxService.ENTITY_COMPANY_INVITATION,
+                    EmailOutbox.entity_id.in_(inv_ids),
+                )
+                .order_by(
+                    EmailOutbox.entity_id.asc(),
+                    EmailOutbox.delivery_generation.desc(),
+                )
+                .all()
+            )
+            for row in outbox_rows:
+                if row.entity_id not in delivery_by_inv:
+                    delivery_by_inv[row.entity_id] = row.status.value
+
+        for inv in invitations:
+            inv.delivery_status = delivery_by_inv.get(inv.id)
+
+        return {
+            "total": total,
+            "limit": bounded_limit,
+            "offset": bounded_offset,
+            "invitations": invitations,
+        }
 
     def accept_invitation(
         self,

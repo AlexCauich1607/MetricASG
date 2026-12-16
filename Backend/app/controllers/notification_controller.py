@@ -43,7 +43,7 @@ from app.models.notification_center_response import (
     NotificationUnreadCountResponse,
 )
 from fastapi import HTTPException, status
-from sqlalchemy import exists, or_, update
+from sqlalchemy import and_, exists, or_, update
 
 from app.models.company_model import Company
 from app.models.company_membership_model import (
@@ -58,11 +58,17 @@ _INVITATION_EVENT_TYPES = (
 
 
 def _authorized_notification_filters(user_id: int):
-    """Return SQLAlchemy filter predicates enforcing DEC-HU069R-01."""
+    """Return SQLAlchemy filter predicates enforcing DEC-HU069R-01 and active company."""
     active_membership_exists = exists().where(
         CompanyMembership.user_id == user_id,
         CompanyMembership.company_id == Notification.company_id,
         CompanyMembership.status == CompanyMembershipStatus.ACTIVE,
+        Company.id == CompanyMembership.company_id,
+        Company.active.is_(True),
+    )
+    active_company_exists = exists().where(
+        Company.id == Notification.company_id,
+        Company.active.is_(True),
     )
     return (
         Notification.user_id == user_id,
@@ -75,7 +81,10 @@ def _authorized_notification_filters(user_id: int):
         ),
         or_(
             Notification.company_id.is_(None),
-            Notification.event_type.in_(_INVITATION_EVENT_TYPES),
+            and_(
+                Notification.event_type.in_(_INVITATION_EVENT_TYPES),
+                active_company_exists,
+            ),
             active_membership_exists,
         ),
     )

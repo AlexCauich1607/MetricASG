@@ -47,7 +47,7 @@
           <div class="users-filter-controls">
             <div class="plan-filters__field">
               <label for="directory-search">Buscar usuario</label>
-              <div class="plan-filters__search"><i class="bi bi-search" aria-hidden="true"></i><input #searchInput id="directory-search" type="search" class="form-control" placeholder="Nombre o correo" autocomplete="off" [value]="search()" (input)="setSearch(searchInput.value)"></div>
+              <div class="plan-filters__search"><i class="bi bi-search" aria-hidden="true"></i><input #searchInput id="directory-search" type="search" class="form-control" placeholder="Nombre o correo" autocomplete="off" [value]="search()" (input)="onSearchInput(searchInput.value)" (search)="setSearch(searchInput.value)"></div>
             </div>
             <div class="plan-filters__field">
               <label for="directory-status">Estado</label>
@@ -66,8 +66,8 @@
         </section>
         @if (actionError()) { <p role="alert" class="users-error">{{ actionError() }}</p> }
         @if (actionSuccess()) { <p role="status" class="users-result-count">{{ actionSuccess() }}</p> }
-        <p class="users-result-count" role="status">{{ rows().length }} de {{ countFor('all') }} cuentas encontradas</p>
-        @if (rows().length) {
+        <p class="users-result-count" role="status">{{ totalCount() }} de {{ countFor('all') }} cuentas encontradas</p>
+        @if (visibleRows().length) {
           <app-users-directory-table
             [rows]="visibleRows()"
             [changingId]="changingId()"
@@ -75,7 +75,7 @@
             (stateRequested)="changeStateUser($event)">
           </app-users-directory-table>
           <nav class="users-pagination" aria-label="Paginación del directorio">
-            <p class="users-result-count" role="status">Mostrando {{ firstResult() }}–{{ lastResult() }} de {{ rows().length }} cuentas</p>
+            <p class="users-result-count" role="status">Mostrando {{ firstResult() }}–{{ lastResult() }} de {{ totalCount() }} cuentas</p>
             @if (pageCount() > 1) {
               <div class="users-page-buttons">
                 <button type="button" class="asg-btn asg-btn--secondary" aria-label="Página anterior" [disabled]="page() === 1" (click)="goToPage(page() - 1)"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>

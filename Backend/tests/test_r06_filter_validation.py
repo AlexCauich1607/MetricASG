@@ -86,13 +86,13 @@ def test_r06_valid_filters_and_absent_filters_are_preserved():
         resp_absent = client.get("/api/company-sectors/")
         assert resp_absent.status_code == 200
         mock_read_all.assert_called_with(
-            filters={}, order_by=None, order_dir="asc"
+            filters={}, order_by=None, order_dir="asc", limit=100, offset=0
         )
 
         resp_empty = client.get("/api/company-sectors/", params={"filters": ""})
         assert resp_empty.status_code == 200
         mock_read_all.assert_called_with(
-            filters={}, order_by=None, order_dir="asc"
+            filters={}, order_by=None, order_dir="asc", limit=100, offset=0
         )
 
         resp_valid = client.get(
@@ -104,6 +104,8 @@ def test_r06_valid_filters_and_absent_filters_are_preserved():
             filters={"name": "Agro", "id": [1, 2]},
             order_by=None,
             order_dir="asc",
+            limit=100,
+            offset=0,
         )
 
         resp_user_valid = client.get(
@@ -115,6 +117,8 @@ def test_r06_valid_filters_and_absent_filters_are_preserved():
             filters={"active": True, "name": "Ana"},
             order_by=None,
             order_dir="asc",
+            limit=100,
+            offset=0,
         )
 
 
@@ -135,6 +139,9 @@ def test_r06_base_service_ignores_non_column_attributes_in_filters_and_order_by(
     mock_db = MagicMock()
     mock_query = mock_db.query.return_value
     mock_query.filter.return_value = mock_query
+    mock_query.order_by.return_value = mock_query
+    mock_query.offset.return_value = mock_query
+    mock_query.limit.return_value = mock_query
     mock_query.all.return_value = []
 
     service = BaseService(CompanySector, mock_db)
@@ -146,7 +153,13 @@ def test_r06_base_service_ignores_non_column_attributes_in_filters_and_order_by(
     assert result == []
     # Only the real column 'name' should trigger query.filter(...), not 'metadata'
     mock_query.filter.assert_called_once()
-    mock_query.order_by.assert_not_called()
+    # Non-column 'metadata' is ignored; only deterministic PK tie-breaker order is applied.
+    mock_query.order_by.assert_called_once()
+    order_arg = mock_query.order_by.call_args.args[0]
+    assert getattr(order_arg.element, "key", None) == "id"
+    mock_query.offset.assert_called_once_with(0)
+    mock_query.limit.assert_called_once_with(100)
+    mock_query.all.assert_called_once()
 
 def test_r06_residual_nan_infinity_out_of_range_enum_and_datetime_return_422():
     from app.controllers.evaluation_controller import EvaluationsController

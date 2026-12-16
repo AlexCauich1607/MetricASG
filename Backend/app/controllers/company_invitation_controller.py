@@ -1,13 +1,16 @@
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.database.database import get_db
+from app.models.company_invitation_model import CompanyInvitationStatus
 from app.models.company_invitation_request import (
     CompanyInvitationAccept,
     CompanyInvitationAcceptedResponse,
     CompanyInvitationCreate,
+    CompanyInvitationListResponse,
     CompanyInvitationResponse,
+    CompanyInvitationRevoke,
 )
 from app.models.user_model import User
 from app.services.company_invitation_service import (
@@ -77,4 +80,42 @@ class CompanyInvitationController:
                 db=db,
                 invitation_id=invitation_id,
                 requested_by_user_id=current_user.id,
+            )
+
+        @self.router.post(
+            "/{invitation_id}/revoke",
+            response_model=CompanyInvitationResponse,
+        )
+        def revoke_invitation(
+            invitation_id: int,
+            payload: CompanyInvitationRevoke,
+            current_user: User = Depends(get_current_user),
+            db: Session = Depends(get_db),
+        ):
+            return CompanyInvitationService().revoke_invitation(
+                db=db,
+                invitation_id=invitation_id,
+                requested_by_user_id=current_user.id,
+                reason=payload.reason,
+            )
+
+        @self.router.get(
+            "/company/{company_id}",
+            response_model=CompanyInvitationListResponse,
+        )
+        def list_company_invitations(
+            company_id: int,
+            limit: int = Query(default=20, ge=1, le=100),
+            offset: int = Query(default=0, ge=0),
+            status: CompanyInvitationStatus | None = Query(default=None),
+            current_user: User = Depends(get_current_user),
+            db: Session = Depends(get_db),
+        ):
+            return CompanyInvitationService().list_company_invitations(
+                db=db,
+                company_id=company_id,
+                current_user_id=current_user.id,
+                limit=limit,
+                offset=offset,
+                status=status,
             )

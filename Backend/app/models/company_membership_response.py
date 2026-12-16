@@ -13,6 +13,7 @@ class CompanyMemberResponse(BaseModel):
     lastname: str | None
     email: str
     position: str | None
+    profile_photo_thumbnail: str | None = None
     role: CompanyRole
     status: CompanyMembershipStatus
     joined_at: datetime

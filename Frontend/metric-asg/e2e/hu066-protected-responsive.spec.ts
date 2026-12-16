@@ -33,7 +33,7 @@ const responses: Record<string, unknown> = {
   '/api/benchmark': { available: true, methodology_id: 1, global_average: 5, ambits: [{ ambit_id: 1, name: ambit.name, letter: 'A', average: 5 }] },
   '/api/methodologies': [methodology], '/api/ambits': [ambit], '/api/maturity-levels': [level], '/api/ambit-components': [component], '/api/indicators': [indicator],
   '/api/admin/summary': { users: { total: 1 }, companies: { total: 1, completed_evaluation: 1, pending_evaluation: 0 }, asg: { global_average: 6 }, users_by_month: [{ month: '2026-11', count: 1 }], ambits: [{ id: 1, name: ambit.name, letter: 'A', color: ambit.color, maturity_levels: [{ id: 1, name: level.name, color: level.color, user_count: 1 }] }] },
-  '/api/admin/users/directory': { summary: { total: 1, administrators: 0, active: 1, without_company: 0 }, users: [{ ...user, company_count: 1, memberships: [{ ...member, company_active: true, status: 'ACTIVE' }] }] }
+  '/api/admin/users/directory': { summary: { total: 1, administrators: 0, active: 1, without_company: 0 }, total: 1, limit: 10, offset: 0, companies: [{ id: 501, name: 'Empresa E2E' }], users: [{ ...user, company_count: 1, memberships: [{ ...member, company_active: true, status: 'ACTIVE' }] }] }
 };
 async function setup(page: Page, role: 'user' | 'admin') {
   const unexpected: string[] = [];

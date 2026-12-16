@@ -3,6 +3,9 @@ import re
 from copy import deepcopy
 from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
+from zoneinfo import ZoneInfo
+
+from app.core.config import settings
 
 from app.reports.thematic_presentation import (
     build_thematic_context,
@@ -396,7 +399,17 @@ def build_context(data):
     """Convert a persisted snapshot to the approved editorial context."""
     d = deepcopy(data)
     eid = int(d['evaluation_id'])
-    cutoff = datetime.now(timezone.utc).date()
+    operational_tz = ZoneInfo(settings.reminder_timezone)
+    raw_generated_at = d.get('generated_at')
+    if isinstance(raw_generated_at, datetime):
+        ref_dt = (
+            raw_generated_at.astimezone(operational_tz)
+            if raw_generated_at.tzinfo is not None
+            else raw_generated_at.replace(tzinfo=timezone.utc).astimezone(operational_tz)
+        )
+    else:
+        ref_dt = datetime.now(timezone.utc).astimezone(operational_tz)
+    cutoff = ref_dt.date()
     levels = [(l['name'], l['minimum'], l['maximum'], l['color'] or '#64748B') for l in d['maturity_levels']]
     notes = methodology_data(levels, cutoff)
     minimum, maximum = levels[0][1], levels[-1][2]

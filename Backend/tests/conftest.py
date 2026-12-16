@@ -1,4 +1,6 @@
+import base64
 import importlib
+import os
 import pkgutil
 
 import pytest
@@ -18,6 +20,9 @@ from tests.postgres_test_guard import (
 _TEST_DB_CONFIG = validate_test_environment()
 
 from app.core.config import settings
+
+if not settings.outbox_encryption_key.strip():
+    settings.outbox_encryption_key = base64.b64encode(os.urandom(32)).decode("ascii")
 
 assert_app_settings_match_test_target(settings.database_url)
 

@@ -1,15 +1,91 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, OnChanges, SimpleChanges } from '@angular/core';
+
+const DATA_URI_PATTERN = /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i;
+const RAW_BASE64_PATTERN = /^[A-Za-z0-9+/=\s]+$/;
 
 @Component({
   selector: 'app-user-avatar',
   standalone: true,
-  template: `<span aria-hidden="true">{{ initials }}</span>`,
-  styles: [`:host { display: inline-grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; background: #e1ebf6; color: var(--asg-color-brand-primary); font-size: var(--asg-font-size-xs, .75rem); font-weight: 600; }`]
+  template: `
+    @if (imageSrc) {
+      <img
+        class="user-avatar__img"
+        [src]="imageSrc"
+        [alt]="altText"
+        (error)="onImageError()" />
+    } @else {
+      <span aria-hidden="true">{{ initials }}</span>
+    }
+  `,
+  styles: [`
+    :host {
+      display: inline-grid;
+      place-items: center;
+      flex: 0 0 36px;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      overflow: hidden;
+      background: #e1ebf6;
+      color: var(--asg-color-brand-primary);
+      font-size: var(--asg-font-size-xs, .75rem);
+      font-weight: 600;
+    }
+
+    .user-avatar__img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+  `]
 })
-export class UserAvatarComponent {
+export class UserAvatarComponent implements OnChanges {
   @Input() name: string | null | undefined;
   @Input() lastname: string | null | undefined;
   @Input() email: string | null | undefined;
+  @Input() photo: string | null | undefined;
+
+  imageFailed = false;
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['photo']) {
+      this.imageFailed = false;
+    }
+  }
+
+  onImageError(): void {
+    this.imageFailed = true;
+  }
+
+  get altText(): string {
+    const fullName = [this.name, this.lastname]
+      .filter((value): value is string => Boolean(value?.trim()))
+      .map(value => value.trim())
+      .join(' ');
+    return fullName ? `Foto de ${fullName}` : 'Foto de perfil';
+  }
+
+  get imageSrc(): string | null {
+    if (this.imageFailed || !this.photo) {
+      return null;
+    }
+
+    const trimmed = this.photo.trim();
+    if (!trimmed) {
+      return null;
+    }
+
+    if (DATA_URI_PATTERN.test(trimmed)) {
+      return trimmed;
+    }
+
+    if (RAW_BASE64_PATTERN.test(trimmed)) {
+      return `data:image/jpeg;base64,${trimmed}`;
+    }
+
+    return null;
+  }
 
   get initials(): string {
     const first = this.name?.trim();

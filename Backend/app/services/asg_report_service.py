@@ -1,6 +1,8 @@
 """Read-only, authorized snapshot for the corporate report."""
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from sqlalchemy import and_, or_
+from app.core.config import settings
 from app.models.evaluation_model import Evaluation, EvaluationStatus
 from app.models.company_membership_model import CompanyMembership, CompanyMembershipStatus
 from app.models.company_sector_model import CompanySector
@@ -52,6 +54,13 @@ class AsgReportService:
         actions=[dict(id=a.id,indicator_id=a.indicator_id,title=a.title,gap_description=a.gap_description,description=a.description,priority=a.priority.value,responsible=a.responsible,target_date=a.target_date.isoformat(),status=a.status.value) for a in service.list_actions(e.id,user_id)]
         sector=self.db.get(CompanySector,company.sector_id) if company.sector_id is not None else None
         size=self.db.get(CompanySize,company.size_id) if company.size_id is not None else None
-        now=datetime.now(timezone.utc)
-        data=dict(evaluation_id=e.id,evaluation_date=e.date,company_id=company.id,company=company.name,methodology_id=e.methodology_id,methodology_version=methodology.version,global_score=result['global_score'],global_maturity=result['global_maturity_level'],ambits=result['ambits'],history=history,benchmark=benchmark,recommendations=recommendations,role=role,indicator_catalog=catalog,actions=actions,maturity_levels=[dict(name=l.name,minimum=l.min_score,maximum=l.max_score,color=l.color) for l in levels])
-        return dict(build_context(data), title='Reporte corporativo ASG', company=company.name, evaluation_id=f'{e.id:03d}', evaluation_date=e.date.strftime('%d/%m/%Y'), methodology=f'{methodology.name} · {methodology.version}', generated_date=now.strftime('%d/%m/%Y'), year=str(now.year), sector=sector.name if sector else None, size=size.name if size else None)
+        generated_at_utc = datetime.now(timezone.utc)
+        operational_tz = ZoneInfo(settings.reminder_timezone)
+        operational_now = generated_at_utc.astimezone(operational_tz)
+        eval_date_local = (
+            e.date.astimezone(operational_tz)
+            if e.date is not None and e.date.tzinfo is not None
+            else e.date
+        )
+        data=dict(evaluation_id=e.id,evaluation_date=e.date,generated_at=generated_at_utc,company_id=company.id,company=company.name,methodology_id=e.methodology_id,methodology_version=methodology.version,global_score=result['global_score'],global_maturity=result['global_maturity_level'],ambits=result['ambits'],history=history,benchmark=benchmark,recommendations=recommendations,role=role,indicator_catalog=catalog,actions=actions,maturity_levels=[dict(name=l.name,minimum=l.min_score,maximum=l.max_score,color=l.color) for l in levels])
+        return dict(build_context(data), title='Reporte corporativo ASG', company=company.name, evaluation_id=f'{e.id:03d}', evaluation_date=eval_date_local.strftime('%d/%m/%Y'), methodology=f'{methodology.name} · {methodology.version}', generated_date=operational_now.strftime('%d/%m/%Y'), year=str(operational_now.year), sector=sector.name if sector else None, size=size.name if size else None)

@@ -1,3 +1,5 @@
+import base64
+import binascii
 from typing import Literal
 from urllib.parse import urlparse
 from pydantic import Field, field_validator, model_validator
@@ -94,6 +96,104 @@ class Settings(BaseSettings):
     smtp_use_starttls: bool = Field(
         default=True,
         validation_alias="SMTP_USE_STARTTLS",
+    )
+
+    smtp_use_ssl: bool = Field(
+        default=False,
+        validation_alias="SMTP_USE_SSL",
+    )
+
+    smtp_timeout_seconds: int = Field(
+        default=15,
+        ge=1,
+        le=60,
+        validation_alias="SMTP_TIMEOUT_SECONDS",
+    )
+
+    smtp_global_deadline_seconds: int = Field(
+        default=45,
+        ge=2,
+        le=300,
+        validation_alias="SMTP_GLOBAL_DEADLINE_SECONDS",
+    )
+
+    invitation_public_base_url: str = Field(
+        default="",
+        validation_alias="INVITATION_PUBLIC_BASE_URL",
+    )
+
+    # Transactional Outbox & crypto (DEC-R03-02)
+    outbox_processor_enabled: bool = Field(
+        default=False,
+        validation_alias="OUTBOX_PROCESSOR_ENABLED",
+    )
+
+    outbox_poll_interval_seconds: int = Field(
+        default=10,
+        ge=1,
+        le=3600,
+        validation_alias="OUTBOX_POLL_INTERVAL_SECONDS",
+    )
+
+    outbox_batch_size: int = Field(
+        default=20,
+        ge=1,
+        le=100,
+        validation_alias="OUTBOX_BATCH_SIZE",
+    )
+
+    outbox_max_attempts: int = Field(
+        default=5,
+        ge=1,
+        le=20,
+        validation_alias="OUTBOX_MAX_ATTEMPTS",
+    )
+
+    outbox_backoff_base_seconds: int = Field(
+        default=30,
+        ge=1,
+        le=3600,
+        validation_alias="OUTBOX_BACKOFF_BASE_SECONDS",
+    )
+
+    outbox_backoff_max_seconds: int = Field(
+        default=900,
+        ge=10,
+        le=86400,
+        validation_alias="OUTBOX_BACKOFF_MAX_SECONDS",
+    )
+
+    outbox_lease_seconds: int = Field(
+        default=60,
+        ge=10,
+        le=3600,
+        validation_alias="OUTBOX_LEASE_SECONDS",
+    )
+
+    outbox_heartbeat_interval_seconds: int = Field(
+        default=0,
+        ge=0,
+        le=600,
+        validation_alias="OUTBOX_HEARTBEAT_INTERVAL_SECONDS",
+    )
+
+    outbox_encryption_key: str = Field(
+        default="",
+        validation_alias="OUTBOX_ENCRYPTION_KEY",
+        repr=False,
+    )
+
+    outbox_encryption_key_id: str = Field(
+        default="v1",
+        min_length=1,
+        max_length=32,
+        validation_alias="OUTBOX_ENCRYPTION_KEY_ID",
+    )
+
+    outbox_previous_encryption_keys: str = Field(
+        default="",
+        validation_alias="OUTBOX_PREVIOUS_ENCRYPTION_KEYS",
+        repr=False,
     )
 
     # Configuración JWT.
@@ -408,25 +508,125 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
+    @property
+    def effective_outbox_heartbeat_seconds(self) -> int:
+        if self.outbox_heartbeat_interval_seconds > 0:
+            return self.outbox_heartbeat_interval_seconds
+        return max(1, min(self.outbox_lease_seconds // 3, 15))
+
+    @staticmethod
+    def _decode_aes_key(raw_key: str, field_name: str) -> bytes:
+        try:
+            decoded = base64.b64decode(raw_key.strip(), validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError(f"{field_name} must be valid base64") from exc
+        if len(decoded) != 32:
+            raise ValueError(f"{field_name} must decode to exactly 32 bytes")
+        return decoded
+
     @model_validator(mode="after")
     def validate_smtp_configuration(self):
-        if not self.smtp_enabled:
-            return self
-
-        if not self.smtp_host.strip():
+        if self.outbox_backoff_max_seconds < self.outbox_backoff_base_seconds:
             raise ValueError(
-                "SMTP_HOST is required when SMTP_ENABLED=true"
+                "OUTBOX_BACKOFF_MAX_SECONDS must be >= OUTBOX_BACKOFF_BASE_SECONDS"
             )
 
-        if not self.smtp_from_email.strip():
+        if self.outbox_lease_seconds <= self.smtp_timeout_seconds:
             raise ValueError(
-                "SMTP_FROM_EMAIL is required when SMTP_ENABLED=true"
+                "OUTBOX_LEASE_SECONDS must be strictly greater than SMTP_TIMEOUT_SECONDS"
             )
 
-        if bool(self.smtp_username) != bool(self.smtp_password):
+        if self.smtp_global_deadline_seconds < self.smtp_timeout_seconds:
             raise ValueError(
-                "SMTP_USERNAME and SMTP_PASSWORD must be configured together"
+                "SMTP_GLOBAL_DEADLINE_SECONDS must be >= SMTP_TIMEOUT_SECONDS"
             )
+
+        if (
+            self.outbox_heartbeat_interval_seconds > 0
+            and self.outbox_heartbeat_interval_seconds >= self.outbox_lease_seconds
+        ):
+            raise ValueError(
+                "OUTBOX_HEARTBEAT_INTERVAL_SECONDS must be strictly less than OUTBOX_LEASE_SECONDS"
+            )
+
+        if self.outbox_encryption_key.strip():
+            self._decode_aes_key(self.outbox_encryption_key, "OUTBOX_ENCRYPTION_KEY")
+            if self.outbox_encryption_key.strip() == self.jwt_secret_key.strip():
+                raise ValueError(
+                    "OUTBOX_ENCRYPTION_KEY must be independent from JWT_SECRET_KEY"
+                )
+            active_id = self.outbox_encryption_key_id.strip()
+            seen_ids = {active_id}
+            if self.outbox_previous_encryption_keys.strip():
+                for entry in self.outbox_previous_encryption_keys.split(","):
+                    entry = entry.strip()
+                    if not entry:
+                        continue
+                    if ":" not in entry:
+                        raise ValueError("OUTBOX_PREVIOUS_ENCRYPTION_KEYS entries must be 'key_id:base64_key'")
+                    prev_id, prev_key = entry.split(":", 1)
+                    prev_id = prev_id.strip()
+                    if not prev_id:
+                        raise ValueError("OUTBOX_PREVIOUS_ENCRYPTION_KEYS key_id must not be empty")
+                    if prev_id in seen_ids:
+                        raise ValueError(f"Duplicate or colliding outbox key_id: {prev_id}")
+                    seen_ids.add(prev_id)
+                    self._decode_aes_key(prev_key, f"OUTBOX_PREVIOUS_ENCRYPTION_KEYS:{prev_id}")
+
+        if self.smtp_enabled:
+            if self.smtp_use_ssl and self.smtp_use_starttls:
+                raise ValueError(
+                    "SMTP_USE_SSL and SMTP_USE_STARTTLS cannot both be enabled"
+                )
+            if not self.smtp_host.strip():
+                raise ValueError(
+                    "SMTP_HOST is required when SMTP_ENABLED=true"
+                )
+            if not self.smtp_from_email.strip():
+                raise ValueError(
+                    "SMTP_FROM_EMAIL is required when SMTP_ENABLED=true"
+                )
+            if bool(self.smtp_username) != bool(self.smtp_password):
+                raise ValueError(
+                    "SMTP_USERNAME and SMTP_PASSWORD must be configured together"
+                )
+
+        if self.is_production and self.smtp_enabled:
+            host = self.smtp_host.strip().lower()
+            if host in _LOCAL_CORS_HOSTS or host in {"mailpit", "localhost.localdomain"} or host.endswith(".local"):
+                raise ValueError(
+                    "Production SMTP_HOST must not use local/Mailpit providers"
+                )
+            if not (self.smtp_use_starttls or self.smtp_use_ssl):
+                raise ValueError(
+                    "Production SMTP requires TLS (SMTP_USE_STARTTLS=true or SMTP_USE_SSL=true)"
+                )
+            if not self.smtp_username.strip() or not self.smtp_password.strip():
+                raise ValueError(
+                    "Production SMTP requires explicit SMTP_USERNAME and SMTP_PASSWORD"
+                )
+            if self.smtp_password.strip().lower() in _WEAK_SECRET_VALUES:
+                raise ValueError(
+                    "Production SMTP_PASSWORD must not use a default/weak value"
+                )
+            base_url = self.invitation_public_base_url.strip()
+            parsed_url = urlparse(base_url)
+            url_host = (parsed_url.hostname or "").lower()
+            if (
+                parsed_url.scheme != "https"
+                or not parsed_url.netloc
+                or url_host in _LOCAL_CORS_HOSTS
+                or url_host.endswith(".local")
+            ):
+                raise ValueError(
+                    "Production INVITATION_PUBLIC_BASE_URL must be a valid non-local HTTPS URL"
+                )
+
+        if self.is_production and (self.smtp_enabled or self.outbox_processor_enabled):
+            if not self.outbox_encryption_key.strip():
+                raise ValueError(
+                    "Production OUTBOX_ENCRYPTION_KEY is required when email/outbox is enabled"
+                )
 
         return self
 

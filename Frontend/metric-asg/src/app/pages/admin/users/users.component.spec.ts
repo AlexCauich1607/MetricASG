@@ -3,7 +3,7 @@ import { of, throwError, Subject } from 'rxjs';
 import { MatDialog } from '@angular/material/dialog';
 import { UsersComponent } from './users.component';
 import { AdminService } from '../../../services/admin.service';
-import { AdminDirectoryUser } from '../../../models/admin';
+import { AdminDirectoryUser, AdminUserDirectoryResponse } from '../../../models/admin';
 
 const account: AdminDirectoryUser = {
   id: 1, name: 'Ana', lastname: 'García', email: 'ana@test.local', position: null,
@@ -42,14 +42,15 @@ describe('UsersComponent', () => {
     expect(fixture.nativeElement.querySelectorAll('.plan-metric').length).toBe(4);
   });
 
-  it('filters by role and name or email without additional requests', () => {
-    component.roleFilter.set('user');
-    expect(component.rows()).toEqual([account]);
-    component.search.set('ANA@');
-    expect(component.rows()).toEqual([account]);
-    component.search.set('missing');
-    expect(component.rows()).toEqual([]);
-    expect(service.getUserDirectory).toHaveBeenCalledTimes(1);
+  it('queries server when filters or search change', () => {
+    component.setRole('user');
+    expect(service.getUserDirectory).toHaveBeenCalledWith({ limit: 10, offset: 0, role: 'user' });
+    component.setSearch('ANA@');
+    expect(service.getUserDirectory).toHaveBeenCalledWith({ limit: 10, offset: 0, search: 'ANA@', role: 'user' });
+    component.setStatus('inactive');
+    expect(service.getUserDirectory).toHaveBeenCalledWith({
+      limit: 10, offset: 0, search: 'ANA@', role: 'user', active: false
+    });
   });
 
   it('reports a failed request and can retry', () => {
@@ -57,41 +58,100 @@ describe('UsersComponent', () => {
     component.loadUsers();
     expect(component.error()).toBeTrue();
     expect(component.directory()).toBeNull();
-    service.getUserDirectory.and.returnValue(of({ summary: { total: 0, administrators: 0, active: 0, without_company: 0 }, users: [] }));
+    service.getUserDirectory.and.returnValue(of({ summary: { total: 0, administrators: 0, active: 0, without_company: 0 }, total: 0, users: [] }));
     component.loadUsers();
     expect(component.error()).toBeFalse();
     expect(component.rows()).toEqual([]);
   });
-  it('combines search, role, state and current company filters', () => {
-    const linked: AdminDirectoryUser = { ...account, company_count: 1, memberships: [{ membership_id: 9, company_id: 3, company_name: 'Empresa A', company_active: true, role: 'COLLABORATOR' as AdminDirectoryUser['memberships'][number]['role'], status: 'ACTIVE' as AdminDirectoryUser['memberships'][number]['status'], joined_at: '2026-11-01T00:00:00Z' }] };
-    const inactive: AdminDirectoryUser = { ...linked, id: 2, active: false };
-    const historical: AdminDirectoryUser = { ...account, id: 3, memberships: linked.memberships.map(m => ({ ...m, company_active: false })) };
-    component.directory.set({ summary: { total: 4, administrators: 1, active: 3, without_company: 1 }, users: [linked, inactive, historical, { ...account, id: 4, role: 'admin' }] });
-    component.setRole('user'); component.setSearch('garcia ana'); component.setStatus('active'); component.setCompany('3');
-    expect(component.rows()).toEqual([linked]);
+
+  it('combines search, role, state and company filters in server query and preserves global summary', () => {
+    service.getUserDirectory.and.returnValue(of({
+      summary: { total: 40, administrators: 2, active: 35, without_company: 5 },
+      total: 1,
+      companies: [{ id: 3, name: 'Empresa A' }],
+      users: [{ ...account, company_count: 1 }]
+    }));
+    component.loadUsers();
+    component.setRole('user');
+    component.setSearch('garcia ana');
+    component.setStatus('active');
+    component.setCompany('3');
+    expect(service.getUserDirectory).toHaveBeenCalledWith({
+      limit: 10, offset: 0, search: 'garcia ana', role: 'user', active: true, company_id: 3
+    });
+    expect(component.countFor('all')).toBe(40);
+    expect(component.totalCount()).toBe(1);
     component.setCompany('none');
-    expect(component.rows()).toEqual([historical]);
+    expect(service.getUserDirectory).toHaveBeenCalledWith({
+      limit: 10, offset: 0, search: 'garcia ana', role: 'user', active: true, without_company: true
+    });
     component.clearFilters();
-    expect(component.rows().length).toBe(4);
     expect(component.hasActiveFilters()).toBeFalse();
-    expect(service.getUserDirectory).toHaveBeenCalledTimes(1);
+    expect(service.getUserDirectory).toHaveBeenCalledWith({ limit: 10, offset: 0 });
   });
 
-  it('paginates filtered accounts and resets when filters change', () => {
-    const users = Array.from({ length: 23 }, (_, i) => ({ ...account, id: i + 1, email: `user${i}@test.local` }));
-    component.directory.set({ summary: { total: 23, administrators: 0, active: 23, without_company: 23 }, users });
+  it('paginates server results and ignores stale responses', () => {
+    const page1Users = Array.from({ length: 10 }, (_, i) => ({
+      ...account,
+      id: i + 1,
+      email: `user${i}@test.local`
+    }));
+    const page2Users = Array.from({ length: 10 }, (_, i) => ({
+      ...account,
+      id: i + 11,
+      email: `user${i + 10}@test.local`
+    }));
+
+    service.getUserDirectory.and.returnValue(of({
+      summary: { total: 23, administrators: 0, active: 23, without_company: 23 },
+      total: 23,
+      limit: 10,
+      offset: 0,
+      users: page1Users
+    }));
+    component.loadUsers();
+    expect(component.pageCount()).toBe(3);
+
+    const firstPending = new Subject<AdminUserDirectoryResponse>();
+    const secondPending = new Subject<AdminUserDirectoryResponse>();
+    service.getUserDirectory.calls.reset();
+    service.getUserDirectory.and.returnValues(
+      firstPending.asObservable(),
+      secondPending.asObservable()
+    );
+
+    component.loadUsers();
+    component.goToPage(2);
+
+    expect(service.getUserDirectory).toHaveBeenCalledTimes(2);
+    expect(service.getUserDirectory.calls.mostRecent().args[0]).toEqual({
+      limit: 10,
+      offset: 10
+    });
+
+    secondPending.next({
+      summary: { total: 23, administrators: 0, active: 23, without_company: 23 },
+      total: 23,
+      limit: 10,
+      offset: 10,
+      users: page2Users
+    });
+    secondPending.complete();
+
+    firstPending.next({
+      summary: { total: 23, administrators: 0, active: 23, without_company: 23 },
+      total: 23,
+      limit: 10,
+      offset: 0,
+      users: [page1Users[0]]
+    });
+    firstPending.complete();
+
+    expect(component.page()).toBe(2);
     expect(component.visibleRows().length).toBe(10);
-    component.goToPage(3);
-    expect(component.visibleRows().length).toBe(3);
-    expect(component.firstResult()).toBe(21);
-    expect(component.lastResult()).toBe(23);
-    component.setSearch('user0@');
-    expect(component.page()).toBe(1);
-    expect(component.visibleRows()).toEqual([users[0]]);
-    component.setSearch('missing');
-    expect(component.firstResult()).toBe(0);
-    expect(component.lastResult()).toBe(0);
-    expect(component.visibleRows()).toEqual([]);
+    expect(component.visibleRows()[0].id).toBe(11);
+    expect(component.firstResult()).toBe(11);
+    expect(component.lastResult()).toBe(20);
   });
   it('does not change state if confirmation is cancelled', () => {
     dialog.open.and.returnValue({ afterClosed: () => of(false) } as any);
