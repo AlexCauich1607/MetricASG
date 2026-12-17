@@ -194,3 +194,37 @@ appearance after CSS optimization:
 Complementary technical validation completed.
 Official GATE-R05 closure remains conditional on successful
 Git integration through the protected pull request workflow.
+
+## B3.5 - CI reconciliation
+
+Date: 2026-12-17.
+
+The initial pull request validation identified outdated
+Backend test-count assertions and Web registration expectations.
+
+Backend CI inventory:
+
+- Migration tests: 4 (unchanged).
+- Unit tests: 171 (previously 167).
+- General regression: 2056 (previously 2019).
+- Dedicated concurrency tests: 16 (unchanged).
+- Expected total: 2247.
+
+Exact test-count assertions and zero failure, error and skip
+requirements are preserved.
+
+Web corrections:
+
+- Registration success dialog and explicit login navigation.
+- Visible disabled Next button until valid personal information.
+- Accessible registration success dialog semantics.
+
+Focused Playwright validation:
+
+- Registration accessibility: 4/4 passed.
+- Independent personal registration: 1/1 passed.
+
+Evidence: 82, 83, 84, 85 and 86.
+
+No CSS, dependency, database migration or budget changes.
+Full remote CI acceptance remains pending.

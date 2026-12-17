@@ -15,12 +15,18 @@ test.describe('Accesibilidad básica - Registro', () => {
     await expect(page.getByLabel('Puesto', { exact: true })).toBeVisible();
   });
 
-  test('no muestra Siguiente con datos vacíos', async ({ page }) => {
+  test('muestra Siguiente deshabilitado con datos vacíos', async ({ page }) => {
     const next = page.getByRole('button', {
       name: /Siguiente/i,
     });
 
-    await expect(next).toHaveCount(0);
+    await expect(next).toBeVisible();
+    await expect(next).toBeDisabled();
+    await page.locator('#name').fill('Usuario');
+    await page.locator('#lastname').fill('Prueba');
+    await expect(next).toBeDisabled();
+    await page.locator('#position').fill('Analista');
+    await expect(next).toBeEnabled();
 
     await expect(page.locator('#name')).toBeVisible();
   });
