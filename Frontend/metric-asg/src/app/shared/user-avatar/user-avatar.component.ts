@@ -19,23 +19,31 @@ const RAW_BASE64_PATTERN = /^[A-Za-z0-9+/=\s]+$/;
   `,
   styles: [`
     :host {
-      display: inline-grid;
-      place-items: center;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       flex: 0 0 36px;
       width: 36px;
       height: 36px;
       border-radius: 50%;
       overflow: hidden;
-      background: #e1ebf6;
+      background: var(--asg-color-surface-blue, #e1ebf6);
       color: var(--asg-color-brand-primary);
       font-size: var(--asg-font-size-xs, .75rem);
-      font-weight: 600;
+      font-weight: var(--asg-font-weight-semibold, 600);
+      line-height: 1;
+      vertical-align: middle;
     }
 
     .user-avatar__img {
       width: 100%;
       height: 100%;
+      min-width: 0;
+      min-height: 0;
+      max-width: none;
+      max-height: none;
       object-fit: cover;
+      object-position: center;
       display: block;
     }
   `]

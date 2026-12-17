@@ -39,6 +39,7 @@ export interface CompanyInvitationListQuery {
     limit?: number;
     offset?: number;
     status?: CompanyInvitationStatus;
+    search?: string;
 }
 
 export interface CompanyInvitationListResponse {

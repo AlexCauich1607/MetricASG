@@ -1,9 +1,12 @@
+import { CompanyInvitationsModalComponent } from './company-invitations-modal/company-invitations-modal.component';
 import { UserAvatarComponent } from '../../../shared/user-avatar/user-avatar.component';
 import {
   Component,
   ChangeDetectionStrategy,
   DestroyRef,
+  ElementRef,
   Injector,
+  ViewChild,
   computed,
   inject,
   OnInit,
@@ -36,7 +39,7 @@ import { CompanyInvitation, CompanyInvitationStatus } from '../../../models/comp
 @Component({
   selector: 'app-company-members',
   standalone: true,
-  imports: [UserAvatarComponent],
+  imports: [UserAvatarComponent, CompanyInvitationsModalComponent],
   templateUrl: './company-members.component.html',
   styleUrl: './company-members.component.scss',
   changeDetection: ChangeDetectionStrategy.Eager
@@ -191,6 +194,7 @@ export class CompanyMembersComponent implements OnInit {
           this.invitationsList.set([]);
           this.invitationsTotal.set(0);
           this.invitationsPage.set(1);
+          this.invitationsSearch.set('');
           this.invitationsVisible.set(false);
           this.invitationsLoading.set(false);
           this.invitationsError.set(null);
@@ -511,6 +515,7 @@ export class CompanyMembersComponent implements OnInit {
   readonly invitationsPage = signal(1);
   readonly invitationsPageSize = 10;
   readonly invitationsStatusFilter = signal<'all' | CompanyInvitationStatus>('all');
+  readonly invitationsSearch = signal('');
   readonly invitationsVisible = signal(false);
   readonly invitationsLoading = signal(false);
   readonly invitationsError = signal<string | null>(null);
@@ -519,6 +524,9 @@ export class CompanyMembersComponent implements OnInit {
   readonly revokeTargetId = signal<number | null>(null);
   readonly revokeReason = signal('');
   private invitationsSeq = 0;
+
+  @ViewChild('manageInvitationsBtn')
+  private manageInvitationsBtn?: ElementRef<HTMLButtonElement>;
 
   readonly invitationsPageCount = computed(() =>
     Math.max(1, Math.ceil(this.invitationsTotal() / this.invitationsPageSize))
@@ -541,12 +549,68 @@ export class CompanyMembersComponent implements OnInit {
     }
   }
 
-  toggleInvitationsPanel(): void {
-    const next = !this.invitationsVisible();
-    this.invitationsVisible.set(next);
-    if (next) {
-      this.loadCompanyInvitations(1);
+  roleLabel(role: CompanyRole | string): string {
+    switch (role) {
+      case CompanyRole.COMPANY_ADMIN:
+        return 'Administrador empresarial';
+      case CompanyRole.ASG_MANAGER:
+        return 'Responsable ASG';
+      case CompanyRole.COLLABORATOR:
+        return 'Colaborador';
+      case CompanyRole.AUDITOR:
+        return 'Auditor';
+      default:
+        return role;
     }
+  }
+
+  invitationStatusLabel(status: CompanyInvitationStatus | string): string {
+    switch (status) {
+      case 'PENDING':
+        return 'Pendiente';
+      case 'ACCEPTED':
+        return 'Aceptada';
+      case 'REVOKED':
+        return 'Revocada';
+      case 'EXPIRED':
+        return 'Vencida';
+      default:
+        return status;
+    }
+  }
+
+  openInvitationsModal(): void {
+    this.invitationsVisible.set(true);
+    this.revokeTargetId.set(null);
+    this.revokeReason.set('');
+    this.loadCompanyInvitations(1);
+  }
+
+  closeInvitationsModal(): void {
+    if (!this.invitationsVisible()) {
+      return;
+    }
+    this.invitationsVisible.set(false);
+    this.revokeTargetId.set(null);
+    this.revokeReason.set('');
+    setTimeout(() => {
+      this.manageInvitationsBtn?.nativeElement.focus();
+    });
+  }
+
+  toggleInvitationsPanel(): void {
+    if (this.invitationsVisible()) {
+      this.closeInvitationsModal();
+    } else {
+      this.openInvitationsModal();
+    }
+  }
+
+  setInvitationsSearch(value: string): void {
+    if (this.resendingInvitationId() !== null || this.revokingInvitationId() !== null) return;
+    this.invitationsSearch.set(value.trim().slice(0, 255));
+    this.cancelRevokeInvitation();
+    this.loadCompanyInvitations(1);
   }
 
   setInvitationsStatusFilter(value: string): void {
@@ -588,7 +652,8 @@ export class CompanyMembersComponent implements OnInit {
     this.invitationService.listCompanyInvitations(membership.company_id, {
       limit: this.invitationsPageSize,
       offset,
-      ...(statusFilter !== 'all' ? { status: statusFilter } : {})
+      ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
+      ...(this.invitationsSearch() ? { search: this.invitationsSearch() } : {})
     })
       .pipe(
         takeUntil(this.cancelInvitation$),

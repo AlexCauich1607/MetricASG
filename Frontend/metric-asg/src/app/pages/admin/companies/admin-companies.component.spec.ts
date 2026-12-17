@@ -104,6 +104,23 @@ describe('AdminCompaniesComponent', () => {
     component.openDetail(mockDirectory.companies[0]);
     expect(adminService.getCompanyDirectory).toHaveBeenCalledTimes(3);
   });
+
+  it('renders approved summary cards, filter controls, status pill, and secondary detail button', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Gestión de empresas');
+    expect(el.querySelectorAll('.plan-metric').length).toBe(4);
+    expect(el.querySelector('#company-search')).toBeTruthy();
+    expect(el.querySelector('#company-status')).toBeTruthy();
+    expect(el.querySelector('#company-sector')).toBeTruthy();
+    expect(el.querySelector('#company-size')).toBeTruthy();
+
+    const statusPill = el.querySelector('.members-status--active');
+    expect(statusPill?.textContent?.trim()).toContain('Activa');
+
+    const detailBtn = el.querySelector('.companies-detail-btn') as HTMLButtonElement;
+    expect(detailBtn).toBeTruthy();
+    expect(detailBtn.classList.contains('asg-btn--secondary')).toBeTrue();
+  });
 });
 
 describe('AdminCompanyDetailComponent independent pagination', () => {

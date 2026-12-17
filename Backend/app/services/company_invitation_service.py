@@ -533,6 +533,7 @@ class CompanyInvitationService:
         limit: int = 20,
         offset: int = 0,
         status: CompanyInvitationStatus | None = None,
+        search: str | None = None,
     ) -> dict:
         from app.models.email_outbox_model import EmailOutbox
 
@@ -554,6 +555,9 @@ class CompanyInvitationService:
         )
         if status is not None:
             base = base.filter(CompanyInvitation.status == status)
+
+        if search and search.strip():
+            base = base.filter(CompanyInvitation.email.icontains(search.strip(), autoescape=True))
 
         total = int(base.count())
         invitations = (

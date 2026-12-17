@@ -14,6 +14,9 @@ import {
   ResultAmbit
 } from '../../../../models/evaluation_result';
 
+import { By } from '@angular/platform-browser';
+import { BarChartComponent } from '../../../../shared/bar-chart/bar-chart.component';
+
 describe('ResultsPerformanceComponent', () => {
 
   let component: ResultsPerformanceComponent;
@@ -553,8 +556,9 @@ describe('ResultsPerformanceComponent', () => {
       governance
     ]);
 
-    const previousRevision =
-      component.chartRevision;
+    const previousBar = fixture.debugElement.query(By.directive(BarChartComponent));
+    const previousCanvas = previousBar.nativeElement.querySelector('canvas');
+    const warn = spyOn(console, 'warn').and.callThrough();
 
     setAmbits([
       {
@@ -567,9 +571,15 @@ describe('ResultsPerformanceComponent', () => {
       }
     ]);
 
-    expect(component.chartRevision).toBe(
-      previousRevision + 1
-    );
+    const currentBar = fixture.debugElement.query(By.directive(BarChartComponent));
+    expect(currentBar.componentInstance).toBe(previousBar.componentInstance);
+    expect(currentBar.nativeElement.querySelector('canvas')).toBe(previousCanvas);
+    const chart = (currentBar.componentInstance as BarChartComponent).chart;
+    expect(chart.data.labels).toEqual(['Ambiental', 'Social']);
+    expect(chart.data.datasets[0].data).toEqual([7.5, 8.2]);
+    expect(warn.calls.allArgs().some(args =>
+      args.some(value => String(value).includes('NG0956'))
+    )).toBeFalse();
 
     expect(component.barScores).toEqual([
       7.5,

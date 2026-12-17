@@ -87,6 +87,15 @@ describe('CompanyInvitationService', () => {
         request.flush({ id: 5 });
     });
 
+    it('combines email search, status and pagination', () => {
+        service.listCompanyInvitations(10, { search: '  ana%_  ', status: 'PENDING', limit: 10, offset: 10 }).subscribe();
+        const request = httpMock.expectOne(req => req.url === `${apiUrl}/company/10`);
+        expect(request.request.params.get('search')).toBe('ana%_');
+        expect(request.request.params.get('status')).toBe('PENDING');
+        expect(request.request.params.get('offset')).toBe('10');
+        request.flush({ total: 0, limit: 10, offset: 10, invitations: [] });
+    });
+
     it('should resend an existing invitation', () => {
         const invitationId = 1;
 

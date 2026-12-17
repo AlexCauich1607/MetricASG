@@ -26,6 +26,8 @@ import {
   isAuthorizedAuthEndpoint
 } from '../config/api-origin';
 
+import { SKIP_AUTH_REFRESH } from './auth-refresh-context';
+
 export const API_ORIGIN = new InjectionToken<string>('API_ORIGIN');
 
 const CSRF_COOKIE_NAME = 'csrf_token';
@@ -157,6 +159,7 @@ export const authInterceptor: HttpInterceptorFn = (
       if (
         err.status === 401 &&
         !isNoRefreshAuthEndpoint &&
+        !req.context.get(SKIP_AUTH_REFRESH) &&
         !RETRIED_REQUESTS.has(req) &&
         !logoutState.isLoggingOut() &&
         !SessionService.explicitLogout &&

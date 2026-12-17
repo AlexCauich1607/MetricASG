@@ -15,9 +15,11 @@
 
 <div class="dropdown-menu dropdown-menu-end notification-menu">
   <div class="notification-header nav-dropdown__header">
-    <i class="bi" [class]="showPreferences ? 'bi-sliders' : 'bi-bell'" aria-hidden="true"></i>
-    <span>{{ showPreferences ? 'Preferencias' : 'Notificaciones' }}</span>
-    <button type="button" class="btn btn-sm btn-link ms-auto p-0 notification-pref-toggle"
+    <span class="notification-header__icon" aria-hidden="true">
+      <i class="bi" [class]="showPreferences ? 'bi-sliders' : 'bi-bell'"></i>
+    </span>
+    <span class="notification-header__title">{{ showPreferences ? 'Preferencias' : 'Notificaciones' }}</span>
+    <button type="button" class="btn btn-sm btn-link ms-auto notification-pref-toggle"
       [attr.aria-label]="showPreferences ? 'Volver a notificaciones' : 'Configurar preferencias de notificación'"
       [title]="showPreferences ? 'Volver a notificaciones' : 'Preferencias de notificación'"
       (click)="togglePreferences.emit()">

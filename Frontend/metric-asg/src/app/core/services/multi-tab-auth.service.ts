@@ -16,7 +16,7 @@ export interface MultiTabAuthEvent {
 }
 
 export interface AuthCoordinationLock {
-  runExclusive<T>(operation: () => Promise<T>): Promise<T>;
+  runExclusive<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T>;
   runExclusiveObservable<T>(factory: () => Observable<T>): Observable<T>;
 }
 
@@ -24,11 +24,11 @@ const CHANNEL_NAME = 'metricasg_auth_coord';
 const AUTH_COOKIE_LOCK_NAME = 'metricasg_auth_cookie_op';
 
 export const WEB_LOCKS_COORDINATION_LOCK: AuthCoordinationLock = {
-  runExclusive<T>(operation: () => Promise<T>): Promise<T> {
+  runExclusive<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     if (typeof navigator !== 'undefined' && navigator.locks?.request) {
       return navigator.locks.request(
         AUTH_COOKIE_LOCK_NAME,
-        { mode: 'exclusive' },
+        { mode: 'exclusive', ...(signal ? { signal } : {}) },
         () => operation()
       );
     }
@@ -49,7 +49,7 @@ export const WEB_LOCKS_COORDINATION_LOCK: AuthCoordinationLock = {
 };
 
 export const PASSTHROUGH_AUTH_LOCK: AuthCoordinationLock = {
-  runExclusive<T>(operation: () => Promise<T>): Promise<T> {
+  runExclusive<T>(operation: () => Promise<T>, _signal?: AbortSignal): Promise<T> {
     return operation();
   },
   runExclusiveObservable<T>(factory: () => Observable<T>): Observable<T> {
@@ -125,8 +125,8 @@ export class MultiTabAuthService implements OnDestroy {
     this.channel.postMessage(payload);
   }
 
-  runWithAuthLock<T>(operation: () => Promise<T>): Promise<T> {
-    return this.lock.runExclusive(operation);
+  runWithAuthLock<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    return this.lock.runExclusive(operation, signal);
   }
 
   runWithAuthLockObservable<T>(factory: () => Observable<T>): Observable<T> {

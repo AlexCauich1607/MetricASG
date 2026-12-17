@@ -77,8 +77,6 @@ export class ResultsPerformanceComponent implements OnChanges {
 
   radarColors: string[] = [];
 
-  chartRevision = 0;
-
   ngOnChanges(changes: SimpleChanges): void {
 
     if (changes['ambits']) {
@@ -123,8 +121,6 @@ export class ResultsPerformanceComponent implements OnChanges {
     this.radarColors = this.ambits.map(
       ambit => ambit.color || '#00245d'
     );
-
-    this.chartRevision++;
 
   }
 

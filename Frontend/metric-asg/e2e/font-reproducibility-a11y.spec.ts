@@ -6,7 +6,7 @@ const DISALLOWED_CDNS = [
   'cdn.jsdelivr.net',
 ];
 
-function trackExternalFontRequests(page: Page) {
+function trackExternalFontRequests(page: Page, baseURL: string) {
   const cdnRequests: string[] = [];
   const localFontResponses: Array<{ url: string; status: number }> = [];
 
@@ -20,7 +20,7 @@ function trackExternalFontRequests(page: Page) {
   page.on('response', (res) => {
     const url = res.url();
     if (
-      url.startsWith('http://127.0.0.1:4200/') &&
+      new URL(url).origin === new URL(baseURL).origin &&
       /\.(ttf|woff2?|css)(\?|$)/i.test(url)
     ) {
       localFontResponses.push({ url, status: res.status() });
@@ -31,8 +31,8 @@ function trackExternalFontRequests(page: Page) {
 }
 
 test.describe('T04 - Reproducibilidad tipográfica local y accesibilidad focalizada', () => {
-  test('carga local de Material Icons, Bootstrap Icons y Roboto sin solicitudes CDN en /login', async ({ page }) => {
-    const { cdnRequests, localFontResponses } = trackExternalFontRequests(page);
+  test('carga local de Material Icons, Bootstrap Icons y Roboto sin solicitudes CDN en /login', async ({ page, baseURL }) => {
+    const { cdnRequests, localFontResponses } = trackExternalFontRequests(page, baseURL!);
 
     await page.goto('/login', { waitUntil: 'networkidle' });
     await page.evaluate(async () => {
@@ -103,8 +103,8 @@ test.describe('T04 - Reproducibilidad tipográfica local y accesibilidad focaliz
     await expect(toggleBtn).toHaveAttribute('aria-label', 'Mostrar contraseña');
   });
 
-  test('ligaduras Material Icons renderizadas correctamente en footer protegido sin CDN', async ({ page }) => {
-    const { cdnRequests } = trackExternalFontRequests(page);
+  test('ligaduras Material Icons renderizadas correctamente en footer protegido sin CDN', async ({ page, baseURL }) => {
+    const { cdnRequests } = trackExternalFontRequests(page, baseURL!);
 
     await page.addInitScript(() => {
       sessionStorage.setItem('metricasg-selected-company-id', '501');

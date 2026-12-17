@@ -1,8 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from app.database.readiness import schema_is_current
+from alembic.script.revision import RevisionError
+from alembic.util.exc import CommandError
 
 from app.controllers import controllers
 from app.core.config import settings
@@ -54,14 +56,21 @@ def health_live():
 
 @app.get("/health/ready")
 def health_ready():
-    db = SessionLocal()
     try:
-        db.execute(text("SELECT 1"))
+        with SessionLocal() as db:
+            if not schema_is_current(db.connection()):
+                return JSONResponse(
+                    status_code=503,
+                    content={"status": "not_ready", "database": "ok", "schema": "not_current"},
+                )
         return {"status": "ready", "database": "ok"}
     except SQLAlchemyError:
         return JSONResponse(
             status_code=503,
             content={"status": "not_ready", "database": "unavailable"},
         )
-    finally:
-        db.close()
+    except (CommandError, RevisionError, OSError, ImportError, SyntaxError):
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not_ready", "schema": "unavailable"},
+        )

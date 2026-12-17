@@ -66,6 +66,7 @@ export class CompanyInvitationService {
             if (query.limit !== undefined) params = params.set('limit', String(query.limit));
             if (query.offset !== undefined) params = params.set('offset', String(query.offset));
             if (query.status !== undefined) params = params.set('status', query.status);
+            if (query.search?.trim()) params = params.set('search', query.search.trim());
         }
         return this.http.get<CompanyInvitationListResponse>(
             `${this.apiUrl}/company/${companyId}`,

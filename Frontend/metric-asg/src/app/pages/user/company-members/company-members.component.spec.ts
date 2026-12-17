@@ -2092,4 +2092,123 @@ describe('CompanyMembersComponent', () => {
 
   });
 
+  describe('T04 invitations modal', () => {
+
+    it('preserves inline invitation form, uses secondary button, and manages invitations inside a modal', () => {
+      const companyContext = TestBed.inject(CompanyContextService);
+      const membershipService = TestBed.inject(CompanyMembershipService);
+      const invitationService = TestBed.inject(CompanyInvitationService);
+
+      spyOn(membershipService, 'getMembers').and.returnValue(of([]));
+      const listSpy = spyOn(invitationService, 'listCompanyInvitations').and.returnValue(of({
+        total: 2,
+        limit: 10,
+        offset: 0,
+        invitations: [
+          {
+            id: 101,
+            company_id: 3,
+            invited_by_user_id: 1,
+            email: 'pendiente@example.com',
+            role: CompanyRole.COLLABORATOR,
+            status: 'PENDING',
+            created_at: '2026-12-01T10:00:00Z',
+            expires_at: '2026-12-08T10:00:00Z',
+            accepted_at: null,
+            last_resent_at: null,
+            delivery_status: 'SENT'
+          },
+          {
+            id: 102,
+            company_id: 3,
+            invited_by_user_id: 1,
+            email: 'aceptada@example.com',
+            role: CompanyRole.AUDITOR,
+            status: 'ACCEPTED',
+            created_at: '2026-11-28T09:00:00Z',
+            expires_at: '2026-12-05T09:00:00Z',
+            accepted_at: '2026-11-29T09:00:00Z',
+            last_resent_at: null,
+            delivery_status: 'SENT'
+          }
+        ]
+      }));
+
+      companyContext.memberships.set([{
+        membership_id: 10,
+        company_id: 3,
+        company_name: 'Empresa A',
+        role: CompanyRole.COMPANY_ADMIN,
+        joined_at: '2026-11-09T10:00:00'
+      }]);
+      companyContext.selectedCompanyId.set(3);
+
+      fixture.detectChanges();
+      TestBed.flushEffects();
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('#invitationEmail')).toBeTruthy();
+      expect(el.querySelector('#invitationRole')).toBeTruthy();
+
+      const invitationHeader = el.querySelector('.members-invitation__header') as HTMLElement;
+      expect(invitationHeader).toBeTruthy();
+      expect(invitationHeader.querySelector('#members-invitation-title')).toBeTruthy();
+
+      const manageBtn = invitationHeader.querySelector('.members-manage-invitations-btn') as HTMLButtonElement;
+      expect(manageBtn).toBeTruthy();
+      expect(manageBtn.classList.contains('asg-btn--secondary')).toBeTrue();
+      expect(el.querySelector('.members-invitations-modal')).toBeNull();
+
+      manageBtn.click();
+      fixture.detectChanges();
+
+      expect(listSpy).toHaveBeenCalledWith(3, { limit: 10, offset: 0 });
+      const modal = el.querySelector('.members-invitations-modal') as HTMLElement;
+      expect(modal).toBeTruthy();
+      expect(el.querySelectorAll('.members-invitations-modal').length).toBe(1);
+      expect(modal.getAttribute('role')).toBe('dialog');
+      expect(modal.getAttribute('aria-modal')).toBe('true');
+      expect(modal.querySelectorAll('.btn-close').length).toBe(1);
+      expect(modal.querySelector('.modal-footer')).toBeNull();
+      expect(modal.querySelector('.members-inv-history')?.textContent).toContain('2 invitaciones');
+      expect(modal.querySelectorAll('.members-status__dot').length).toBe(2);
+      expect(modal.textContent).toContain('Gestionar invitaciones');
+      expect(modal.textContent).toContain('pendiente@example.com');
+      expect(modal.textContent).toContain('aceptada@example.com');
+
+      const rows = modal.querySelectorAll('tbody tr');
+      expect(rows.length).toBe(2);
+      expect(rows[0].textContent).toContain('Reenviar');
+      expect(rows[0].textContent).toContain('Revocar');
+      expect(rows[1].textContent).not.toContain('Reenviar');
+      expect(rows[1].textContent).toContain('—');
+
+      const filterSelect = modal.querySelector('#inv-status-filter') as HTMLSelectElement;
+      filterSelect.value = 'PENDING';
+      filterSelect.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(listSpy).toHaveBeenCalledWith(3, { limit: 10, offset: 0, status: 'PENDING' });
+
+      const search = modal.querySelector('#inv-email-search') as HTMLInputElement;
+      search.value = '  ejemplo  ';
+      jasmine.clock().install();
+      try {
+        search.dispatchEvent(new Event('input'));
+        jasmine.clock().tick(300);
+      } finally {
+        jasmine.clock().uninstall();
+      }
+      fixture.detectChanges();
+      expect(listSpy).toHaveBeenCalledWith(3, { limit: 10, offset: 0, status: 'PENDING', search: 'ejemplo' });
+      expect(component.invitationsPage()).toBe(1);
+
+      const closeBtn = modal.querySelector('.btn-close') as HTMLButtonElement;
+      closeBtn.click();
+      fixture.detectChanges();
+      expect(el.querySelector('.members-invitations-modal')).toBeNull();
+    });
+
+  });
+
 });

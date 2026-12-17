@@ -1,2 +1,3 @@
 # Preserve the original corporate report stylesheet byte integrity.
 /Backend/app/reports/styles/corporate.css text eol=lf
+Backend/apt-packages.lock text eol=lf
