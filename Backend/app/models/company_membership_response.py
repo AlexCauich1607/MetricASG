@@ -16,6 +16,7 @@ class CompanyMemberResponse(BaseModel):
     profile_photo_thumbnail: str | None = None
     role: CompanyRole
     status: CompanyMembershipStatus
+    user_active: bool = True
     joined_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -29,3 +30,8 @@ class UserCompanyMembershipResponse(BaseModel):
     joined_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CompanyMemberRoleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: CompanyRole

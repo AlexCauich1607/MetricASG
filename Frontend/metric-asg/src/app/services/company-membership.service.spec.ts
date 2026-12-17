@@ -66,6 +66,14 @@ describe('CompanyMembershipService', () => {
         request.flush(members);
     });
 
+    it('should update a member role with the scoped PATCH contract', () => {
+        service.updateMemberRole(3, 10, CompanyRole.AUDITOR).subscribe();
+        const request = httpMock.expectOne('http://localhost:8000/api/companies/3/members/10/role');
+        expect(request.request.method).toBe('PATCH');
+        expect(request.request.body).toEqual({ role: CompanyRole.AUDITOR });
+        request.flush(null, { status: 204, statusText: 'No Content' });
+    });
+
     it('should remove a company member', () => {
         service.removeMember(3, 10).subscribe(response => {
             expect(response).toBeNull();

@@ -1,0 +1,265 @@
+<div
+  class="modal-backdrop show members-modal-backdrop"
+  (click)="closed.emit()">
+</div>
+
+<div
+  class="modal d-block plan-modal members-invitations-modal"
+  tabindex="-1"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="manageInvitationsModalTitle"
+  (keydown.escape)="closed.emit()">
+
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+
+    <div
+      class="modal-content"
+      cdkTrapFocus
+      [cdkTrapFocusAutoCapture]="true">
+
+      <header class="modal-header">
+
+        <div class="plan-modal__identity">
+
+          <span class="plan-modal__icon" aria-hidden="true">
+            <i class="bi bi-envelope"></i>
+          </span>
+
+          <div class="plan-modal__heading">
+
+            <h2 id="manageInvitationsModalTitle" class="modal-title">
+              Gestionar invitaciones
+            </h2>
+
+            <p>
+              Consulta el historial y administra las invitaciones enviadas.
+            </p>
+
+          </div>
+
+        </div>
+
+        <button
+          type="button"
+          class="btn-close"
+          aria-label="Cerrar"
+          cdkFocusInitial
+          (click)="closed.emit()">
+        </button>
+
+      </header>
+
+      <div class="modal-body">
+
+        <div class="members-inv-history">
+          <h3>Historial de invitaciones</h3>
+          <p aria-live="polite">{{ total }} {{ total === 1 ? 'invitación' : 'invitaciones' }}</p>
+        </div>
+
+        <section class="members-inv-directory" aria-label="Historial de invitaciones">
+          <div class="members-invitations-toolbar">
+            <form class="members-inv-search" (submit)="$event.preventDefault(); commitSearch(searchInput.value)">
+              <i class="bi bi-search" aria-hidden="true"></i>
+              <input #searchInput type="search" class="form-control" id="inv-email-search"
+                aria-label="Buscar por correo electrónico" placeholder="Buscar por correo"
+                maxlength="255" [value]="search"
+                [disabled]="resendingId !== null || revokingId !== null"
+                (input)="queueSearch(searchInput.value)" />
+            </form>
+            <select id="inv-status-filter" class="form-select members-invitations-toolbar__select"
+              aria-label="Filtrar por estado" [value]="statusFilter"
+              [disabled]="resendingId !== null || revokingId !== null"
+              (change)="statusFilterChanged.emit($any($event.target).value)">
+              <option value="all">Todos los estados</option>
+              <option value="PENDING">Pendientes</option>
+              <option value="ACCEPTED">Aceptadas</option>
+              <option value="REVOKED">Revocadas</option>
+              <option value="EXPIRED">Expiradas</option>
+            </select>
+          </div>
+
+        @if (loading) {
+
+          <div class="asg-state asg-state--loading" role="status">
+            <span class="spinner-border" aria-hidden="true"></span>
+            <p class="mb-0 mt-2">Cargando invitaciones...</p>
+          </div>
+
+        } @else if (error; as invErr) {
+
+          <div class="asg-state asg-state--error" role="alert">
+            {{ invErr }}
+          </div>
+
+        } @else if (invitations.length === 0) {
+
+          <div class="asg-state asg-state--empty" role="status">
+            <span class="plan-modal__icon mx-auto mb-2" aria-hidden="true">
+              <i class="bi bi-envelope-open"></i>
+            </span>
+            <h2 class="h6 mb-1">No hay invitaciones registradas</h2>
+            <p class="mb-0 small text-muted">No se encontraron invitaciones para el filtro seleccionado.</p>
+          </div>
+
+        } @else {
+
+          <div class="members-invitations-table-wrapper">
+
+            <table
+              class="members-invitations-table"
+              role="table"
+              aria-label="Historial de invitaciones">
+
+              <thead>
+                <tr>
+                  <th scope="col">Correo electrónico</th>
+                  <th scope="col">Rol empresarial</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Fecha</th>
+                  <th scope="col">Acciones</th>
+                </tr>
+              </thead>
+
+              <tbody>
+
+                @for (inv of invitations; track inv.id) {
+
+                  <tr>
+
+                    <td class="members-inv-email-cell">
+                      <span class="members-inv-email">{{ inv.email }}</span>
+                      @if (inv.delivery_status) {
+                        <div class="members-inv-delivery">
+                          {{ deliveryStatusLabel(inv.delivery_status) }}
+                        </div>
+                      }
+                    </td>
+
+                    <td class="members-inv-role-cell">
+                      <span class="members-inv-mobile-label" aria-hidden="true">
+                        Rol empresarial
+                      </span>
+                      {{ roleLabel(inv.role) }}
+                    </td>
+
+                    <td class="members-inv-status-cell">
+                      <span
+                        class="members-status"
+                        [class.members-status--pending]="inv.status === 'PENDING'"
+                        [class.members-status--active]="inv.status === 'ACCEPTED'"
+                        [class.members-status--inactive]="inv.status === 'REVOKED' || inv.status === 'EXPIRED'">
+                        <span class="members-status__dot" aria-hidden="true"></span>
+                        {{ invitationStatusLabel(inv.status) }}
+                      </span>
+                    </td>
+
+                    <td class="members-inv-date-cell">
+                      <span class="members-inv-mobile-label" aria-hidden="true">
+                        Fecha
+                      </span>
+                      {{ inv.created_at | date:'dd/MM/yyyy, HH:mm' }}
+                    </td>
+
+                    <td class="members-inv-actions-cell">
+                      @if (inv.status === 'PENDING') {
+                        <div class="members-inv-actions">
+                          <button
+                            type="button"
+                            class="asg-btn asg-btn--secondary members-inv-action"
+                            [disabled]="resendingId !== null || revokingId !== null"
+                            (click)="resendRequested.emit(inv.id)">
+                            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                            {{ resendingId === inv.id ? 'Reenviando...' : 'Reenviar' }}
+                          </button>
+                          <button
+                            type="button"
+                            class="members-inv-revoke-btn members-inv-action"
+                            [disabled]="revokingId !== null || resendingId !== null"
+                            (click)="revokeStarted.emit(inv.id)">
+                            <i class="bi bi-trash" aria-hidden="true"></i>
+                            Revocar
+                          </button>
+                        </div>
+                      } @else {
+                        <span class="members-inv-empty" aria-label="Sin acciones disponibles">—</span>
+                      }
+                    </td>
+
+                  </tr>
+
+                  @if (revokeTargetId === inv.id) {
+                    <tr class="members-inv-revoke-row">
+                      <td colspan="5">
+                        <div class="members-inv-revoke-box">
+                          <label [for]="'revoke-reason-' + inv.id" class="form-label">
+                            Motivo de revocación (mínimo 5 caracteres)
+                          </label>
+                          <div class="members-inv-revoke-controls">
+                            <input
+                              [id]="'revoke-reason-' + inv.id"
+                              type="text"
+                              class="form-control"
+                              placeholder="Escribe el motivo de revocación..."
+                              [value]="revokeReason"
+                              (input)="revokeReasonChanged.emit($any($event.target).value)" />
+                            <button
+                              type="button"
+                              class="asg-btn asg-btn--danger members-inv-action"
+                              [disabled]="revokeReason.trim().length < 5 || revokingId !== null"
+                              (click)="revokeConfirmed.emit(inv.id)">
+                              Confirmar
+                            </button>
+                            <button
+                              type="button"
+                              class="asg-btn asg-btn--secondary members-inv-action"
+                              (click)="revokeCancelled.emit()">
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  }
+
+                }
+
+              </tbody>
+
+            </table>
+
+          </div>
+
+          @if (pageCount > 1) {
+            <div class="members-inv-pagination">
+              <button
+                type="button"
+                class="asg-btn asg-btn--secondary members-inv-action"
+                [disabled]="page <= 1"
+                (click)="pageChanged.emit(page - 1)">
+                Anterior
+              </button>
+              <span class="members-inv-pagination__info">
+                Página {{ page }} de {{ pageCount }} ({{ total }})
+              </span>
+              <button
+                type="button"
+                class="asg-btn asg-btn--secondary members-inv-action"
+                [disabled]="page >= pageCount"
+                (click)="pageChanged.emit(page + 1)">
+                Siguiente
+              </button>
+            </div>
+          }
+
+        }
+        </section>
+
+      </div>
+
+
+    </div>
+
+  </div>
+
+</div>

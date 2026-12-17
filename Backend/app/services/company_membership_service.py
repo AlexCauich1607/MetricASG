@@ -345,6 +345,7 @@ class CompanyMembershipService:
                 ),
                 role=membership.role,
                 status=membership.status,
+                user_active=membership.user.active,
                 joined_at=membership.joined_at,
             )
             for membership in memberships
@@ -478,3 +479,55 @@ class CompanyMembershipService:
         db.flush()
 
         return membership
+
+    def update_member_role(
+        self, db: Session, company_id: int, membership_id: int,
+        current_user_id: int, role: CompanyRole,
+    ) -> CompanyMembership:
+        # Same transaction-scoped lock as removal and account deactivation.
+        lock_account_membership_changes(db)
+        company = (db.query(Company).filter(Company.id == company_id)
+                   .populate_existing().with_for_update().first())
+        if company is None or not company.active:
+            raise HTTPException(status_code=404, detail="Company not found")
+        requester = db.get(User, current_user_id, populate_existing=True)
+        if requester is None or not requester.active:
+            raise HTTPException(status_code=403, detail="Active user account required")
+        # Refresh authorization after acquiring the shared lock, even if the
+        # request session previously loaded the membership into its identity map.
+        actor_membership = (db.query(CompanyMembership).filter(
+            CompanyMembership.company_id == company_id,
+            CompanyMembership.user_id == current_user_id,
+            CompanyMembership.status == CompanyMembershipStatus.ACTIVE,
+        ).populate_existing().first())
+        if actor_membership is None or actor_membership.role != CompanyRole.COMPANY_ADMIN:
+            raise HTTPException(status_code=403, detail="Insufficient company permissions")
+        member = (db.query(CompanyMembership).filter(
+            CompanyMembership.id == membership_id,
+            CompanyMembership.company_id == company_id,
+        ).populate_existing().with_for_update().first())
+        if member is None:
+            raise HTTPException(status_code=404, detail="Company membership not found")
+        if member.user_id == current_user_id:
+            raise HTTPException(status_code=403, detail="Cannot change own company role")
+        target_user = db.get(User, member.user_id, populate_existing=True)
+        if (member.status != CompanyMembershipStatus.ACTIVE or
+                target_user is None or not target_user.active):
+            raise HTTPException(status_code=409, detail="Active company member required")
+        if member.role == role:
+            return member
+        # An active administrator other than the target is already required
+        # above. The shared lock keeps that administrator active throughout
+        # the transaction, including concurrent removal and demotion.
+        previous_role = member.role
+        member.role = role
+        AuditService.record(
+            db=db, action="company_member.role_updated",
+            resource_type="company_membership", resource_id=member.id,
+            actor_id=current_user_id, company_id=company_id,
+            context={"user_id": member.user_id,
+                     "previous_role": previous_role.value,
+                     "new_role": role.value},
+        )
+        db.flush()
+        return member

@@ -966,13 +966,13 @@ describe('CompanyMembersComponent', () => {
     const element: HTMLElement = fixture.nativeElement;
 
     const buttons = element.querySelectorAll<HTMLButtonElement>(
-      'button[aria-label^="Eliminar a "]'
+      'button.members-remove-button'
     );
 
-    expect(buttons.length).toBe(2);
+    expect(buttons.length).toBe(1);
+    expect(element.querySelector('button[aria-label="Salir de la empresa"]')).toBeNull();
 
-    // Iniciar la eliminación desde el botón.
-    buttons[1].click();
+    buttons[0].click();
 
     fixture.detectChanges();
 
@@ -982,14 +982,11 @@ describe('CompanyMembersComponent', () => {
     // Todos los botones deben permanecer deshabilitados.
     const updatedButtons =
       element.querySelectorAll<HTMLButtonElement>(
-        'button[aria-label^="Eliminar a "]'
+        'button.members-remove-button'
       );
 
     expect(updatedButtons[0].disabled).toBeTrue();
-    expect(updatedButtons[1].disabled).toBeTrue();
-
-    expect(updatedButtons[1].textContent)
-      .toContain('Eliminando');
+    expect(updatedButtons[0].querySelector('.spinner-border')).not.toBeNull();
 
     // Completar la eliminación.
     pendingRemoval.next();
@@ -1116,7 +1113,7 @@ describe('CompanyMembersComponent', () => {
     };
 
     spyOn(membershipService, 'getMembers')
-      .and.returnValue(of([currentMember]));
+      .and.returnValue(of([currentMember, { ...currentMember, membership_id: 11, user_id: 6, name: 'Carlos', email: 'carlos@example.com', user_active: true }]));
 
     const removeSpy = spyOn(
       membershipService,
@@ -1135,8 +1132,12 @@ describe('CompanyMembersComponent', () => {
     expect(companyContext.selectedRole())
       .toBe(CompanyRole.COMPANY_ADMIN);
 
-    // Eliminar la membresía del usuario autenticado.
-    component.removeMember(currentMember);
+    // La acción propia no debe presentarse como eliminación de otro integrante.
+    const leave = fixture.nativeElement.querySelector('button[aria-label="Salir de la empresa"]') as HTMLButtonElement;
+    expect(leave).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('button[aria-label="Eliminar a ana@example.com"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('button[aria-label="Eliminar a carlos@example.com"]')).not.toBeNull();
+    leave.click();
 
     fixture.detectChanges();
     TestBed.flushEffects();
@@ -1163,6 +1164,69 @@ describe('CompanyMembersComponent', () => {
 
     // Se mantiene la navegación prevista después de abandonar la empresa.
     expect(router.navigate).toHaveBeenCalledWith(['/user/home']);
+  });
+
+
+  for (const role of [CompanyRole.COLLABORATOR, CompanyRole.ASG_MANAGER, CompanyRole.AUDITOR]) {
+    it(`allows ${role} to leave only their own membership`, () => {
+      const context = TestBed.inject(CompanyContextService);
+      const service = TestBed.inject(CompanyMembershipService);
+      const own: UserCompanyMembership = {
+        membership_id: 10, company_id: 3, company_name: 'Empresa A', role,
+        joined_at: '2026-11-09T10:00:00'
+      };
+      const member: CompanyMember = {
+        membership_id: 10, user_id: 5, name: 'Ana', lastname: 'López',
+        email: 'ana@example.com', position: null, role,
+        status: CompanyMembershipStatus.ACTIVE, joined_at: own.joined_at
+      };
+      const other: CompanyMember = { ...member, membership_id: 18, user_id: 8,
+        email: 'otro@example.com', role: CompanyRole.COMPANY_ADMIN };
+      spyOn(service, 'getMembers').and.returnValue(of([member, other]));
+      const remove = spyOn(service, 'removeMember').and.returnValue(of(void 0));
+      const confirm = spyOn(window, 'confirm').and.returnValue(false);
+      context.memberships.set([own]);
+      context.selectCompany(3);
+      fixture.detectChanges(); TestBed.flushEffects(); fixture.detectChanges();
+      const element: HTMLElement = fixture.nativeElement;
+      expect(element.querySelector('button[aria-label^="Eliminar a "]')).toBeNull();
+      const leave = element.querySelector<HTMLButtonElement>('button[aria-label="Salir de la empresa"]')!;
+      expect(leave).not.toBeNull();
+      component.removeMember(other);
+      expect(confirm).not.toHaveBeenCalled();
+      leave.click();
+      expect(confirm).toHaveBeenCalled();
+      expect(remove).not.toHaveBeenCalled();
+      confirm.and.returnValue(true);
+      leave.click();
+      expect(remove).toHaveBeenCalledOnceWith(3, 10);
+      expect(context.memberships()).toEqual([]);
+      expect(context.selectedCompanyId()).toBeNull();
+      expect(sessionStorage.getItem('metricasg-selected-company-id')).toBeNull();
+      expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/user/home']);
+    });
+  }
+
+  it('hides own exit for last administrator and supports promoting another active member', () => {
+    const context = TestBed.inject(CompanyContextService);
+    const svc = TestBed.inject(CompanyMembershipService);
+    const own: UserCompanyMembership = { membership_id: 10, company_id: 3, company_name: 'Empresa A', role: CompanyRole.COMPANY_ADMIN, joined_at: '2026-11-09' };
+    const self: CompanyMember = { membership_id: 10, user_id: 5, name: 'Ana', lastname: null, email: 'ana@example.com', position: null, role: own.role, status: CompanyMembershipStatus.ACTIVE, user_active: true, joined_at: own.joined_at };
+    const other: CompanyMember = { ...self, membership_id: 11, user_id: 6, role: CompanyRole.COLLABORATOR, email: 'other@example.com' };
+    spyOn(svc, 'getMembers').and.returnValue(of([self, other]));
+    const update = spyOn(svc, 'updateMemberRole').and.returnValue(of(void 0));
+    const remove = spyOn(svc, 'removeMember');
+    context.memberships.set([own]); context.selectCompany(3);
+    fixture.detectChanges(); TestBed.flushEffects(); fixture.detectChanges();
+    expect(component.canRemoveMember(self)).toBeFalse();
+    component.removeMember(self); expect(remove).not.toHaveBeenCalled();
+    expect(component.canChangeRole(self)).toBeFalse();
+    expect(component.canChangeRole({ ...other, user_active: false })).toBeFalse();
+    component.openRoleModal(other); component.saveRole(); expect(update).not.toHaveBeenCalled();
+    component.selectNewRole(CompanyRole.COMPANY_ADMIN); component.saveRole();
+    expect(update).toHaveBeenCalledOnceWith(3, 11, CompanyRole.COMPANY_ADMIN);
+    expect(component.roleTarget()).toBeNull();
+    expect(component.canRemoveMember(self)).toBeTrue();
   });
 
   it('should not navigate when removing another company member', () => {
@@ -2088,6 +2152,125 @@ describe('CompanyMembersComponent', () => {
       expect(component.members())
         .toEqual([memberB]);
 
+    });
+
+  });
+
+  describe('T04 invitations modal', () => {
+
+    it('preserves inline invitation form, uses secondary button, and manages invitations inside a modal', () => {
+      const companyContext = TestBed.inject(CompanyContextService);
+      const membershipService = TestBed.inject(CompanyMembershipService);
+      const invitationService = TestBed.inject(CompanyInvitationService);
+
+      spyOn(membershipService, 'getMembers').and.returnValue(of([]));
+      const listSpy = spyOn(invitationService, 'listCompanyInvitations').and.returnValue(of({
+        total: 2,
+        limit: 10,
+        offset: 0,
+        invitations: [
+          {
+            id: 101,
+            company_id: 3,
+            invited_by_user_id: 1,
+            email: 'pendiente@example.com',
+            role: CompanyRole.COLLABORATOR,
+            status: 'PENDING',
+            created_at: '2026-12-01T10:00:00Z',
+            expires_at: '2026-12-08T10:00:00Z',
+            accepted_at: null,
+            last_resent_at: null,
+            delivery_status: 'SENT'
+          },
+          {
+            id: 102,
+            company_id: 3,
+            invited_by_user_id: 1,
+            email: 'aceptada@example.com',
+            role: CompanyRole.AUDITOR,
+            status: 'ACCEPTED',
+            created_at: '2026-11-28T09:00:00Z',
+            expires_at: '2026-12-05T09:00:00Z',
+            accepted_at: '2026-11-29T09:00:00Z',
+            last_resent_at: null,
+            delivery_status: 'SENT'
+          }
+        ]
+      }));
+
+      companyContext.memberships.set([{
+        membership_id: 10,
+        company_id: 3,
+        company_name: 'Empresa A',
+        role: CompanyRole.COMPANY_ADMIN,
+        joined_at: '2026-11-09T10:00:00'
+      }]);
+      companyContext.selectedCompanyId.set(3);
+
+      fixture.detectChanges();
+      TestBed.flushEffects();
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('#invitationEmail')).toBeTruthy();
+      expect(el.querySelector('#invitationRole')).toBeTruthy();
+
+      const invitationHeader = el.querySelector('.members-invitation__header') as HTMLElement;
+      expect(invitationHeader).toBeTruthy();
+      expect(invitationHeader.querySelector('#members-invitation-title')).toBeTruthy();
+
+      const manageBtn = invitationHeader.querySelector('.members-manage-invitations-btn') as HTMLButtonElement;
+      expect(manageBtn).toBeTruthy();
+      expect(manageBtn.classList.contains('asg-btn--secondary')).toBeTrue();
+      expect(el.querySelector('.members-invitations-modal')).toBeNull();
+
+      manageBtn.click();
+      fixture.detectChanges();
+
+      expect(listSpy).toHaveBeenCalledWith(3, { limit: 10, offset: 0 });
+      const modal = el.querySelector('.members-invitations-modal') as HTMLElement;
+      expect(modal).toBeTruthy();
+      expect(el.querySelectorAll('.members-invitations-modal').length).toBe(1);
+      expect(modal.getAttribute('role')).toBe('dialog');
+      expect(modal.getAttribute('aria-modal')).toBe('true');
+      expect(modal.querySelectorAll('.btn-close').length).toBe(1);
+      expect(modal.querySelector('.modal-footer')).toBeNull();
+      expect(modal.querySelector('.members-inv-history')?.textContent).toContain('2 invitaciones');
+      expect(modal.querySelectorAll('.members-status__dot').length).toBe(2);
+      expect(modal.textContent).toContain('Gestionar invitaciones');
+      expect(modal.textContent).toContain('pendiente@example.com');
+      expect(modal.textContent).toContain('aceptada@example.com');
+
+      const rows = modal.querySelectorAll('tbody tr');
+      expect(rows.length).toBe(2);
+      expect(rows[0].textContent).toContain('Reenviar');
+      expect(rows[0].textContent).toContain('Revocar');
+      expect(rows[1].textContent).not.toContain('Reenviar');
+      expect(rows[1].textContent).toContain('—');
+
+      const filterSelect = modal.querySelector('#inv-status-filter') as HTMLSelectElement;
+      filterSelect.value = 'PENDING';
+      filterSelect.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(listSpy).toHaveBeenCalledWith(3, { limit: 10, offset: 0, status: 'PENDING' });
+
+      const search = modal.querySelector('#inv-email-search') as HTMLInputElement;
+      search.value = '  ejemplo  ';
+      jasmine.clock().install();
+      try {
+        search.dispatchEvent(new Event('input'));
+        jasmine.clock().tick(300);
+      } finally {
+        jasmine.clock().uninstall();
+      }
+      fixture.detectChanges();
+      expect(listSpy).toHaveBeenCalledWith(3, { limit: 10, offset: 0, status: 'PENDING', search: 'ejemplo' });
+      expect(component.invitationsPage()).toBe(1);
+
+      const closeBtn = modal.querySelector('.btn-close') as HTMLButtonElement;
+      closeBtn.click();
+      fixture.detectChanges();
+      expect(el.querySelector('.members-invitations-modal')).toBeNull();
     });
 
   });

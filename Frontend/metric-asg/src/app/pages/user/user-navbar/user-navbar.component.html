@@ -198,7 +198,7 @@
     </div>
     }
     @if (photo && photo.length > 0) {
-    <img class="sw-circle sw-all-center" style="height: 40px;width: 40px;" [src]="getImage()" alt="Foto de usuario" />
+    <img class="sw-circle sw-all-center" style="height: 40px;width: 40px;object-fit: cover;object-position: center;" [src]="getImage()" alt="Foto de usuario" />
     }
     <span class="d-xl-none profile-mobile-label">
       Mi perfil

@@ -35,17 +35,34 @@
         class="members-invitation"
         aria-labelledby="members-invitation-title">
 
-        <h2 id="members-invitation-title">
+        <div class="members-invitation__header">
 
-          <i class="bi bi-person-plus" aria-hidden="true"></i>
+          <div class="members-invitation__heading">
 
-          Invitar integrante
+            <h2 id="members-invitation-title">
 
-        </h2>
+              <i class="bi bi-person-plus" aria-hidden="true"></i>
 
-        <p class="members-invitation__description">
-          Agrega nuevos integrantes y asigna su rol empresarial.
-        </p>
+              Invitar integrante
+
+            </h2>
+
+            <p class="members-invitation__description">
+              Agrega nuevos integrantes y asigna su rol empresarial.
+            </p>
+
+          </div>
+
+          <button
+            #manageInvitationsBtn
+            type="button"
+            class="asg-btn asg-btn--secondary members-manage-invitations-btn"
+            (click)="openInvitationsModal()">
+            <i class="bi bi-envelope" aria-hidden="true"></i>
+            Gestionar invitaciones
+          </button>
+
+        </div>
 
         @if (invitationSuccess()) {
 
@@ -153,88 +170,9 @@
 
         </form>
 
-        <div class="mt-3">
-          <button type="button" class="btn btn-sm btn-outline-dark" (click)="toggleInvitationsPanel()">
-            <i class="bi bi-envelope-check" aria-hidden="true"></i>
-            {{ invitationsVisible() ? 'Ocultar invitaciones' : 'Gestionar invitaciones' }}
-          </button>
-
-          @if (invitationsVisible()) {
-            <div class="mt-3 border rounded p-3 bg-light">
-              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                <label for="inv-status-filter" class="small fw-semibold mb-0">Estado de invitación</label>
-                <select id="inv-status-filter" class="form-select form-select-sm w-auto"
-                  [value]="invitationsStatusFilter()"
-                  (change)="setInvitationsStatusFilter($any($event.target).value)">
-                  <option value="all">Todas</option>
-                  <option value="PENDING">Pendientes</option>
-                  <option value="ACCEPTED">Aceptadas</option>
-                  <option value="REVOKED">Revocadas</option>
-                  <option value="EXPIRED">Expiradas</option>
-                </select>
-              </div>
-              @if (invitationsLoading()) {
-                <p class="small mb-0" role="status">Cargando invitaciones...</p>
-              } @else if (invitationsError(); as invErr) {
-                <p class="small text-danger mb-0" role="alert">{{ invErr }}</p>
-              } @else if (invitationsList().length === 0) {
-                <p class="small text-muted mb-0">No hay invitaciones registradas.</p>
-              } @else {
-                @for (inv of invitationsList(); track inv.id) {
-                  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 border-bottom">
-                    <div>
-                      <strong class="small">{{ inv.email }}</strong>
-                      <span class="small text-muted ms-2">{{ inv.status }}</span>
-                      <span class="badge bg-secondary ms-2">{{ deliveryStatusLabel(inv.delivery_status) }}</span>
-                    </div>
-                    @if (inv.status === 'PENDING') {
-                      <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-primary"
-                          [disabled]="resendingInvitationId() !== null || revokingInvitationId() !== null"
-                          (click)="resendInvitation(inv.id)">
-                          {{ resendingInvitationId() === inv.id ? 'Reenviando...' : 'Reenviar' }}
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-danger"
-                          [disabled]="revokingInvitationId() !== null || resendingInvitationId() !== null"
-                          (click)="startRevokeInvitation(inv.id)">
-                          Revocar
-                        </button>
-                      </div>
-                    }
-                  </div>
-                  @if (revokeTargetId() === inv.id) {
-                    <div class="py-2">
-                      <label [for]="'revoke-reason-' + inv.id" class="form-label small">Motivo de revocación (mínimo 5 caracteres)</label>
-                      <div class="d-flex gap-2">
-                        <input [id]="'revoke-reason-' + inv.id" type="text" class="form-control form-control-sm"
-                          [value]="revokeReason()" (input)="revokeReason.set($any($event.target).value)" />
-                        <button type="button" class="btn btn-sm btn-danger"
-                          [disabled]="revokeReason().trim().length < 5 || revokingInvitationId() !== null"
-                          (click)="confirmRevokeInvitation(inv.id)">
-                          Confirmar
-                        </button>
-                        <button type="button" class="btn btn-sm btn-secondary" (click)="cancelRevokeInvitation()">Cancelar</button>
-                      </div>
-                    </div>
-                  }
-                }
-                @if (invitationsPageCount() > 1) {
-                  <div class="d-flex align-items-center justify-content-between pt-2">
-                    <button type="button" class="btn btn-sm btn-outline-secondary"
-                      [disabled]="invitationsPage() <= 1"
-                      (click)="goToInvitationsPage(invitationsPage() - 1)">Anterior</button>
-                    <span class="small text-muted">Página {{ invitationsPage() }} de {{ invitationsPageCount() }} ({{ invitationsTotal() }})</span>
-                    <button type="button" class="btn btn-sm btn-outline-secondary"
-                      [disabled]="invitationsPage() >= invitationsPageCount()"
-                      (click)="goToInvitationsPage(invitationsPage() + 1)">Siguiente</button>
-                  </div>
-                }
-              }
-            </div>
-          }
-        </div>
-
       </section>
+
+
 
     }
 
@@ -347,11 +285,7 @@
 
               <th scope="col" role="columnheader">Estado</th>
 
-              @if (membership.role === 'COMPANY_ADMIN') {
-
-                <th scope="col" role="columnheader">Acciones</th>
-
-              }
+              <th scope="col" role="columnheader">Acciones</th>
 
             </tr>
 
@@ -489,41 +423,35 @@
 
                 </td>
 
-                <!-- Acciones administrativas -->
-
-                @if (membership.role === 'COMPANY_ADMIN') {
-
-                  <td role="cell" class="members-actions-cell">
-
-                    <button
-                      type="button"
-                      class="members-remove-button"
-                      [disabled]="removingMemberId() !== null"
-                      (click)="removeMember(member)"
-                      [attr.aria-label]="'Eliminar a ' + member.email">
-
-                      @if (removingMemberId() === member.membership_id) {
-
-                        <span
-                          class="spinner-border spinner-border-sm"
-                          aria-hidden="true">
-                        </span>
-
-                        Eliminando...
-
-                      } @else {
-
-                        <i class="bi bi-trash" aria-hidden="true"></i>
-
-                        Eliminar
-
-                      }
-
-                    </button>
-
-                  </td>
-
-                }
+                <td role="cell" class="members-actions-cell">
+                  <div class="members-row-actions">
+                    @if (canChangeRole(member)) {
+                      <button type="button" class="asg-btn asg-btn--secondary members-role-button"
+                        [disabled]="removingMemberId() !== null || savingRole()"
+                        (click)="openRoleModal(member)" [attr.aria-label]="'Cambiar rol de ' + member.email" title="Cambiar rol empresarial">
+                        <i class="bi bi-pencil" aria-hidden="true"></i>
+                      </button>
+                    }
+                    @if (canRemoveMember(member)) {
+                      <button type="button" class="members-remove-button"
+                        [disabled]="removingMemberId() !== null || savingRole()"
+                        (click)="removeMember(member)"
+                        [attr.aria-label]="member.membership_id === membership.membership_id ? 'Salir de la empresa' : 'Eliminar a ' + member.email"
+                        [attr.title]="member.membership_id === membership.membership_id ? 'Salir de la empresa' : 'Eliminar integrante'">
+                        @if (removingMemberId() === member.membership_id) {
+                          <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                        } @else if (member.membership_id === membership.membership_id) {
+                          <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+                        } @else {
+                          <i class="bi bi-trash" aria-hidden="true"></i>
+                        }
+                      </button>
+                    }
+                    @if (!canRemoveMember(member) && !canChangeRole(member)) {
+                      <span class="members-no-action" aria-label="Sin acciones disponibles">—</span>
+                    }
+                  </div>
+                </td>
 
               </tr>
 
@@ -558,3 +486,68 @@
   }
 
 </section>
+
+<!-- Modal Gestionar invitaciones -->
+
+@if (invitationsVisible() && hasCurrentContext()) {
+  <app-company-invitations-modal
+    [invitations]="invitationsList()"
+    [total]="invitationsTotal()"
+    [page]="invitationsPage()"
+    [pageCount]="invitationsPageCount()"
+    [statusFilter]="invitationsStatusFilter()"
+    [search]="invitationsSearch()"
+    [loading]="invitationsLoading()"
+    [error]="invitationsError()"
+    [resendingId]="resendingInvitationId()"
+    [revokingId]="revokingInvitationId()"
+    [revokeTargetId]="revokeTargetId()"
+    [revokeReason]="revokeReason()"
+    (closed)="closeInvitationsModal()"
+    (statusFilterChanged)="setInvitationsStatusFilter($event)"
+    (searchChanged)="setInvitationsSearch($event)"
+    (pageChanged)="goToInvitationsPage($event)"
+    (resendRequested)="resendInvitation($event)"
+    (revokeStarted)="startRevokeInvitation($event)"
+    (revokeCancelled)="cancelRevokeInvitation()"
+    (revokeReasonChanged)="revokeReason.set($event)"
+    (revokeConfirmed)="confirmRevokeInvitation($event)">
+  </app-company-invitations-modal>
+}
+
+@if (roleTarget(); as target) {
+  @if (hasCurrentContext() && canChangeRole(target)) {
+    <div class="modal-backdrop show members-role-backdrop" (click)="closeRoleModal()"></div>
+    <div class="modal d-block members-role-modal" role="dialog" aria-modal="true" aria-labelledby="memberRoleTitle" (keydown.escape)="closeRoleModal()">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content members-role-content" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
+          <header class="modal-header members-role-header">
+            <div class="members-role-heading">
+              <span class="members-header__icon" aria-hidden="true"><i class="bi bi-person-gear"></i></span>
+              <div><h2 id="memberRoleTitle">Cambiar rol empresarial</h2><p>Actualiza los permisos del integrante.</p></div>
+            </div>
+            <button type="button" class="btn-close" aria-label="Cerrar" [disabled]="savingRole()" (click)="closeRoleModal()"></button>
+          </header>
+          <div class="modal-body members-role-body">
+            <p class="members-role-name">{{ target.name }} {{ target.lastname }}</p>
+            <p class="members-role-meta">{{ target.email }} · Rol actual: {{ roleLabel(target.role) }}</p>
+            <label for="memberNewRole">Nuevo rol empresarial</label>
+            <select id="memberNewRole" class="form-select" cdkFocusInitial [value]="newRole()" [disabled]="savingRole()" (change)="selectNewRole($any($event.target).value)">
+              @for (role of companyRoles; track role) { <option [value]="role">{{ roleLabel(role) }}</option> }
+            </select>
+            @if (roleWarning() && newRole() !== target.role) {
+              <p class="members-role-warning" role="status">Este integrante obtendrá permisos de administración empresarial.</p>
+            }
+            @if (roleError()) { <p class="members-message members-message--error" role="alert">{{ roleError() }}</p> }
+          </div>
+          <footer class="modal-footer members-role-footer">
+            <button type="button" class="asg-btn asg-btn--secondary" [disabled]="savingRole()" (click)="closeRoleModal()">Cancelar</button>
+            <button type="button" class="asg-btn asg-btn--primary" [disabled]="savingRole() || newRole() === target.role" (click)="saveRole()">
+              @if (savingRole()) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Guardando... } @else { Guardar cambios }
+            </button>
+          </footer>
+        </div>
+      </div>
+    </div>
+  }
+}

@@ -1,5 +1,18 @@
 import { SimpleChange } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { UserAvatarComponent } from './user-avatar.component';
+
+function createPngDataUri(width: number, height: number): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#00245d';
+    ctx.fillRect(0, 0, width, height);
+  }
+  return canvas.toDataURL('image/png');
+}
 
 describe('UserAvatarComponent', () => {
   it('uses the first letters of both names', () => {
@@ -43,5 +56,65 @@ describe('UserAvatarComponent', () => {
     avatar.photo = 'BAUG';
     avatar.ngOnChanges({ photo: new SimpleChange('AQID', 'BAUG', false) });
     expect(avatar.imageSrc).toBe('data:image/jpeg;base64,BAUG');
+  });
+
+  it('centers and clips square, landscape, and portrait images in a 36x36 circle', async () => {
+    await TestBed.configureTestingModule({
+      imports: [UserAvatarComponent]
+    }).compileComponents();
+
+    const cases: Array<[number, number]> = [
+      [24, 24],
+      [60, 20],
+      [20, 60]
+    ];
+
+    for (const [w, h] of cases) {
+      const fixture = TestBed.createComponent(UserAvatarComponent);
+      fixture.componentInstance.name = 'Ana';
+      fixture.componentInstance.lastname = 'García';
+      fixture.componentInstance.photo = createPngDataUri(w, h);
+      fixture.detectChanges();
+
+      const host = fixture.nativeElement as HTMLElement;
+      const img = host.querySelector('.user-avatar__img') as HTMLImageElement;
+      expect(img).toBeTruthy();
+
+      const hostRect = host.getBoundingClientRect();
+      const imgRect = img.getBoundingClientRect();
+      const hostStyle = getComputedStyle(host);
+      const imgStyle = getComputedStyle(img);
+
+      expect(Math.round(hostRect.width)).toBe(36);
+      expect(Math.round(hostRect.height)).toBe(36);
+      expect(Math.round(imgRect.width)).toBe(36);
+      expect(Math.round(imgRect.height)).toBe(36);
+      expect(Math.abs(imgRect.left - hostRect.left)).toBeLessThanOrEqual(1);
+      expect(Math.abs(imgRect.top - hostRect.top)).toBeLessThanOrEqual(1);
+      expect(hostStyle.borderRadius).toBe('50%');
+      expect(hostStyle.overflow).toBe('hidden');
+      expect(imgStyle.objectFit).toBe('cover');
+      expect(imgStyle.objectPosition).toBe('50% 50%');
+      fixture.destroy();
+    }
+  });
+
+  it('centers fallback initials when no photo is provided', async () => {
+    await TestBed.configureTestingModule({
+      imports: [UserAvatarComponent]
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(UserAvatarComponent);
+    fixture.componentInstance.name = 'Carlos';
+    fixture.componentInstance.lastname = 'López';
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const hostStyle = getComputedStyle(host);
+    expect(host.textContent?.trim()).toBe('CL');
+    expect(hostStyle.display).toBe('inline-flex');
+    expect(hostStyle.alignItems).toBe('center');
+    expect(hostStyle.justifyContent).toBe('center');
+    fixture.destroy();
   });
 });

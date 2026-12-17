@@ -1,8 +1,6 @@
 @use '../../../shared/styles/catalog-selector';
 @use '../../../shared/styles/directory-fields' as fields;
-@use '../styles/admin-page' as admin;
 
-@include admin.admin-page-layout;
 
 :host {
   display: block;
@@ -45,7 +43,6 @@
   overflow-wrap: anywhere;
 }
 
-.catalog-status,
 .catalog-order {
   border-radius: .5rem;
   padding: .375rem .65rem;
@@ -210,7 +207,6 @@
 }
 
 /* HU-063: reuse the Users directory filter panel and fields. */
-.plan-filters { @include fields.fields; }
 .catalog-search { @include fields.filter-panel; }
 .catalog-filter-header { @include fields.filter-header; }
 
@@ -263,12 +259,18 @@
 .catalog-status {
   display: inline-flex;
   align-items: center;
-  gap: var(--asg-space-2);
+  gap: 6px;
+  border-radius: 999px;
+  padding: 5px 10px;
+  background: #edf2f7;
+  color: #334155;
+  font-size: .75rem;
+  font-weight: 400;
 }
 
 .catalog-status__dot {
-  width: .5rem;
-  height: .5rem;
+  width: 7px;
+  height: 7px;
   flex-shrink: 0;
   border-radius: 50%;
   background: currentColor;
@@ -280,11 +282,13 @@
 }
 
 .catalog-status--published {
-  background: #e8f1e2;
-  color: var(--asg-color-action-success);
+  background: #e7f5ec;
+  color: #18794e;
 }
 
 .catalog-status--archived {
-  background: #edf0f4;
+  background: #eef1f5;
   color: #526174;
 }
+
+.catalog-methodology-state .catalog-status { background: transparent; padding: 5px 0; }

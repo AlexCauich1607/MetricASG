@@ -5,54 +5,36 @@
    styles/_components.scss.
    ========================================= */
 
-.color-input-bg {
-  background-color: #ecefe6;
-}
-
-
-
 /* Fondo general */
-::ng-deep .mat-stepper-horizontal {
+:host ::ng-deep .mat-stepper-horizontal {
   background: transparent;
 }
 
 /* Ícono del paso */
-::ng-deep .mat-step-icon {
+:host ::ng-deep .mat-step-icon {
   background-color: rgb(0, 36, 93) !important; /* tu morado */
   color: rgb(255, 255, 255) !important;
 }
 
 /* Paso activo */
-::ng-deep .mat-step-icon-selected {
+:host ::ng-deep .mat-step-icon-selected {
   background-color: rgb(0, 36, 93);
 }
 
 /* Paso completado */
-::ng-deep .mat-step-icon-state-done {
+:host ::ng-deep .mat-step-icon-state-done {
   background-color: rgb(0, 36, 93); /* verde completado */
 }
 
 /* Texto del paso */
-::ng-deep .mat-step-label {
-  color: rgb(0, 36, 93) !important;
-  font-weight: 600;
+:host ::ng-deep .mat-step-label {
+  color: var(--asg-color-brand-primary) !important;
+  font-weight: 500;
 }
 
 /* Paso deshabilitado */
-::ng-deep .mat-step-header[aria-disabled="true"] {
+:host ::ng-deep .mat-step-header[aria-disabled="true"] {
   opacity: 0.4;
-}
-
-::ng-deep .mat-stepper-horizontal .mat-stepper-next,
-::ng-deep .mat-stepper-horizontal .mat-stepper-previous {
-  background-color: rgba(100, 121, 155, 0.267) !important;
-  color: rgb(0, 36, 93) !important;
-}
-
-::ng-deep .mat-stepper-horizontal .mat-stepper-next:hover,
-::ng-deep .mat-stepper-horizontal .mat-stepper-previous:hover {
-  background-color: rgba(100, 121, 155, 0.267) !important;
-  color: rgb(0, 36, 93) !important;
 }
 
 
@@ -60,15 +42,15 @@
   width: 100%;
 }
 
-::ng-deep .mat-horizontal-stepper-wrapper {
+:host ::ng-deep .mat-horizontal-stepper-wrapper {
   width: 100%;
 }
 
-::ng-deep .mat-horizontal-content-container {
-  padding: 0 !important;
+:host ::ng-deep .mat-horizontal-content-container {
+  padding: 4px !important;
 }
 
-::ng-deep .mat-horizontal-stepper-header-container {
+:host ::ng-deep .mat-horizontal-stepper-header-container {
   padding: 0 0;
 }
 
@@ -81,4 +63,177 @@
 .sw-flex-fx{
   flex:1;
   height: 100%;
+}
+
+/* Mismos estilos aprobados en Login; sin modificar la distribucion. */
+.image-panel {
+  background-color: var(--asg-color-brand-primary) !important;
+}
+.image-panel::before {
+  background: linear-gradient(135deg,
+      color-mix(in srgb, var(--asg-color-brand-accent) 34%, transparent) 0%,
+      color-mix(in srgb, var(--asg-color-brand-primary) 76%, transparent) 56%,
+      color-mix(in srgb, var(--asg-color-brand-primary) 76%, #000000) 100%);
+}
+
+.color-bg {
+  background:
+    radial-gradient(ellipse at 0% 0%, rgb(93 151 50 / 12%), transparent 50%),
+    radial-gradient(ellipse at 100% 100%, rgba(21, 6, 117, 0.14), transparent 75%),
+    var(--asg-color-surface-muted);
+}
+
+.color-bg .text-my-purple {
+  color: var(--asg-color-brand-primary);
+}
+
+.signup-field {
+  margin-top: var(--asg-space-6);
+  min-width: 0;
+
+  .asg-field__control {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+  }
+}
+.signup-field .asg-field__label {
+  color: var(--asg-color-brand-primary);
+  font-size: 0.875rem;
+  font-weight: 500;
+
+  i { color: inherit; }
+}
+
+.signup-password {
+  position: relative;
+  min-width: 0;
+
+  .asg-field__control { padding-right: 3.5rem; }
+
+  .toggle-password {
+    position: absolute;
+    inset-inline-end: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: var(--asg-radius-sm);
+    background: transparent;
+    color: var(--asg-color-text-muted);
+    cursor: pointer;
+
+    &:hover { color: var(--asg-color-brand-primary); }
+    &:focus-visible {
+      outline: var(--asg-focus-width) solid var(--asg-focus-color);
+      outline-offset: var(--asg-focus-offset);
+    }
+  }
+}
+
+.signup-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--asg-space-2);
+  padding: var(--asg-space-3);
+  background-color: #ffffff;
+  border: 1px solid #d4a6a3;
+  border-inline-start: 1px solid #d4a6a3;
+  border-radius: var(--asg-radius-sm);
+  color: #a12c26;
+  font-size: var(--asg-font-size-sm);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+
+  i { color: #b42318; flex-shrink: 0; }
+}
+
+/* Acciones de ambos pasos: mismo estilo primario institucional. */
+.signup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--asg-space-3);
+}
+
+.signup-actions--next {
+  justify-content: flex-end;
+}
+
+.signup-actions .signup-action {
+  box-sizing: border-box;
+  width: 144px;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font-weight: var(--asg-font-weight-medium);
+}
+
+@media (max-width: 575.98px) {
+  .signup-actions:not(.signup-actions--next) .signup-action {
+    flex: 1 1 0;
+    width: auto;
+  }
+}
+
+/* DEC-R05-V09: confirmación institucional, sin cambiar el formulario. */
+.signup-success {
+  display: grid;
+  justify-items: center;
+  gap: var(--asg-space-4);
+  padding: 24px;
+  background: #ffffff;
+  text-align: center;
+
+  &__icon {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: #eaf3e5;
+    color: #5d9732;
+    font-size: 28px;
+  }
+
+  h2 {
+    margin: 0;
+    color: var(--asg-color-brand-primary);
+    font-size: 1.125rem;
+    font-weight: var(--asg-font-weight-medium);
+  }
+
+  p {
+    margin: 0;
+    color: var(--asg-color-text-muted);
+    font-size: var(--asg-font-size-sm);
+  }
+
+  &__action {
+    width: 100%;
+    min-height: 44px;
+    font-weight: var(--asg-font-weight-medium);
+  }
+}
+
+.signup-password-requirements {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+  margin: var(--asg-space-2) 0 0;
+  padding: 0;
+  font-size: var(--asg-font-size-sm);
+  color: var(--asg-color-text-muted);
+
+  li {
+    display: flex;
+    align-items: baseline;
+    gap: var(--asg-space-2);
+  }
+
+  .is-met { color: #477b32; }
 }

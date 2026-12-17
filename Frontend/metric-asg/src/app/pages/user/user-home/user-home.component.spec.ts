@@ -297,7 +297,7 @@ describe('UserHomeComponent', () => {
     expect(component.results).toBeNull();
 
     const state = fixture.nativeElement.querySelector(
-      '.asg-state--loading'
+      'app-dashboard-skeleton [role=status]'
     );
 
     expect(state).not.toBeNull();

@@ -1,9 +1,9 @@
 import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '../../services/auth.service';
-import { UserLogin } from '../../models/auth';
 import { Router } from '@angular/router';
-import { SessionService } from '../../shared/class/temporalStorage';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { finalize } from 'rxjs';
 
 @Component({
   selector: 'app-login',
@@ -13,50 +13,65 @@ import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angula
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './login.component.scss'
 })
-
 export class LoginComponent {
   showPassword = false;
-  hasValue = false;
-  email: string | null = null;
-  password: string | null = null;
+  submitting = false;
+  loginError = '';
   form: FormGroup;
-  constructor(private authService: AuthService, private router: Router,
-    private sesionService: SessionService, private fb: FormBuilder) {
+
+  constructor(private authService: AuthService, private router: Router, fb: FormBuilder) {
     this.form = fb.group({
       email: ['', [Validators.email, Validators.required]],
       password: ['', [Validators.required]]
-    })
+    });
   }
 
-
-  togglePassword() {
+  togglePassword(): void {
     this.showPassword = !this.showPassword;
   }
 
-  onInput(event: Event) {
-    const input = event.target as HTMLInputElement;
-    this.hasValue = input.value.length > 0;
+  fieldInvalid(name: string): boolean {
+    const control = this.form.get(name);
+    return !!control && control.invalid && (control.dirty || control.touched);
   }
-  getValue(name: string) {
-    return this.form.get(name);
-  }
+
   login(): void {
+    if (this.submitting) return;
+    this.loginError = '';
     this.form.markAllAsTouched();
-    if (this.form.valid) {
-      let request = { ...this.form.value };
-      this.authService.login(request).subscribe({
-        next: (value) => {
-          let response = value.user;
-          if (response.role == 'user') {
-            this.router.navigate(['/user']);
-          } else if (response.role == 'admin') {
-            this.router.navigate(['/admin']);
-          }
-        },
-        error: (err) => {
-          console.log(err)
+    if (this.form.invalid) return;
+
+    this.submitting = true;
+    const request = { ...this.form.value };
+    this.authService.login(request).pipe(
+      finalize(() => { this.submitting = false; })
+    ).subscribe({
+      next: (value) => {
+        const response = value.user;
+        if (response.role === 'user') {
+          void this.router.navigate(['/user']);
+        } else if (response.role === 'admin') {
+          void this.router.navigate(['/admin']);
         }
-      })
-    }
+      },
+      error: (err: unknown) => {
+        const status = err instanceof HttpErrorResponse ? err.status : undefined;
+        switch (status) {
+          case 400:
+          case 401:
+          case 403:
+            this.loginError = 'El correo electrónico o la contraseña son incorrectos.';
+            break;
+          case 429:
+            this.loginError = 'Demasiados intentos. Inténtalo más tarde.';
+            break;
+          case 0:
+            this.loginError = 'No se pudo conectar con el servidor. Inténtalo nuevamente.';
+            break;
+          default:
+            this.loginError = 'No fue posible iniciar sesión. Inténtalo nuevamente.';
+        }
+      }
+    });
   }
 }

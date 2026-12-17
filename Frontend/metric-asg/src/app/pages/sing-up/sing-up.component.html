@@ -1,4 +1,4 @@
-<div class=" bg-black image-panel" style="--img-url: url(assets/login.jpg)" role="main">
+<div class="bg-black image-panel" role="main">
   <div class="container">
     <div class="row">
       <div class="col-0 col-lg-6 d-none d-md-block ">
@@ -10,9 +10,9 @@
       <div class="col-12 col-lg-6 my-5">
         <div class="color-bg rounded-5 p-3 p-md-5">
           <div class="d-flex align-items-center justify-content-between">
-            <h1 class="fw-bold text-my-purple fs-5 mb-3">Crear cuenta personal</h1>
+            <h1 class="fw-semibold text-my-purple fs-5 mb-3">Crear cuenta personal</h1>
             <div class="">
-              <div class="h3 fw-bold text-my-purple sw-fs-6"><img src="assets/logo.png" alt="" class="mb-2" [height]="24">
+              <div class="h3 fw-semibold text-my-purple sw-fs-6"><img src="assets/logo.png" alt="" class="mb-2" [height]="24">
                 MetricASG</div>
             </div>
           </div>
@@ -25,11 +25,12 @@
 
                 <div class="row">
                   <div class="">
-                    <p class=" text-my-purple mb-1 fw-bold">
+                    <p class=" text-my-purple mb-1 fw-medium">
                       <i class="bi bi-person-fill"></i> Información Personal
                     </p>
-                    <div class="floating-input mb-1">
-                      <input type="text" class="color-input-bg" id="name" placeholder="Ingrese su nombre"
+                    <div class="asg-field signup-field mb-1">
+                      <label class="asg-field__label" for="name"><i class="bi bi-person-fill"></i> Nombre</label>
+                      <input type="text" class="asg-field__control" id="name" placeholder="Ingrese su nombre"
                         formControlName="name" [attr.aria-invalid]="
   getValue('name')!.invalid &&
   (getValue('name')!.dirty || getValue('name')!.touched)
@@ -41,17 +42,16 @@
     ? 'name-error'
     : null
 " required>
-                      <label for="name"><i class="bi bi-person-fill"></i> Nombre</label>
                     </div>
                     @if (getValue('name')!.invalid && (getValue('name')!.dirty || getValue('name')!.touched)) {
                     <div>
-                      <p id="name-error" class="sw-text-error mb-0 pb-0">*Este campo debe tener minimo 3
-                        caracteres</p>
+                      <p id="name-error" class="asg-field__error mb-0">Ingresa al menos 3 caracteres.</p>
                     </div>
                     }
 
-                    <div class="floating-input mb-1 ">
-                      <input type="text" class="color-input-bg" id="lastname" placeholder="Ingrese su Apellido"
+                    <div class="asg-field signup-field mb-1">
+                      <label class="asg-field__label" for="lastname"><i class="bi bi-person-fill"></i> Apellido</label>
+                      <input type="text" class="asg-field__control" id="lastname" placeholder="Ingrese su Apellido"
                         formControlName="lastname" [attr.aria-invalid]="
   getValue('lastname')!.invalid &&
   (getValue('lastname')!.dirty || getValue('lastname')!.touched)
@@ -63,17 +63,16 @@
     ? 'lastname-error'
     : null
 " required>
-                      <label for="lastname"><i class="bi bi-person-fill"></i> Apellido</label>
                     </div>
                     @if (getValue('lastname')!.invalid && (getValue('lastname')!.dirty ||
                     getValue('lastname')!.touched)) {
                     <div>
-                      <p id="lastname-error" class="sw-text-error mb-0 pb-0">*Este campo debe tener minimo 3
-                        caracteres</p>
+                      <p id="lastname-error" class="asg-field__error mb-0">Ingresa al menos 3 caracteres.</p>
                     </div>
                     }
-                    <div class="floating-input mb-1">
-                      <input type="text" class="color-input-bg" id="position"
+                    <div class="asg-field signup-field mb-1">
+                      <label class="asg-field__label" for="position"><i class="bi bi-briefcase-fill"></i> Puesto</label>
+                      <input type="text" class="asg-field__control" id="position"
                         placeholder="Ingrese su puesto u ocupación" formControlName="position" [attr.aria-invalid]="
   getValue('position')!.invalid &&
   (getValue('position')!.dirty || getValue('position')!.touched)
@@ -85,21 +84,20 @@
     ? 'position-error'
     : null
 " required>
-                      <label for="position"><i class="bi bi-briefcase-fill"></i> Puesto</label>
 
                     </div>
                     @if (getValue('position')!.invalid && (getValue('position')!.dirty ||
                     getValue('position')!.touched)) {
                     <div>
-                      <p id="position-error" class="sw-text-error mb-0 pb-0">*Este campo debe tener minimo 3
-                        caracteres</p>
+                      <p id="position-error" class="asg-field__error mb-0">Ingresa al menos 3 caracteres.</p>
                     </div>
                     }
-                    @if (getValue('name')?.valid && getValue('lastname')?.valid && getValue('position')?.valid) {
-                    <div class="text-end mt-4">
-                      <button mat-button matStepperNext>Siguiente <i class="bi bi-chevron-right"></i></button>
+                    <div class="signup-actions signup-actions--next mt-4">
+                      <button type="button" class="asg-btn asg-btn--primary signup-action signup-next" matStepperNext
+                        [disabled]="!(getValue('name')?.valid && getValue('lastname')?.valid && getValue('position')?.valid)">
+                        Siguiente <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                      </button>
                     </div>
-                    }
 
                   </div>
                 </div>
@@ -111,11 +109,13 @@
 
                 <div class="row">
                   <div class="">
-                    <p class=" text-my-purple mb-1 fw-bold">
+                    <p class=" text-my-purple mb-1 fw-medium">
                       <i class="bi bi-envelope-fill me-1"></i> Información de Contacto
                     </p>
-                    <div class="floating-input mb-1 ">
-                      <input type="email" class="color-input-bg" id="email" placeholder="usuario@empresa.com"
+                    <div class="asg-field signup-field mb-1">
+                      <label class="asg-field__label" for="email"><i class="bi bi-envelope-fill me-1"></i> Correo
+                        electrónico</label>
+                      <input type="email" class="asg-field__control" id="email" placeholder="usuario@empresa.com"
                         formControlName="email" [attr.aria-invalid]="
     getValue('email')!.invalid &&
     (getValue('email')!.dirty || getValue('email')!.touched)
@@ -127,27 +127,27 @@
       ? 'register-email-error'
       : null
   " required>
-                      <label for="email"><i class="bi bi-envelope-fill me-1"></i> Correo
-                        electrónico</label>
                     </div>
                     @if (getValue('email')!.invalid && (getValue('email')!.dirty || getValue('email')!.touched)) {
                     <div>
                       @if (getValue('email')?.errors?.['required']) {
                       <div>
-                        <p id="register-email-error" class="sw-text-error mb-0 pb-0">*Este campo no puede estar vacio
+                        <p id="register-email-error" class="asg-field__error mb-0">Completa este campo.
                         </p>
                       </div>
                       }
                       @if (!getValue('email')?.errors?.['required']) {
                       <div>
-                        <p id="register-email-error" class="sw-text-error mb-0 pb-0">*No es un correo valido</p>
+                        <p id="register-email-error" class="asg-field__error mb-0">Ingresa un correo electrónico válido.</p>
                       </div>
                       }
                     </div>
                     }
 
-                    <div class="floating-input mb-1 ">
-                      <input type="tel" class="color-input-bg" id="phone" placeholder="+5212345678910"
+                    <div class="asg-field signup-field mb-1">
+                      <label class="asg-field__label" for="phone"><i class="bi bi-telephone-fill me-1"></i>
+                        Telefono</label>
+                      <input type="tel" class="asg-field__control" id="phone" placeholder="+5212345678910"
                         formControlName="phone" [attr.aria-invalid]="
     (getValue('phone')!.invalid &&
       (getValue('phone')!.dirty || getValue('phone')!.touched)) ||
@@ -162,36 +162,29 @@
         ? 'phone-required-error'
         : null
   " required>
-                      <label for="phone"><i class="bi bi-telephone-fill me-1"></i>
-                        Telefono</label>
                     </div>
                     @if (getValue('phone')!.invalid && (getValue('phone')!.dirty || getValue('phone')!.touched)) {
-                    a<div>
-                      <p id="phone-required-error" class="sw-text-error mb-0 pb-0">*Este campo no puede estar vacio</p>
+                    <div>
+                      <p id="phone-required-error" class="asg-field__error mb-0">Completa este campo.</p>
                     </div>
                     }
                     @if (getValue('phone')!.value.length > 0 && !validatePhone()) {
                     <div>
-                      <p id="phone-format-error" class="sw-text-error mb-0 pb-0">*Telefono no valido</p>
+                      <p id="phone-format-error" class="asg-field__error mb-0">Ingresa un teléfono válido.</p>
                     </div>
                     }
 
-                    <div class="floating-input password-field mb-1">
-                      <input class="color-input-bg" [type]="showPassword ? 'text' : 'password'" id="password"
+                    <div class="asg-field signup-field mb-1">
+                      <label class="asg-field__label" for="password"><i class="bi bi-lock-fill me-1"></i>
+                        Contraseña</label>
+                      <div class="signup-password">
+                        <input class="asg-field__control" [type]="showPassword ? 'text' : 'password'" id="password"
                         placeholder=" " (input)="onInput($event)" formControlName="password" [attr.aria-invalid]="
     getValue('password')!.invalid &&
     (getValue('password')!.dirty || getValue('password')!.touched)
       ? 'true'
       : null
-  " [attr.aria-describedby]="
-    getValue('password')!.invalid &&
-    (getValue('password')!.dirty || getValue('password')!.touched)
-      ? 'register-password-error'
-      : null
-  " />
-
-                      <label for="password"><i class="bi bi-lock-fill me-1"></i>
-                        Contraseña</label>
+  " aria-describedby="register-password-requirements" />
 
                       <button
   type="button"
@@ -204,30 +197,35 @@
     {{ showPassword ? 'visibility_off' : 'visibility' }}
   </span>
 </button>
+
+                      </div>
                     </div>
-                    @if (getValue('password')!.invalid && (getValue('password')!.dirty ||
-                    getValue('password')!.touched)) {
-                    <div>
-                      <p id="register-password-error" class="sw-text-error mb-0 pb-0">*Este campo debe tener minimo 8
-                        caracteres</p>
-                    </div>
-                    }
+                    <ul id="register-password-requirements" class="signup-password-requirements">
+                      @for (rule of passwordRequirements; track rule.label) {
+                        <li [class.is-met]="rule.met">
+                          <i class="bi" [class.bi-check-circle]="rule.met" [class.bi-circle]="!rule.met" aria-hidden="true"></i>
+                          <span>{{ rule.label }}</span>
+                          <span class="visually-hidden">{{ rule.met ? ' (cumplido)' : ' (pendiente)' }}</span>
+                        </li>
+                      }
+                    </ul>
 
                     <div>
-                      <div class="floating-input password-field">
-                       <input
-  class="color-input-bg"
+                      <div class="asg-field signup-field mb-1">
+                      <label class="asg-field__label" for="r_password"><i class="bi bi-lock-fill me-1"></i> Repetir
+                          Contraseña</label>
+                      <div class="signup-password">
+                        <input
+  class="asg-field__control"
   [type]="showPassword2 ? 'text' : 'password'"
   id="r_password"
   placeholder=" "
   (input)="onInput($event)"
   [(ngModel)]="r_password"
   [ngModelOptions]="{standalone: true}"
-  [attr.aria-invalid]="!validatePassword() ? 'true' : null"
-  [attr.aria-describedby]="!validatePassword() ? 'confirm-password-error' : null"
+  [attr.aria-invalid]="confirmationInvalid() ? 'true' : null"
+  [attr.aria-describedby]="confirmationInvalid() ? 'confirm-password-error' : null"
 />
-                        <label for="r_password"><i class="bi bi-lock-fill me-1"></i> Repetir
-                          Contraseña</label>
                         <button type="button" class="toggle-password" (click)="togglePasswordConfirmation()"
                           [attr.aria-label]="showPassword2
     ? 'Ocultar confirmación de contraseña'
@@ -237,23 +235,32 @@
                             {{ showPassword2 ? 'visibility_off' : 'visibility' }}
                           </span>
                         </button>
+
                       </div>
-                      @if (getValue('password')!.value.length > 0 &&
-     r_password.length > 0 &&
-     !validatePassword()) {
+                    </div>
+                      @if (confirmationInvalid()) {
                       <div>
-                        <p id="confirm-password-error" class="sw-text-error mb-0 pb-0">*Las contraseñas no coinciden</p>
+                        <p id="confirm-password-error" class="asg-field__error mb-0">Las contraseñas no coinciden.</p>
                       </div>
                       }
                     </div>
 
-                    <div class="d-grid my-4">
-                      <button type="button" class="asg-btn asg-btn--primary w-100" (click)="register()">
-                        <i class="bi bi-person-plus-fill" aria-hidden="true"></i>
-                        Registrarse
+                    @if (registerError) {
+                      <div class="asg-state asg-state--error signup-error mt-3" role="alert">
+                        <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+                        <span>{{ registerError }}</span>
+                      </div>
+                    }
+
+                    <div class="signup-actions my-4">
+                      <button type="button" class="asg-btn asg-btn--primary signup-action signup-back" matStepperPrevious>
+                        <i class="bi bi-chevron-left" aria-hidden="true"></i> Volver
+                      </button>
+                      <button type="button" class="asg-btn asg-btn--primary signup-action signup-register" (click)="register()"
+                        [disabled]="registrationCompleted || form.invalid || !validatePhone() || !validatePassword()">
+                        <i class="bi bi-person-plus-fill" aria-hidden="true"></i> Registrarse
                       </button>
                     </div>
-                    <button mat-button matStepperPrevious><i class="bi bi-chevron-left"></i> Volver</button>
                   </div>
                 </div>
 
@@ -265,3 +272,16 @@
     </div>
   </div>
 </div>
+
+<ng-template #registrationSuccess>
+  <div class="signup-success" role="dialog" aria-modal="true" aria-labelledby="registration-success-title" aria-describedby="registration-success-description">
+    <div class="signup-success__icon" aria-hidden="true">
+      <i class="bi bi-check-circle"></i>
+    </div>
+    <h2 id="registration-success-title">Cuenta creada correctamente</h2>
+    <p id="registration-success-description">Tu cuenta personal se ha registrado correctamente. Ya puedes iniciar sesión en MetricASG.</p>
+    <button type="button" class="asg-btn asg-btn--primary signup-success__action" mat-dialog-close>
+      <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Iniciar sesión
+    </button>
+  </div>
+</ng-template>

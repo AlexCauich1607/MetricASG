@@ -20,6 +20,7 @@ from app.models.company_model import Company
         ("PATCH", "/api/companies/10"),
         ("GET", "/api/companies/10/members"),
         ("DELETE", "/api/companies/10/members/20"),
+        ("PATCH", "/api/companies/10/members/20/role"),
     ],
 )
 def test_company_membership_endpoints_require_authentication(
@@ -518,3 +519,24 @@ def test_company_detail_endpoints_propagate_http_errors(
             get_current_user,
             None,
         )
+
+
+@pytest.mark.parametrize("payload, expected", [({"role": "AUDITOR"}, 204), ({"role": "GLOBAL_ADMIN"}, 422), ({"role": "AUDITOR", "user_id": 99}, 422)])
+def test_update_member_role_http(client, payload, expected):
+    user = User(id=10001, email="actor@example.com", active=True)
+    db = MagicMock()
+    app.dependency_overrides[get_current_user] = lambda: user
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        with patch.object(CompanyMembershipService, "update_member_role") as operation:
+            response = client.patch("/api/companies/10/members/20/role", json=payload)
+            assert response.status_code == expected
+            if expected == 204:
+                operation.assert_called_once_with(db=db, company_id=10, membership_id=20,
+                                                  current_user_id=user.id, role=CompanyRole.AUDITOR)
+                db.commit.assert_called_once()
+            else:
+                operation.assert_not_called()
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides.pop(get_db, None)

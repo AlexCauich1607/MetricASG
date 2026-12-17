@@ -165,6 +165,7 @@ En el entorno de desarrollo se permiten únicamente los orígenes locales config
 ```dotenv
 APP_ENV=development
 CORS_ORIGINS=http://localhost:4200,http://127.0.0.1:4200
+```
 
 #### Ejecución local de FastAPI
 
@@ -264,24 +265,15 @@ El archivo:
 Backend/docker-compose.yml
 ```
 
-define dos servicios principales:
+define tres servicios: `db` (PostgreSQL), `api` (FastAPI) y `reminder_scheduler` (recordatorios). La configuración base no publica puertos al host. El override `docker-compose.dev.yml` publica únicamente en loopback:
 
-```text
-db
-└── PostgreSQL
+| Servicio | Puerto local con override de desarrollo | Puerto contenedor |
+| --- | ---: | ---: |
+| PostgreSQL | 127.0.0.1:5432 | 5432 |
+| FastAPI | 127.0.0.1:8000 | 8000 |
+| Scheduler | No publicado | No aplica |
 
-api
-└── FastAPI
-```
-
-La configuración actual utiliza los siguientes puertos:
-
-| Servicio   | Puerto local | Puerto contenedor |
-| ---------- | -----------: | ----------------: |
-| PostgreSQL |         5432 |              5432 |
-| FastAPI    |         8000 |              8000 |
-
-PostgreSQL utiliza un volumen denominado `postgres_data` para conservar los datos aunque los contenedores sean detenidos o recreados.
+PostgreSQL conserva sus datos en `postgres_data`; la API utiliza `evidence_data` para evidencias. La red `db_private` es interna. No exponer PostgreSQL en producción.
 
 #### Variables de PostgreSQL
 
@@ -325,126 +317,53 @@ Los valores reales deben permanecer únicamente en el archivo `.env`.
 
 Docker Compose carga las variables desde `.env`, evitando que el usuario, la contraseña y la cadena de conexión queden escritos directamente en `docker-compose.yml` o en el código fuente.
 
-#### Levantar el entorno con Docker
+#### Levantar y actualizar el entorno local con Docker
 
-Desde la carpeta `Backend`:
+Ejecutar desde `Backend`, usando el mismo proyecto Compose y los mismos volúmenes del entorno existente. La imagen `runtime` incorpora el código y las migraciones: editar fuentes no actualiza un contenedor existente.
 
 ```powershell
 cd Backend
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 ```
 
-Construir las imágenes e iniciar los servicios:
+El override publica API en `127.0.0.1:8000` y PostgreSQL en `127.0.0.1:5432`. Si este último puerto está ocupado (por ejemplo, PostgreSQL nativo), usar un override local que publique **solo la API**, sin publicar PostgreSQL. No detener la instancia nativa ni cambiar los volúmenes para resolver el conflicto. El host de PostgreSQL dentro de Compose sigue siendo `db`.
+
+Para crear ese override local fuera del repositorio, usar este contenido YAML:
+
+```yaml
+services:
+  api:
+    ports:
+      - "127.0.0.1:8000:8000"
+```
+
+En los comandos siguientes, `$Override` debe apuntar al override elegido; mantener el mismo nombre de proyecto Compose que el entorno existente. Antes de actualizar un entorno con datos, comprobar sus contenedores y volúmenes, realizar un respaldo PostgreSQL verificable (incluyendo comprobación de lectura del respaldo) y conservarlo fuera de los volúmenes. No ejecutar `down -v`, `prune` ni eliminar Mailpit. Si existe un scheduler activo, detenerlo junto con la API durante la actualización de esquema.
 
 ```powershell
-docker compose up --build
+$Override = "docker-compose.dev.yml" # O ruta absoluta al override local solo API
+$Compose = @("compose", "-f", "docker-compose.yml", "-f", $Override)
+docker @Compose ps
+docker @Compose build api reminder_scheduler
+# Continuar solo si build termina correctamente y el respaldo esta verificado.
+docker @Compose stop api reminder_scheduler
+docker @Compose up -d db
+# Comprobar que db esta healthy antes de continuar.
+docker @Compose ps
+docker @Compose run --rm --no-deps api alembic upgrade head
+# Continuar solo si la migracion termina correctamente.
+docker @Compose run --rm --no-deps api alembic current
+docker @Compose run --rm --no-deps api alembic heads
+# Comparar revisiones; deben coincidir antes de iniciar los servicios.
+docker @Compose up -d --no-deps api reminder_scheduler
+docker @Compose ps
+Invoke-RestMethod http://localhost:8000/health/ready
 ```
 
-Esto inicia:
-
-* PostgreSQL.
-* La API de FastAPI.
-
-Una vez iniciados correctamente los servicios, la API estará disponible en:
-
-```text
-http://localhost:8000
-```
-
-Swagger UI estará disponible en:
-
-```text
-http://localhost:8000/docs
-```
-
-#### Ejecutar los contenedores en segundo plano
-
-Para ejecutar los servicios en segundo plano:
-
-```powershell
-docker compose up --build -d
-```
-
-#### Comprobar los servicios
-
-Consultar el estado de los contenedores:
-
-```powershell
-docker compose ps
-```
-
-Consultar todos los logs:
-
-```powershell
-docker compose logs
-```
-
-Seguir los logs en tiempo real:
-
-```powershell
-docker compose logs -f
-```
-
-Consultar los logs de FastAPI:
-
-```powershell
-docker compose logs api
-```
-
-Consultar los logs de PostgreSQL:
-
-```powershell
-docker compose logs db
-```
-
-#### Detener los servicios
-
-Para detener y eliminar los contenedores:
-
-```powershell
-docker compose down
-```
-
-Los datos almacenados en el volumen de PostgreSQL se conservan.
+Comprobar `healthy` en API, PostgreSQL y scheduler. `/health` verifica liveness; `/health/ready` requiere conectividad PostgreSQL y coincidencia exacta entre las revisiones aplicadas y los heads de Alembic empaquetados. Una respuesta 503 no ejecuta migraciones automáticamente. La comprobación explícita de Alembic sigue siendo parte del procedimiento de actualización. Swagger: `http://localhost:8000/docs`. Ante un fallo, conservar el respaldo, revisar `docker @Compose logs api reminder_scheduler db` y no ejecutar una reversión destructiva automática.
 
 ### Pruebas del backend
 
-Las pruebas automatizadas del backend se ejecutan mediante `pytest` dentro del contenedor de la API.
-
-Con los servicios de Docker Compose levantados, desde la carpeta `Backend` puede ejecutarse la suite completa con un solo comando:
-
-```powershell
-docker compose exec -T api pytest
-```
-
-Este comando ejecuta todas las pruebas disponibles en el directorio `tests/`.
-
-Para ejecutar una prueba o archivo específico puede utilizarse:
-
-```powershell
-docker compose exec -T api pytest tests/<archivo>.py -v
-```
-
-Por ejemplo:
-
-```powershell
-docker compose exec -T api pytest tests/test_auth.py -v
-```
-
-#### Eliminar también los datos de PostgreSQL
-
-Si se necesita reiniciar completamente la base de datos local:
-
-```powershell
-docker compose down -v
-```
-
-> Este comando elimina también el volumen `postgres_data` y, por lo tanto, los datos almacenados en la base de datos local. Debe utilizarse únicamente cuando se quiera reinicializar el entorno de desarrollo.
-
-#### Advertencia actual de Docker Compose
-
-Docker Compose puede mostrar actualmente una advertencia indicando que el atributo `version` de `docker-compose.yml` es obsoleto.
-
-Esta advertencia no impide iniciar los servicios y será corregida posteriormente como parte de la actualización de la configuración del proyecto.
+Usar el target `test` del Dockerfile, no la imagen `runtime` ni la base habitual. El flujo de CI del repositorio contiene el aprovisionamiento de PostgreSQL aislado. Replicar sus guardas: red independiente, base y rol exclusivos sin privilegios administrativos, marcador `public._test_environment_guard`, variables `DATABASE_URL`, `TEST_DATABASE_URL`, `TEST_DB_EXPECTED_HOST`, `TEST_DB_EXPECTED_PORT`, `TEST_DB_EXPECTED_NAME`, `TEST_DB_EXPECTED_USER` y `TEST_DB_RUN_ID`. Verificar identidad antes de aplicar migraciones y ejecutar pytest. Las pruebas de migración requieren su propia base y rol autorizados. No utilizar `docker compose exec api pytest` sobre el entorno habitual.
 
 ---
 
@@ -454,43 +373,19 @@ El frontend de MetricASG está desarrollado con Angular.
 
 La versión publicada actualmente en el repositorio utiliza:
 
-* Angular 19.1.x
-* Angular CLI 19.1.4
-* Angular Material 19.x
-* TypeScript 5.7.x
+* Angular 22.2.3 (rango declarado)
+* Angular CLI 22.2.3
+* Angular Material 22.2.3 (rango declarado)
+* TypeScript 6.0.x
 
-> Angular será actualizado posteriormente siguiendo el plan de migración definido para el proyecto. Esta sección documenta cómo ejecutar la versión actual.
+Consultar `package-lock.json` para las versiones resueltas.
 
 #### Requisitos
 
 Para ejecutar el frontend se requiere:
 
-* Node.js 20 LTS
-* npm
-
-La configuración fue validada utilizando:
-
-```text
-Node.js 20.13.1
-npm 10.5.2
-```
-
-Puede comprobarse la versión instalada mediante:
-
-```powershell
-node --version
-npm --version
-```
-
-#### Seleccionar Node.js mediante NVM
-
-Si se tienen varias versiones de Node.js instaladas mediante NVM para Windows, se recomienda utilizar Node 20 antes de instalar las dependencias:
-
-```powershell
-nvm use 20.13.1
-```
-
-Comprobar nuevamente las versiones activas:
+* Node.js compatible con la versión instalada de Angular CLI (consultar `engines` del paquete y la configuración de CI).
+* npm compatible con el lockfile.
 
 ```powershell
 node --version
@@ -557,17 +452,7 @@ Angular recargará automáticamente la aplicación cuando se modifiquen archivos
 
 #### Comunicación con el backend
 
-Actualmente el frontend utiliza la API de FastAPI mediante:
-
-```text
-http://localhost:8000
-```
-
-Por lo tanto, para utilizar las funciones que consumen la API, el backend debe estar disponible en el puerto `8000`.
-
-La URL de la API todavía se encuentra definida directamente en algunos servicios de Angular.
-
-> Esta configuración será centralizada posteriormente para evitar URLs hardcodeadas y permitir configuraciones independientes para desarrollo y producción.
+La configuración Angular utiliza `environment.development.ts` con `apiOrigin: http://localhost:8000` y `environment.ts` de producción con `apiOrigin` vacío (mismo origen). En producción, el despliegue debe enrutar `/api/` al Backend; el entorno local utiliza el puerto 8000. La configuración productiva se valida por separado antes de autorizar el despliegue.
 
 #### Compilar el frontend
 
@@ -607,7 +492,7 @@ Ctrl + C
 
 La configuración documentada fue validada desde un clon limpio del repositorio y durante las tareas posteriores de seguridad y centralización de configuración.
 
-### Entorno utilizado
+### Entorno histórico utilizado (validación inicial, no requisitos actuales)
 
 * Python 3.11
 * Docker Desktop 28.5.1
@@ -656,12 +541,9 @@ Se verificó correctamente:
 
 Durante la validación se detectaron algunas advertencias y aspectos técnicos que no impiden ejecutar el proyecto y serán atendidos en etapas posteriores:
 
-* El archivo `docker-compose.yml` utiliza actualmente el atributo obsoleto `version`.
 * En versiones iniciales del proyecto (arquitectura `cuenta = empresa`), SQLAlchemy mostraba advertencias por relaciones superpuestas en `CompanyRelationship`. Dicho modelo fue reemplazado por `Company` y `CompanyMembership` y retirado definitivamente en HU-074.
-* La política de CORS será revisada para separar correctamente los orígenes permitidos de desarrollo y producción.
-* Algunas dependencias del frontend requieren revisión y actualización.
-* El bundle inicial de Angular supera actualmente el presupuesto configurado.
-* Algunas dependencias utilizadas por el frontend no son ESM.
-* La aplicación será migrada posteriormente a una versión más reciente de Angular.
+* La configuración CORS de producción debe verificarse antes del despliegue.
+* GATE-R05 conserva las advertencias no bloqueantes de budgets y registra una excepción temporal de dependencias de desarrollo; consultar `docs/gate-r05-validation.md`.
+* El build de producción de GATE-R05 finalizó correctamente: bundle inicial 957.14 kB frente al umbral de aviso de 500 kB y al límite de error de 1 MB. Las advertencias de estilos no superan el límite de error de 8 kB.
 
 Estos puntos no impiden actualmente levantar MetricASG en un entorno de desarrollo.

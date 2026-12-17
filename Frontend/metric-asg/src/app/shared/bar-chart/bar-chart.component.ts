@@ -3,6 +3,8 @@ import {
   Input,
   AfterViewInit,
   OnDestroy,
+  OnChanges,
+  SimpleChanges,
   ViewChild,
   ElementRef,
   ChangeDetectionStrategy
@@ -21,10 +23,11 @@ Chart.register(...registerables);
     '[class.bar-chart--results]': "variant === 'results'"
   },
 })
-export class BarChartComponent implements AfterViewInit, OnDestroy {
+export class BarChartComponent implements AfterViewInit, OnChanges, OnDestroy {
   @ViewChild('chartCanvas') chartCanvas!: ElementRef;
 
   chart: any;
+  private viewInitialized = false;
   private initializationTimer:
     ReturnType<typeof setTimeout> | null = null;
   @Input() id: number = 0;
@@ -36,10 +39,19 @@ export class BarChartComponent implements AfterViewInit, OnDestroy {
 
 
   ngAfterViewInit(): void {
+    this.viewInitialized = true;
     this.initializationTimer = setTimeout(() => {
       this.initializationTimer = null;
       this.cargarGrafica();
     }, 0);
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (this.variant === 'results' && this.viewInitialized &&
+        this.initializationTimer === null &&
+        (changes['data'] || changes['scores'] || changes['colors'] || changes['variant'])) {
+      this.cargarGrafica();
+    }
   }
 
   private cargarGrafica(): void {
@@ -518,6 +530,7 @@ export class BarChartComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.viewInitialized = false;
     if (this.initializationTimer !== null) {
       clearTimeout(this.initializationTimer);
       this.initializationTimer = null;

@@ -8,7 +8,7 @@ import {
   HttpTestingController,
   provideHttpClientTesting
 } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, flushMicrotasks, tick, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import {
@@ -265,4 +265,70 @@ describe('GATE-R02-B2-B Angular Auth Security (IF12-43, GFR-01, CSRF, Logout SID
     expect(SessionService.getSessionItem('token')).toBeNull();
     expect(SessionService.status()).toBe('transient_error');
   });
+
+  it('R05-T12: cancels a stalled refresh and resolves bootstrap as transient', fakeAsync(() => {
+    let result: boolean | undefined;
+    sessionManager.initialize().then(value => result = value);
+    const req = httpMock.expectOne('http://localhost:8000/api/auth/refresh-token');
+    tick(10_000);
+    expect(req.cancelled).toBeTrue();
+    expect(result).toBeFalse();
+    expect(SessionService.status()).toBe('transient_error');
+    expect(SessionService.hasActiveSession()).toBeFalse();
+  }));
+
+  it('R05-T12: cancels a stalled profile without storing provisional token', fakeAsync(() => {
+    let result: boolean | undefined;
+    sessionManager.initialize().then(value => result = value);
+    httpMock.expectOne('http://localhost:8000/api/auth/refresh-token').flush({ token: 'provisional' });
+    flushMicrotasks();
+    const req = httpMock.expectOne('http://localhost:8000/api/users/profile/me');
+    tick(10_000);
+    expect(req.cancelled).toBeTrue();
+    expect(result).toBeFalse();
+    expect(SessionService.getSessionItem('token')).toBeNull();
+    expect(SessionService.status()).toBe('transient_error');
+  }));
+
+  it('R05-T12: profile 401 never starts a nested refresh', fakeAsync(() => {
+    let result: boolean | undefined;
+    sessionManager.initialize().then(value => result = value);
+    httpMock.expectOne('http://localhost:8000/api/auth/refresh-token').flush({ token: 'provisional' });
+    flushMicrotasks();
+    httpMock.expectOne('http://localhost:8000/api/users/profile/me').flush({}, {status: 401, statusText: 'Unauthorized'});
+    flushMicrotasks();
+    httpMock.expectNone('http://localhost:8000/api/auth/refresh-token');
+    expect(result).toBeFalse();
+    expect(SessionService.hasActiveSession()).toBeFalse();
+  }));
+
+  it('R05-T12: lock timeout discards late acquisition without sending requests', fakeAsync(() => {
+    let late!: () => Promise<boolean>;
+    let signal: AbortSignal | undefined;
+    spyOn(multiTab, 'runWithAuthLock').and.callFake((operation, abortSignal) => {
+      late = operation as () => Promise<boolean>;
+      signal = abortSignal;
+      return new Promise<never>(() => {});
+    });
+    let result: boolean | undefined;
+    sessionManager.initialize().then(value => result = value);
+    tick(10_000);
+    expect(signal?.aborted).toBeTrue();
+    expect(result).toBeFalse();
+    expect(SessionService.status()).toBe('transient_error');
+    late();
+    flushMicrotasks();
+    httpMock.expectNone('http://localhost:8000/api/auth/refresh-token');
+  }));
+
+  it('R05-T12: timeout cannot invalidate a newer session', fakeAsync(() => {
+    sessionManager.initialize();
+    const req = httpMock.expectOne('http://localhost:8000/api/auth/refresh-token');
+    SessionService.establishSession({ token: 'newer', id: 99, role: 'user' });
+    tick(10_000);
+    expect(req.cancelled).toBeTrue();
+    expect(SessionService.getSessionItem('token')).toBe('newer');
+    expect(SessionService.status()).toBe('authenticated');
+  }));
+
 });

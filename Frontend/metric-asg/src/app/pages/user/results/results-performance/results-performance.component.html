@@ -108,8 +108,6 @@
 
       <div class="performance-chart__body">
 
-        @for (revision of [chartRevision]; track revision) {
-
         <app-bar-chart
           variant="results"
           [data]="barLabels"
@@ -117,8 +115,6 @@
           [colors]="barColors">
 
         </app-bar-chart>
-
-        }
 
       </div>
 

@@ -241,9 +241,9 @@ jobs:
           import xml.etree.ElementTree as ET
           root = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], "unit.xml")).getroot()
           cases = root.findall(".//testcase")
-          assert len(cases) == 167, len(cases)
+          assert len(cases) == 171, len(cases)
           assert not any(c.find(tag) is not None for c in cases for tag in ("failure", "error", "skipped"))
-          print("unit: 167 passed")
+          print("unit: 171 passed")
           PY
 
       - name: Run regression
@@ -262,9 +262,9 @@ jobs:
           import xml.etree.ElementTree as ET
           root = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], "regression.xml")).getroot()
           cases = root.findall(".//testcase")
-          assert len(cases) == 2019, len(cases)
+          assert len(cases) == 2056, len(cases)
           assert not any(c.find(tag) is not None for c in cases for tag in ("failure", "error", "skipped"))
-          print("regression: 2019 passed")
+          print("regression: 2056 passed")
           PY
 
       - name: Run concurrency

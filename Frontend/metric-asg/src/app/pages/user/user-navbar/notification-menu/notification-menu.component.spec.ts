@@ -45,4 +45,60 @@ describe('NotificationMenuComponent', () => {
       channel: 'in_app_enabled'
     });
   });
+
+  it('renders unread/read states, contextual icons, and emits selection and mark-read events', () => {
+    const selectSpy = spyOn(component.notificationSelected, 'emit');
+    const readSpy = spyOn(component.markReadRequested, 'emit');
+    component.notifications = [
+      {
+        id: 1,
+        event_type: 'REEVALUATION_REMINDER',
+        title: 'Reevaluación próxima',
+        message: 'Tu ciclo inicia pronto.',
+        read_at: null,
+        created_at: '2026-12-01T10:00:00Z',
+        action_url: '/user/evaluation'
+      } as any,
+      {
+        id: 2,
+        event_type: 'COMPANY_INVITATION_CREATED',
+        title: 'Invitación enviada',
+        message: 'Se invitó a un colaborador.',
+        read_at: '2026-12-01T11:00:00Z',
+        created_at: '2026-12-01T09:00:00Z',
+        action_url: '/user/company'
+      } as any
+    ];
+    fixture.detectChanges();
+
+    const items = fixture.nativeElement.querySelectorAll('.notification-item');
+    expect(items.length).toBe(2);
+    expect(items[0].classList.contains('notification-item--unread')).toBeTrue();
+    expect(items[1].classList.contains('notification-item--unread')).toBeFalse();
+    expect(items[0].querySelector('.notification-item-icon i').className).toContain('bi-calendar-event');
+    expect(items[1].querySelector('.notification-item-icon i').className).toContain('bi-envelope-paper');
+    expect(items[1].querySelector('.notification-read-label').textContent.trim()).toBe('Leída');
+
+    items[0].querySelector('.notification-item-link').click();
+    expect(selectSpy).toHaveBeenCalledWith(component.notifications[0]);
+
+    items[0].querySelector('.notification-mark-read').click();
+    expect(readSpy).toHaveBeenCalled();
+  });
+
+  it('renders loading, empty, and error states for notifications', () => {
+    component.notificationsLoading = true;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Cargando notificaciones');
+
+    component.notificationsLoading = false;
+    component.notificationsError = true;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('No se pudieron cargar las notificaciones');
+
+    component.notificationsError = false;
+    component.notifications = [];
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('No tienes notificaciones por el momento');
+  });
 });

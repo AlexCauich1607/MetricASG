@@ -2078,3 +2078,30 @@ def test_resend_by_other_admin_preserves_original_issuer_and_expiration_rules(
     db_session.refresh(order)
     assert order.status == EmailOutboxStatus.CANCELLED
     assert order.encrypted_payload is None
+
+
+def test_invitation_email_search_before_pagination_and_literal_wildcards(db_session):
+    data = create_invitation_data(db_session)
+    other = create_invitation_data(db_session)
+    now = datetime.now(timezone.utc)
+    def add(company, email, status):
+        db_session.add(CompanyInvitation(
+            company_id=company["company"].id, invited_by_user_id=company["inviter"].id,
+            email=email, token_hash=uuid.uuid4().hex * 2, role=CompanyRole.COLLABORATOR,
+            status=status, created_at=now, expires_at=now + timedelta(days=7),
+        ))
+    add(data, "alpha%_one@example.com", CompanyInvitationStatus.PENDING)
+    add(data, "alpha%_two@example.com", CompanyInvitationStatus.PENDING)
+    add(data, "alphaXXone@example.com", CompanyInvitationStatus.PENDING)
+    add(data, "alpha%_done@example.com", CompanyInvitationStatus.ACCEPTED)
+    add(other, "alpha%_other@example.com", CompanyInvitationStatus.PENDING)
+    db_session.flush()
+    service = CompanyInvitationService()
+    args = dict(db=db_session, company_id=data["company"].id,
+                current_user_id=data["inviter"].id, search=" ALPHA%_ ",
+                status=CompanyInvitationStatus.PENDING, limit=1)
+    first = service.list_company_invitations(**args)
+    second = service.list_company_invitations(**args, offset=1)
+    assert first["total"] == second["total"] == 2
+    assert {first["invitations"][0].email, second["invitations"][0].email} == {
+        "alpha%_one@example.com", "alpha%_two@example.com"}

@@ -82,7 +82,9 @@
             @if (methodology) {
               <span
                 class="members-status"
-                [class.members-status--active]="editable">
+                [class.members-status--active]="methodology.status === 'PUBLISHED'"
+                [class.members-status--draft]="methodology.status === 'DRAFT'"
+                [class.members-status--inactive]="methodology.status === 'ARCHIVED'">
 
                 <span
                   class="members-status__dot"
@@ -125,9 +127,10 @@
       </header>
 
       @if (loading) {
-        <p role="status" class="text-muted mb-0">
-          Cargando niveles de madurez...
-        </p>
+        <span class="visually-hidden" role="status">Cargando niveles de madurez...</span>
+        <div class="maturity-level-grid" aria-hidden="true">
+          @for (item of [1, 2, 3]; track item) { <div class="maturity-loading-card"><span></span><span></span></div> }
+        </div>
       } @else if (methodology && !error && niveles.length === 0) {
         <div class="maturity-empty">
           <i class="bi bi-bar-chart" aria-hidden="true"></i>

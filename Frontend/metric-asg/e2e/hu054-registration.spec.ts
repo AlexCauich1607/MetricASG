@@ -25,10 +25,6 @@ test.describe('HU-054 - Registro personal independiente', () => {
       });
     });
 
-    page.on('dialog', async dialog => {
-      await dialog.accept();
-    });
-
     await page.goto('/sing-up');
 
     await page.locator('#name').fill('Usuario');
@@ -48,6 +44,10 @@ test.describe('HU-054 - Registro personal independiente', () => {
       name: 'Registrarse'
     }).click();
 
+    const success = page.getByRole('dialog', { name: 'Cuenta creada correctamente' });
+    await expect(success).toBeVisible();
+    await expect(page).toHaveURL(/\/sing-up(?:[/?#]|$)/);
+    await success.getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
     await expect(page).toHaveURL(/\/login(?:[/?#]|$)/);
 
     expect(capturedPayload).not.toBeNull();

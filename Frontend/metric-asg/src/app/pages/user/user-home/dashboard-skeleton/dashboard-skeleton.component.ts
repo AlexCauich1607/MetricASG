@@ -4,15 +4,13 @@ import {
     Input
 } from '@angular/core';
 
-import { UiStateComponent } from
-    '../../../../shared/ui-state/ui-state.component';
 
 export type DashboardSkeletonVariant = 'context' | 'results';
 
 @Component({
     selector: 'app-dashboard-skeleton',
     standalone: true,
-    imports: [UiStateComponent],
+    imports: [],
     templateUrl: './dashboard-skeleton.component.html',
     styleUrl: './dashboard-skeleton.component.scss',
     changeDetection: ChangeDetectionStrategy.OnPush

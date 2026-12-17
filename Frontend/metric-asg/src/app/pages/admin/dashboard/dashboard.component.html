@@ -34,14 +34,21 @@
 
     </section>
 
+    @if (summaryError) {
+      <div class="alert alert-danger" role="alert">No fue posible cargar el resumen administrativo.
+        <button type="button" class="asg-btn asg-btn--secondary" (click)="loadData()">Reintentar</button>
+      </div>
+    } @else {
     <app-admin-dashboard-summary
+      [loading]="loadingSummary"
       [usersTotal]="stats[0].value"
       [companiesCompleted]="stats[1].value"
       [companiesPending]="stats[2].value"
       [asgAverage]="stats[3].value">
     </app-admin-dashboard-summary>
+    }
 
-    @if (loadingChart) {
+    @if (loadingSummary || loadingChart) {
       <section class="admin-analysis" aria-labelledby="admin-analysis-title">
         <header class="admin-analysis__heading">
           <h3 id="admin-analysis-title">Análisis de la plataforma</h3>
@@ -49,6 +56,17 @@
         </header>
 
         <div class="admin-analysis__grid">
+          @if (loadingSummary) {
+            @for (item of [0, 1, 2, 3]; track item) {
+              <article class="asg-card dashboard-skeleton-panel admin-chart--loading" aria-hidden="true">
+                <span class="dashboard-skeleton dashboard-skeleton--title w-75"></span>
+                <span class="dashboard-skeleton w-100"></span>
+                <div class="dashboard-skeleton dashboard-skeleton--chart">
+                  <i class="bi bi-bar-chart" aria-hidden="true"></i>
+                </div>
+              </article>
+            }
+          } @else {
           <article class="asg-card admin-chart" aria-labelledby="admin-chart-users-title">
             <header class="admin-chart__header">
               <div>
@@ -81,6 +99,7 @@
               <app-bar-chart variant="admin" [data]="ambito.value.data" [scores]="ambito.value.scores"
                 [colors]="ambito.value.colors" [id]="ambito.key"></app-bar-chart>
             </article>
+          }
           }
         </div>
       </section>

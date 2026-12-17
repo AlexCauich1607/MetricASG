@@ -108,6 +108,7 @@ class CompanyInvitationController:
             limit: int = Query(default=20, ge=1, le=100),
             offset: int = Query(default=0, ge=0),
             status: CompanyInvitationStatus | None = Query(default=None),
+            search: str | None = Query(default=None, max_length=255),
             current_user: User = Depends(get_current_user),
             db: Session = Depends(get_db),
         ):
@@ -118,4 +119,5 @@ class CompanyInvitationController:
                 limit=limit,
                 offset=offset,
                 status=status,
+                search=search,
             )

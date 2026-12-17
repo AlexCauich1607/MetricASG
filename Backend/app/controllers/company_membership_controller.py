@@ -10,6 +10,7 @@ from app.models.company_create_request import (
 from app.database.database import get_db
 from app.models.company_membership_response import (
     CompanyMemberResponse,
+    CompanyMemberRoleUpdate,
     UserCompanyMembershipResponse,
 )
 from app.models.user_model import User
@@ -127,4 +128,25 @@ class CompanyMembershipController:
                 db.rollback()
                 raise
 
+            return None
+
+        @self.router.patch(
+            "/{company_id}/members/{membership_id}/role",
+            status_code=status.HTTP_204_NO_CONTENT,
+        )
+        def update_member_role(
+            company_id: int, membership_id: int,
+            payload: CompanyMemberRoleUpdate,
+            current_user: User = Depends(get_current_user),
+            db: Session = Depends(get_db),
+        ):
+            try:
+                CompanyMembershipService().update_member_role(
+                    db=db, company_id=company_id, membership_id=membership_id,
+                    current_user_id=current_user.id, role=payload.role,
+                )
+                db.commit()
+            except Exception:
+                db.rollback()
+                raise
             return None
