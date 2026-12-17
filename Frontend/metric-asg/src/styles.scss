@@ -4,6 +4,14 @@
 @use "styles/analysis";
 @use "styles/institutional-dialog-adapter";
 @use "app/shared/styles/action-menu";
+@use "app/pages/admin/styles/admin-page" as admin;
+@use "app/shared/styles/directory-fields" as directory;
+
+// Shared once by the two explicitly opted-in administrative directories.
+@include admin.admin-page-layout('asg-admin-directory');
+.asg-admin-directory .plan-filters {
+  @include directory.fields;
+}
 
 @font-face {
   font-family: 'CandaraBold';

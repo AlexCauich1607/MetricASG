@@ -96,6 +96,7 @@ describe('DashboardComponent', () => {
   });
 
   it('should group the four indicators into three labelled sections', () => {
+    renderSummary(0, 0, 0, 0);
     const host: HTMLElement = fixture.nativeElement;
     const cards = host.querySelectorAll('.admin-summary__grid > section');
     expect(cards.length).toBe(3);
@@ -147,6 +148,29 @@ describe('DashboardComponent', () => {
     expect(host.querySelectorAll('.admin-analysis app-bar-chart').length).toBe(2);
     expect(cards[0].querySelector('canvas')?.getAttribute('aria-label')).toContain('11/2026: 9');
     expect(cards[0].querySelector('table')?.textContent).toContain('11/2026');
+  });
+
+  it('should show skeletons instead of zero metrics until the summary arrives', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.admin-initial-loading')).not.toBeNull();
+    expect(host.querySelectorAll('.admin-initial-loading .dashboard-skeleton-card.admin-summary-placeholder').length).toBe(3);
+    expect(host.querySelector('.admin-initial-loading .admin-summary-card')).toBeNull();
+    expect(host.querySelector('.admin-initial-loading .dashboard-skeleton-card--featured')).not.toBeNull();
+    expect(host.querySelector('.admin-initial-loading .admin-summary-placeholder__metric--completed .dashboard-skeleton--score')).not.toBeNull();
+    expect(host.querySelectorAll('.admin-chart--loading.dashboard-skeleton-panel').length).toBe(4);
+    expect(host.querySelector('.admin-chart--loading .admin-chart__header')).toBeNull();
+    expect(host.querySelector('.admin-analysis app-bar-chart')).toBeNull();
+    expect(host.querySelector('[data-testid=admin-users-total]')).toBeNull();
+    renderSummary(0, 0, 0, 0);
+    expect(host.querySelector('.admin-initial-loading')).toBeNull();
+  });
+
+  it('should show an error instead of indefinite loading when summary fails', () => {
+    summary$.error(new Error('Synthetic unavailable'));
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.admin-initial-loading')).toBeNull();
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('No fue posible cargar');
   });
 
   it('should create', () => {

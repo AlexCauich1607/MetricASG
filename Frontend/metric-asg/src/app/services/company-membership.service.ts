@@ -4,6 +4,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
     CompanyMember,
+    CompanyRole,
     CompanyCreateRequest,
     CompanyCreateResponse,
     CompanyDetailResponse,
@@ -38,6 +39,10 @@ export class CompanyMembershipService {
         return this.http.get<CompanyMember[]>(
             `${this.apiUrl}/${companyId}/members`
         );
+    }
+
+    updateMemberRole(companyId: number, membershipId: number, role: CompanyRole): Observable<void> {
+        return this.http.patch<void>(`${this.apiUrl}/${companyId}/members/${membershipId}/role`, { role });
     }
 
     removeMember(

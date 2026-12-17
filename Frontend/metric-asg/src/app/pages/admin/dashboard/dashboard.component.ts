@@ -39,6 +39,8 @@ export class DashboardComponent {
   ];
   blueColor = "#00245D";
   loadingChart = false;
+  loadingSummary = true;
+  summaryError = false;
 
   usersData = {
     name: 'Usuarios Registrados',
@@ -64,6 +66,8 @@ export class DashboardComponent {
   }
 
   loadData() {
+    this.loadingSummary = true;
+    this.summaryError = false;
     this.adminService.getSummary().subscribe({
       next: (data) => {
         this.summary = data;
@@ -102,9 +106,11 @@ export class DashboardComponent {
           }
         });
         this.loadingChart = true;
+        this.loadingSummary = false;
       },
-      error: (err) => {
-
+      error: () => {
+        this.loadingSummary = false;
+        this.summaryError = true;
       }
     })
   }

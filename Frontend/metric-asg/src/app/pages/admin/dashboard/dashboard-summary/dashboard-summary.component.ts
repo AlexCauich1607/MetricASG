@@ -9,6 +9,7 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
   host: { style: 'display: contents' }
 })
 export class AdminDashboardSummaryComponent {
+  @Input() loading = false;
   @Input({ required: true }) usersTotal!: number;
   @Input({ required: true }) companiesCompleted!: number;
   @Input({ required: true }) companiesPending!: number;

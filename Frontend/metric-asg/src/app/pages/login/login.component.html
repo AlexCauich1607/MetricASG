@@ -5,7 +5,7 @@
       <p class="text-white fw-bold fs-2">“Las empresas que lideran con propósito lideran el mercado.”</p>
     </div>
   </div>
-  <div class="split-margin color-bg">
+  <div class="split-margin login-panel">
 
     <div class="text-center mb-4">
       <img src="assets/logo.png" alt="" class="mb-2" [height]="48">
@@ -13,83 +13,50 @@
       <p class="text-center text-muted mb-0">Accede para evaluar y comprender tu nivel de madurez.</p>
 
     </div>
-    <div [formGroup]="form">
-      <div class="floating-input mt-5">
-
-        <input type="email" class="color-input-bg" id="email" placeholder="usuario@empresa.com" formControlName="email"
-          [attr.aria-invalid]="
-    getValue('email')!.invalid &&
-    (getValue('email')!.dirty || getValue('email')!.touched)
-      ? 'true'
-      : null
-  " [attr.aria-describedby]="
-    getValue('email')!.invalid &&
-    (getValue('email')!.dirty || getValue('email')!.touched)
-      ? 'email-error'
-      : null
-  " required />
-
-        <label for="email"><i class="bi bi-envelope-fill me-1"></i> Correo electrónico</label>
-      </div>
-      @if (getValue('email')!.invalid && (getValue('email')!.dirty || getValue('email')!.touched)) {
-      <div>
-        @if (getValue('email')!.errors!['required']) {
-        <div>
-          <p id="email-error" class="sw-text-error mb-0 pb-0">
-            *Este campo no puede estar vacio
-          </p>
+    <form class="login-form" [formGroup]="form" (ngSubmit)="login()" novalidate
+      [attr.aria-busy]="submitting ? 'true' : null">
+      @if (loginError) {
+        <div class="asg-state asg-state--error login-error" role="alert">
+          <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+          <span>{{ loginError }}</span>
         </div>
-        }
-        @if (!getValue('email')!.errors!['required']) {
-        <div>
-          <p id="email-error" class="sw-text-error mb-0 pb-0">
-            *Correo no valido
+      }
+      <div class="asg-field">
+        <label class="asg-field__label" for="email"><i class="bi bi-envelope-fill me-1" aria-hidden="true"></i> Correo electrónico</label>
+        <input class="asg-field__control" type="email" id="email" placeholder="usuario@empresa.com"
+          autocomplete="username" formControlName="email" required [readOnly]="submitting"
+          [attr.aria-invalid]="fieldInvalid('email') ? 'true' : null"
+          [attr.aria-describedby]="fieldInvalid('email') ? 'email-error' : null" />
+        @if (fieldInvalid('email')) {
+          <p id="email-error" class="asg-field__error mb-0">
+            {{ form.get('email')?.hasError('required') ? 'Ingresa tu correo electrónico.' : 'Ingresa un correo electrónico válido.' }}
           </p>
-        </div>
         }
       </div>
-      }
-
-
-      <div class="floating-input password-field mt-5">
-        <input class="color-input-bg" [type]="showPassword ? 'text' : 'password'" id="password" placeholder=" "
-          (input)="onInput($event)" formControlName="password" [attr.aria-invalid]="
-  getValue('password')!.invalid &&
-  (getValue('password')!.dirty || getValue('password')!.touched)
-    ? 'true'
-    : null
-" [attr.aria-describedby]="
-  getValue('password')!.invalid &&
-  (getValue('password')!.dirty || getValue('password')!.touched)
-    ? 'password-error'
-    : null
-" />
-
-        <label for="password"><i class="bi bi-lock-fill me-1"></i> Contraseña</label>
-
-        <button type="button" class="toggle-password" (click)="togglePassword()"
-          [attr.aria-label]="showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'">
-          <span class="material-icons" aria-hidden="true">
-            {{ showPassword ? 'visibility_off' : 'visibility' }}
-          </span>
-        </button>
+      <div class="asg-field">
+        <label class="asg-field__label" for="password"><i class="bi bi-lock-fill me-1" aria-hidden="true"></i> Contraseña</label>
+        <div class="login-password">
+          <input class="asg-field__control" [type]="showPassword ? 'text' : 'password'" id="password"
+            autocomplete="current-password" formControlName="password" required [readOnly]="submitting"
+            [attr.aria-invalid]="fieldInvalid('password') ? 'true' : null"
+            [attr.aria-describedby]="fieldInvalid('password') ? 'password-error' : null" />
+          <button type="button" class="toggle-password" (click)="togglePassword()"
+            [attr.aria-label]="showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'">
+            <span class="material-icons" aria-hidden="true">{{ showPassword ? 'visibility_off' : 'visibility' }}</span>
+          </button>
+        </div>
+        @if (fieldInvalid('password')) {
+          <p id="password-error" class="asg-field__error mb-0">Ingresa tu contraseña.</p>
+        }
       </div>
-      @if (getValue('password')!.invalid && (getValue('password')!.dirty || getValue('password')!.touched)) {
-      <div>
-        <p id="password-error" class="sw-text-error mb-0 pb-0">
-          *Ingresa tu contraseña.
-        </p>
-      </div>
-      }
-
-      <div class="d-grid mt-5 mb-3">
-        <button type="button" class="asg-btn asg-btn--primary w-100" (click)="login()">
-          <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
-          Iniciar sesión
-        </button>
-      </div>
-    </div>
-
+      <button type="submit" class="asg-btn asg-btn--primary w-100" [disabled]="submitting">
+        @if (submitting) {
+          <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Iniciando sesión…
+        } @else {
+          <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Iniciar sesión
+        }
+      </button>
+    </form>
 
     <div class="text-center my-3 text-muted">
       — o —

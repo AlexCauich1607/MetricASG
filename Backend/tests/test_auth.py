@@ -1002,9 +1002,9 @@ def test_r02_3_register_8_and_72_unicode_codepoints_preserves_exact_password(
     assert _login_http(client, email_8, pw_8).status_code == 200
 
     # 72 Unicode code points exceeding 72 UTF-8 bytes, with leading/trailing spaces (no trim)
-    pw_72 = " " + ("á" * 70) + " "
+    pw_72 = " Á1!" + ("á" * 67) + " "
     assert len(pw_72) == 72
-    assert len(pw_72.encode("utf-8")) == 142
+    assert len(pw_72.encode("utf-8")) > 72
     email_72 = "r023-reg-72@test.local"
 
     resp_72 = client.post(
@@ -1046,9 +1046,9 @@ def test_r02_3_create_admin_72_unicode_codepoints_and_login(
     assert login_admin.status_code == 200
     token = login_admin.json()["access_token"]
 
-    pw_72 = "ñ" * 72
+    pw_72 = "Á1!" + ("ñ" * 69)
     assert len(pw_72) == 72
-    assert len(pw_72.encode("utf-8")) == 144
+    assert len(pw_72.encode("utf-8")) > 72
     new_admin_email = "r023-new-admin@test.local"
 
     resp = client.post(
@@ -1090,9 +1090,9 @@ def test_r02_3_change_password_72_unicode_and_from_legacy_short_password(
     assert legacy_login.status_code == 200
     access_token = legacy_login.json()["access_token"]
 
-    pw_72 = "é" * 71 + "Z"
+    pw_72 = "Z1!" + ("é" * 69)
     assert len(pw_72) == 72
-    assert len(pw_72.encode("utf-8")) == 143
+    assert len(pw_72.encode("utf-8")) > 72
 
     change_resp = client.post(
         "/api/auth/change-password",
@@ -1126,9 +1126,9 @@ def test_r02_3_admin_users_create_72_unicode_and_login(client, db_session):
     db_session.flush()
 
     token = _login_http(client, admin.email, TEST_PASSWORD).json()["access_token"]
-    pw_72 = "ó" * 72
+    pw_72 = "Á1!" + ("ó" * 69)
     assert len(pw_72) == 72
-    assert len(pw_72.encode("utf-8")) == 144
+    assert len(pw_72.encode("utf-8")) > 72
     target_email = "r023-created-user@test.local"
 
     resp = client.post(

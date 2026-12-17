@@ -1,9 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideHttpClient, withXhr } from '@angular/common/http';
-import { of } from 'rxjs';
+import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
+import { of, throwError, Subject } from 'rxjs';
 import { Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { SingUpComponent } from './sing-up.component';
+import { MatDialog } from '@angular/material/dialog';
 import { MatStepper } from '@angular/material/stepper';
 import { By } from '@angular/platform-browser';
 
@@ -25,6 +26,48 @@ describe('SingUpComponent', () => {
     fixture = TestBed.createComponent(SingUpComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('should keep the next button visible but disabled until personal fields are valid', () => {
+    const next = fixture.nativeElement.querySelector('button.signup-next') as HTMLButtonElement;
+    expect(next).not.toBeNull();
+    expect(next.disabled).toBeTrue();
+    expect(next.classList.contains('asg-btn--primary')).toBeTrue();
+    expect(next.classList.contains('signup-action')).toBeTrue();
+    component.form.patchValue({ name: 'Alex', lastname: 'Cauich', position: 'Developer' });
+    fixture.detectChanges();
+    expect(next.disabled).toBeFalse();
+    component.form.patchValue({ position: '' });
+    fixture.detectChanges();
+    expect(next.disabled).toBeTrue();
+  });
+
+  it('should disable registration until all fields and password confirmation are valid', async () => {
+    component.form.patchValue({ name: 'Alex', lastname: 'Cauich', position: 'Developer' });
+    const stepper = fixture.debugElement.query(By.directive(MatStepper)).componentInstance as MatStepper;
+    stepper.selectedIndex = 1;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const register = fixture.nativeElement.querySelector('button.signup-register') as HTMLButtonElement;
+    const back = fixture.nativeElement.querySelector('button.signup-back') as HTMLButtonElement;
+    expect(register.disabled).toBeTrue();
+    expect(back.disabled).toBeFalse();
+    expect(back.classList.contains('asg-btn--primary')).toBeTrue();
+    expect(register.classList.contains('asg-btn--primary')).toBeTrue();
+    expect(back.classList.contains('signup-action')).toBeTrue();
+    expect(register.classList.contains('signup-action')).toBeTrue();
+    expect(register.querySelector('.bi-person-plus-fill')).not.toBeNull();
+    expect(back.parentElement).toBe(register.parentElement);
+    component.form.patchValue({ email: 'personal@test.com', phone: '9999999999', password: 'Password123!' });
+    fixture.detectChanges();
+    expect(register.disabled).toBeTrue();
+    component.r_password = 'Password123!';
+    fixture.detectChanges();
+    expect(register.disabled).toBeFalse();
+    component.form.patchValue({ phone: '' });
+    fixture.detectChanges();
+    expect(register.disabled).toBeTrue();
   });
 
   it('should create', () => {
@@ -77,7 +120,11 @@ describe('SingUpComponent', () => {
     );
 
     const navigateSpy = spyOn(router, 'navigate').and.resolveTo(true);
-    spyOn(window, 'alert');
+    const alertSpy = spyOn(window, 'alert');
+    const closed = new Subject<void>();
+    const dialogSpy = spyOn(fixture.debugElement.injector.get(MatDialog), 'open').and.returnValue({
+      afterClosed: () => closed.asObservable()
+    } as any);
 
     component.form.setValue({
       name: 'Alex',
@@ -105,6 +152,18 @@ describe('SingUpComponent', () => {
       password: 'Password123!'
     });
 
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(dialogSpy).toHaveBeenCalledOnceWith(component.registrationSuccess, jasmine.objectContaining({
+      disableClose: true,
+      ariaLabelledBy: 'registration-success-title',
+      ariaDescribedBy: 'registration-success-description'
+    }));
+    expect(component.registrationCompleted).toBeTrue();
+    expect(navigateSpy).not.toHaveBeenCalled();
+    component.register();
+    expect(createUserSpy).toHaveBeenCalledTimes(1);
+    closed.next();
+    closed.complete();
     expect(navigateSpy).toHaveBeenCalledOnceWith(['/login']);
   });
 
@@ -234,7 +293,6 @@ describe('SingUpComponent', () => {
     const authService = TestBed.inject(AuthService);
 
     const createUserSpy = spyOn(authService, 'createUser');
-    const alertSpy = spyOn(window, 'alert');
 
     component.form.setValue({
       name: 'Alex',
@@ -255,12 +313,9 @@ describe('SingUpComponent', () => {
     component.register();
 
     expect(createUserSpy).not.toHaveBeenCalled();
-    expect(alertSpy).toHaveBeenCalledWith(
-      'Las contraseñas no coinciden'
-    );
+    expect(component.registerError).toBe('Las contraseñas no coinciden.');
 
     // Caso 2: confirmación diferente.
-    alertSpy.calls.reset();
 
     component.r_password = 'Different123!';
 
@@ -269,8 +324,35 @@ describe('SingUpComponent', () => {
     component.register();
 
     expect(createUserSpy).not.toHaveBeenCalled();
-    expect(alertSpy).toHaveBeenCalledOnceWith(
-      'Las contraseñas no coinciden'
-    );
+    expect(component.registerError).toBe('Las contraseñas no coinciden.');
+  });
+  it('should show a safe message when registration fails', () => {
+    const auth = TestBed.inject(AuthService);
+    const router = TestBed.inject(Router);
+    const navigate = spyOn(router, 'navigate');
+    spyOn(auth, 'createUser').and.returnValue(throwError(() => new HttpErrorResponse({
+      status: 409, error: { detail: 'private server detail' }
+    })));
+    component.form.setValue({ name: 'Alex', lastname: 'Cauich', position: 'Developer',
+      email: 'personal@test.com', phone: '9999999999', password: 'Password123!' });
+    component.r_password = 'Password123!';
+    component.register();
+    expect(component.registerError).toContain('No fue posible completar el registro');
+    expect(component.registerError).not.toContain('private server detail');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe('Signup password composition', () => {
+  it('rejects a length-valid password missing composition', async () => {
+    await TestBed.configureTestingModule({ imports: [SingUpComponent], providers: [provideHttpClient(withXhr())] }).compileComponents();
+    const fixture = TestBed.createComponent(SingUpComponent);
+    const component = fixture.componentInstance;
+    component.form.controls['password'].setValue('NoSymbol123 ');
+    expect(component.form.controls['password'].invalid).toBeTrue();
+    expect(component.passwordRequirements.filter(rule => rule.met).length).toBe(4);
+    component.form.controls['password'].setValue('Ab1!áéíó');
+    expect(component.form.controls['password'].valid).toBeTrue();
+    expect(component.passwordRequirements.every(rule => rule.met)).toBeTrue();
   });
 });

@@ -1,4 +1,5 @@
 @use '../styles/admin-page' as admin;
+@use '../../../shared/styles/dashboard-skeleton' with ($variant: chart);
 
 @include admin.admin-page-layout;
 
@@ -320,3 +321,11 @@
   background: var(--asg-color-surface-blue);
   color: var(--asg-color-brand-primary);
 }
+
+// Same placeholder primitive as the user dashboard, with real chart dimensions.
+.admin-chart--loading {
+  --admin-placeholder-height: 300px;
+  .dashboard-skeleton--chart { height: var(--admin-placeholder-height); }
+}
+@media (max-width: 575.98px) { .admin-chart--loading { --admin-placeholder-height: 260px; } }
+@media (max-width: 359.98px) { .admin-chart--loading { --admin-placeholder-height: 240px; } }

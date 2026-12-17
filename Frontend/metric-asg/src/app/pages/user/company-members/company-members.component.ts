@@ -1,3 +1,4 @@
+import { A11yModule } from '@angular/cdk/a11y';
 import { CompanyInvitationsModalComponent } from './company-invitations-modal/company-invitations-modal.component';
 import { UserAvatarComponent } from '../../../shared/user-avatar/user-avatar.component';
 import {
@@ -39,7 +40,7 @@ import { CompanyInvitation, CompanyInvitationStatus } from '../../../models/comp
 @Component({
   selector: 'app-company-members',
   standalone: true,
-  imports: [UserAvatarComponent, CompanyInvitationsModalComponent],
+  imports: [A11yModule, UserAvatarComponent, CompanyInvitationsModalComponent],
   templateUrl: './company-members.component.html',
   styleUrl: './company-members.component.scss',
   changeDetection: ChangeDetectionStrategy.Eager
@@ -127,6 +128,14 @@ export class CompanyMembersComponent implements OnInit {
 
   private readonly retryRequests$ = new Subject<void>();
   readonly removingMemberId = signal<number | null>(null);
+  readonly roleTarget = signal<CompanyMember | null>(null);
+  readonly newRole = signal<CompanyRole>(CompanyRole.COLLABORATOR);
+  readonly savingRole = signal(false);
+  readonly roleError = signal<string | null>(null);
+  readonly roleWarning = computed(() => this.newRole() === CompanyRole.COMPANY_ADMIN);
+  private readonly cancelRole$ = new Subject<void>();
+  private roleOperationKey: string | null = null;
+
   readonly removeError = signal(false);
   readonly removeErrorMessage = signal<string | null>(null);
   private readonly cancelRemoval$ = new Subject<void>();
@@ -175,6 +184,11 @@ export class CompanyMembersComponent implements OnInit {
         switchMap(membership => {
 
           this.cancelRemoval$.next();
+          this.cancelRole$.next();
+          this.roleTarget.set(null);
+          this.roleError.set(null);
+          this.savingRole.set(false);
+
 
           this.cancelInvitation$.next();
 
@@ -303,13 +317,75 @@ export class CompanyMembersComponent implements OnInit {
   }
 
 
+  canRemoveMember(member: CompanyMember): boolean {
+    const current = this.companyContext.selectedMembership();
+    if (!current || !this.hasCurrentContext() || member.status !== 'ACTIVE') return false;
+    if (member.membership_id !== current.membership_id) return current.role === CompanyRole.COMPANY_ADMIN;
+    const others = this.members().filter(item => item.membership_id !== current.membership_id && item.status === 'ACTIVE');
+    if (current.role === CompanyRole.COMPANY_ADMIN) {
+      return others.some(item => item.role === CompanyRole.COMPANY_ADMIN && item.user_active === true);
+    }
+    return others.length > 0;
+  }
+
+  canChangeRole(member: CompanyMember): boolean {
+    const current = this.companyContext.selectedMembership();
+    return !!current && this.hasCurrentContext() && current.role === CompanyRole.COMPANY_ADMIN &&
+      member.membership_id !== current.membership_id && member.status === 'ACTIVE' && member.user_active === true;
+  }
+
+  openRoleModal(member: CompanyMember): void {
+    if (!this.canChangeRole(member) || this.removingMemberId() !== null || this.savingRole()) return;
+    this.roleOperationKey = this.currentContextKey();
+    this.roleTarget.set(member);
+    this.newRole.set(member.role);
+    this.roleError.set(null);
+  }
+
+  closeRoleModal(): void {
+    if (!this.savingRole()) this.roleTarget.set(null);
+  }
+
+  selectNewRole(value: string): void {
+    const role = this.companyRoles.find(item => item === value);
+    if (role) this.newRole.set(role);
+  }
+
+  saveRole(): void {
+    const target = this.roleTarget();
+    const current = this.companyContext.selectedMembership();
+    const role = this.newRole();
+    const key = this.roleOperationKey;
+    if (!target || !current || key !== this.currentContextKey() || !this.canChangeRole(target) ||
+        this.savingRole() || this.removingMemberId() !== null || role === target.role || !this.companyRoles.includes(role)) return;
+    this.savingRole.set(true);
+    this.roleError.set(null);
+    this.membershipService.updateMemberRole(current.company_id, target.membership_id, role).pipe(
+      takeUntil(this.cancelRole$), takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.savingRole.set(false))
+    ).subscribe({
+      next: () => {
+        if (key !== this.currentContextKey()) return;
+        this.membersState.update(items => items.map(item => item.membership_id === target.membership_id ? { ...item, role } : item));
+        this.roleTarget.set(null);
+      },
+      error: (err: HttpErrorResponse) => {
+        if (key !== this.currentContextKey()) return;
+        this.roleError.set(err.status === 403 ? 'Ya no tienes permisos para cambiar este rol.' :
+          err.status === 409 ? 'La membresía o cuenta ya no está activa.' : 'No fue posible cambiar el rol. Inténtalo nuevamente.');
+      }
+    });
+  }
+
   removeMember(member: CompanyMember): void {
     const membership = this.companyContext.selectedMembership();
 
     if (
       !membership ||
       !this.hasCurrentContext() ||
-      membership.role !== CompanyRole.COMPANY_ADMIN ||
+      !this.canRemoveMember(member) || this.savingRole() ||
+      (member.membership_id !== membership.membership_id &&
+        membership.role !== CompanyRole.COMPANY_ADMIN) ||
       this.removingMemberId() !== null ||
       !this.members().some(
         item => item.membership_id === member.membership_id
@@ -329,8 +405,11 @@ export class CompanyMembersComponent implements OnInit {
 
       this.currentContextKey() === operationContextKey;
 
+    const isLeaving = member.membership_id === membership.membership_id;
     const confirmed = window.confirm(
-      `¿Deseas eliminar a ${member.email} de esta empresa?`
+      isLeaving
+        ? `¿Deseas salir de ${membership.company_name}? Perderás el acceso a esta empresa.`
+        : `¿Deseas eliminar a ${member.email} de esta empresa?`
     );
 
     if (!confirmed) {
@@ -340,8 +419,9 @@ export class CompanyMembersComponent implements OnInit {
     // Evitar operaciones sobre una empresa diferente.
     if (
       !isCurrentOperation() ||
+      !this.canRemoveMember(member) ||
       this.companyContext.selectedCompanyId() !== companyId ||
-      this.companyContext.selectedRole() !== CompanyRole.COMPANY_ADMIN ||
+      (!isLeaving && this.companyContext.selectedRole() !== CompanyRole.COMPANY_ADMIN) ||
       !this.members().some(
         item => item.membership_id === member.membership_id
       )
@@ -383,9 +463,11 @@ export class CompanyMembersComponent implements OnInit {
 
             this.companyContext.memberships.set(remainingMemberships);
 
-            this.companyContext.selectedCompanyId.set(
-              remainingMemberships[0]?.company_id ?? null
-            );
+            if (remainingMemberships.length) {
+              this.companyContext.selectCompany(remainingMemberships[0].company_id);
+            } else {
+              this.companyContext.clearSelectedCompany();
+            }
 
             void this.router.navigate(['/user/home']);
           }
@@ -404,7 +486,9 @@ export class CompanyMembersComponent implements OnInit {
             'Cannot remove the last active company administrator'
           ) {
             this.removeErrorMessage.set(
-              'No puedes eliminar al último administrador activo de la empresa.'
+              isLeaving
+                ? 'No puedes salir de la empresa porque eres su último administrador activo.'
+                : 'No puedes eliminar al último administrador activo de la empresa.'
             );
           } else if (
             err.status === 409 &&
@@ -412,11 +496,15 @@ export class CompanyMembersComponent implements OnInit {
             'Cannot remove the last active company member'
           ) {
             this.removeErrorMessage.set(
-              'No puedes eliminar al último integrante activo de la empresa.'
+              isLeaving
+                ? 'No puedes salir de la empresa porque eres su último integrante activo.'
+                : 'No puedes eliminar al último integrante activo de la empresa.'
             );
           } else {
             this.removeErrorMessage.set(
-              'No fue posible eliminar al miembro. Inténtalo nuevamente.'
+              isLeaving
+                ? 'No fue posible salir de la empresa. Inténtalo nuevamente.'
+                : 'No fue posible eliminar al miembro. Inténtalo nuevamente.'
             );
           }
         }

@@ -1848,3 +1848,146 @@ def test_update_company_rejects_inactive_or_missing_access(
 
     assert unchanged_company is not None
     assert unchanged_company.name == original_name
+
+
+@pytest.mark.parametrize("role", list(CompanyRole))
+def test_update_member_role_preserves_membership_and_audits(db_session, role):
+    company, actor, _, target = create_membership_role_scenario(
+        db_session, target_role=CompanyRole.COLLABORATOR)
+    original_id, original_joined = target.id, target.joined_at
+    result = CompanyMembershipService().update_member_role(
+        db_session, company.id, target.id, actor.id, role)
+    assert result.id == original_id and result.joined_at == original_joined
+    assert result.status == CompanyMembershipStatus.ACTIVE and result.role == role
+    logs = db_session.query(AuditLog).filter_by(
+        action="company_member.role_updated", resource_id=target.id).all()
+    assert len(logs) == int(role != CompanyRole.COLLABORATOR)
+    if logs:
+        assert logs[0].context["previous_role"] == "COLLABORATOR"
+        assert logs[0].context["new_role"] == role.value
+
+
+@pytest.mark.parametrize("actor_role", [CompanyRole.COLLABORATOR, CompanyRole.ASG_MANAGER, CompanyRole.AUDITOR])
+def test_update_member_role_requires_company_admin(db_session, actor_role):
+    company, actor, _, target = create_membership_role_scenario(
+        db_session, requester_role=actor_role)
+    with pytest.raises(HTTPException) as exc:
+        CompanyMembershipService().update_member_role(
+            db_session, company.id, target.id, actor.id, CompanyRole.COMPANY_ADMIN)
+    assert exc.value.status_code == 403
+
+
+def test_update_member_role_rejects_self_cross_company_and_inactive(db_session):
+    company, actor, own, target = create_membership_role_scenario(db_session)
+    other_company, _, _, other = create_membership_role_scenario(db_session)
+    svc = CompanyMembershipService()
+    for membership_id, expected in [(own.id, 403), (other.id, 404)]:
+        with pytest.raises(HTTPException) as exc:
+            svc.update_member_role(db_session, company.id, membership_id, actor.id, CompanyRole.AUDITOR)
+        assert exc.value.status_code == expected
+    target.status = CompanyMembershipStatus.INACTIVE
+    db_session.flush()
+    with pytest.raises(HTTPException) as exc:
+        svc.update_member_role(db_session, company.id, target.id, actor.id, CompanyRole.AUDITOR)
+    assert exc.value.status_code == 409
+
+
+def test_update_member_role_inactive_account_and_revoked_admin(db_session):
+    company, actor, own, target = create_membership_role_scenario(db_session)
+    user = db_session.get(User, target.user_id)
+    user.active = False
+    db_session.flush()
+    with pytest.raises(HTTPException) as exc:
+        CompanyMembershipService().update_member_role(db_session, company.id, target.id, actor.id, CompanyRole.COMPANY_ADMIN)
+    assert exc.value.status_code == 409
+    own.role = CompanyRole.COLLABORATOR
+    db_session.flush()
+    with pytest.raises(HTTPException) as exc:
+        CompanyMembershipService().update_member_role(db_session, company.id, target.id, actor.id, CompanyRole.COMPANY_ADMIN)
+    assert exc.value.status_code == 403
+
+@pytest.mark.parametrize("first_role", [CompanyRole.AUDITOR, CompanyRole.COLLABORATOR])
+def test_concurrent_admin_demotions_preserve_active_admin(independent_db_connections, first_role):
+    """Prove real PostgreSQL blocking and refresh of stale actor authorization."""
+    from concurrent.futures import ThreadPoolExecutor
+    from time import monotonic, sleep
+    from sqlalchemy import text
+    from sqlalchemy.orm import Session
+
+    first, second = independent_db_connections
+    company_id = None
+    user_ids = []
+    with Session(bind=first, expire_on_commit=False) as db1, Session(bind=second, expire_on_commit=False) as db2:
+        try:
+            company, actor, own, target = create_membership_role_scenario(
+                db1, target_role=CompanyRole.COMPANY_ADMIN)
+            company_id, own_id, target_id = company.id, own.id, target.id
+            user_ids = [actor.id, target.user_id]
+            db1.commit()
+
+            # Keep the second actor's old admin role in the identity map.
+            stale_actor = db2.get(CompanyMembership, target_id)
+            assert stale_actor.role == CompanyRole.COMPANY_ADMIN
+            second_pid = db2.execute(text("SELECT pg_backend_pid()")).scalar_one()
+            first_pid = db1.execute(text("SELECT pg_backend_pid()")).scalar_one()
+            assert first_pid != second_pid
+            db2.execute(text("SET LOCAL lock_timeout = '12s'"))
+            db2.execute(text("SET LOCAL statement_timeout = '15s'"))
+            db1.execute(text("SET LOCAL lock_timeout = '12s'"))
+            CompanyMembershipService().update_member_role(
+                db1, company_id, target_id, user_ids[0], first_role)
+
+            def attempt_reverse_demotion():
+                try:
+                    CompanyMembershipService().update_member_role(
+                        db2, company_id, own_id, user_ids[1], CompanyRole.AUDITOR)
+                    db2.commit()
+                    return 204
+                except HTTPException as exc:
+                    db2.rollback()
+                    return exc.status_code
+                finally:
+                    db2.rollback()
+
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                future = executor.submit(attempt_reverse_demotion)
+                try:
+                    deadline = monotonic() + 6
+                    blocked = False
+                    while monotonic() < deadline and not future.done():
+                        blockers = db1.execute(text("SELECT pg_blocking_pids(:pid)"),
+                                               {"pid": second_pid}).scalar_one()
+                        if first_pid in blockers:
+                            blocked = True
+                            break
+                        sleep(0.05)
+                    assert blocked, "Second transaction did not wait for first transaction"
+                    db1.commit()
+                finally:
+                    # Release the lock even if the blocking assertion fails.
+                    db1.rollback()
+                assert future.result(timeout=20) == 403
+
+            db1.expire_all()
+            rows = db1.query(CompanyMembership).filter_by(company_id=company_id).all()
+            assert len(rows) == 2
+            assert all(row.status == CompanyMembershipStatus.ACTIVE for row in rows)
+            assert {row.id: row.role for row in rows} == {
+                own_id: CompanyRole.COMPANY_ADMIN, target_id: first_role}
+            assert db1.query(User).filter(User.id.in_(user_ids), User.active.is_(True)).count() == 2
+            logs = db1.query(AuditLog).filter_by(
+                company_id=company_id, action="company_member.role_updated").all()
+            assert len(logs) == 1
+            assert logs[0].resource_id == target_id
+            assert logs[0].actor_id == user_ids[0]
+            assert logs[0].context["previous_role"] == "COMPANY_ADMIN"
+            assert logs[0].context["new_role"] == first_role.value
+        finally:
+            db2.rollback()
+            db1.rollback()
+            if company_id is not None:
+                db1.query(AuditLog).filter_by(company_id=company_id).delete(synchronize_session=False)
+                db1.query(CompanyMembership).filter_by(company_id=company_id).delete(synchronize_session=False)
+                db1.query(Company).filter_by(id=company_id).delete(synchronize_session=False)
+                db1.query(User).filter(User.id.in_(user_ids)).delete(synchronize_session=False)
+                db1.commit()

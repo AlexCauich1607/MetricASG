@@ -4,11 +4,7 @@
         class="dashboard-loading"
         aria-label="Cargando contexto empresarial">
 
-        <app-ui-state
-            type="loading"
-            title="Cargando empresas"
-            message="Estamos consultando tus empresas disponibles.">
-        </app-ui-state>
+        <span class="visually-hidden" role="status" aria-busy="true">Cargando empresas</span>
 
         <div
             class="asg-card dashboard-skeleton-context"
@@ -46,11 +42,7 @@
 
         </header>
 
-        <app-ui-state
-            type="loading"
-            title="Cargando resultados"
-            message="Estamos consultando la información de tu empresa.">
-        </app-ui-state>
+        <span class="visually-hidden" role="status" aria-busy="true">Cargando resultados</span>
 
         <div
             class="dashboard-performance__grid"

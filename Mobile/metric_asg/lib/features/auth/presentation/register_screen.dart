@@ -7,6 +7,7 @@ import '../../../app/theme/asg_tokens.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/asg_design_system.dart';
 import '../data/auth_repository.dart';
+import '../models/password_policy.dart';
 import 'auth_widgets.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -73,11 +74,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     if (codePoints < 8 || codePoints > 72) {
       return 'La contraseña debe tener entre 8 y 72 caracteres.';
     }
-    final hasUpper = RegExp(r'[A-Z]').hasMatch(text);
-    final hasLower = RegExp(r'[a-z]').hasMatch(text);
-    final hasDigit = RegExp(r'[0-9]').hasMatch(text);
-    final hasSymbol = RegExp(r'[^A-Za-z0-9]').hasMatch(text);
-    if (!hasUpper || !hasLower || !hasDigit || !hasSymbol) {
+    if (!isValidNewPassword(text)) {
       return 'Incluye mayúscula, minúscula, número y símbolo especial.';
     }
     return null;
@@ -280,6 +277,32 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                               ),
                             ),
                             validator: _validatePassword,
+                          ),
+                          ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _passwordCtrl,
+                            builder: (context, value, _) {
+                              final rules = newPasswordRequirements(value.text);
+                              return Column(
+                                children: List.generate(rules.length, (index) {
+                                  final met = rules[index];
+                                  final color = met ? AsgColors.success : AsgColors.textMuted;
+                                  return Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Icon(met ? Icons.check_circle_outline : Icons.radio_button_unchecked,
+                                            size: 16, color: color,
+                                            semanticLabel: met ? 'Cumplido' : 'Pendiente'),
+                                        const SizedBox(width: AsgSpacing.sm),
+                                        Expanded(child: Text(passwordRequirementLabels[index],
+                                            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color))),
+                                      ],
+                                    ),
+                                  );
+                                }),
+                              );
+                            },
                           ),
                           const SizedBox(height: AsgSpacing.md),
                           AsgTextField(

@@ -1,4 +1,5 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ChangeDetectionStrategy, TemplateRef, ViewChild } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '../../services/auth.service';
 import { Router } from '@angular/router';
 import { PersonalUserRegister } from '../../models/auth';
@@ -11,9 +12,11 @@ import {
 } from '@angular/forms';
 
 import { MatStepperModule } from '@angular/material/stepper';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { phoneValidate } from '../../shared/class/validators';
-import { unicodePasswordLengthValidator } from '../../shared/class/password-validators';
+import { newPasswordCompositionValidator } from '../../shared/class/password-validators';
+import { newPasswordRequirements } from '../../shared/class/password-policy';
 
 @Component({
   selector: 'app-sing-up',
@@ -22,7 +25,8 @@ import { unicodePasswordLengthValidator } from '../../shared/class/password-vali
     FormsModule,
     ReactiveFormsModule,
     MatStepperModule,
-    MatButtonModule
+    MatButtonModule,
+    MatDialogModule
   ],
   templateUrl: './sing-up.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -43,6 +47,10 @@ export class SingUpComponent {
   showPassword = false;
   showPassword2 = false;
   hasValue = false;
+  registerError = '';
+  registrationAttempted = false;
+  registrationCompleted = false;
+  @ViewChild('registrationSuccess', { static: true }) registrationSuccess!: TemplateRef<unknown>;
 
 
   touched = [false, false];
@@ -52,6 +60,7 @@ export class SingUpComponent {
   constructor(
     private authService: AuthService,
     private router: Router,
+    private dialog: MatDialog,
     private fb: FormBuilder
   ) {
     this.form = fb.group({
@@ -60,7 +69,7 @@ export class SingUpComponent {
       position: ['', [Validators.minLength(3), Validators.required]],
       email: ['', [Validators.email, Validators.required]],
       phone: ['', [Validators.required]],
-      password: ['', [Validators.required, unicodePasswordLengthValidator()]],
+      password: ['', [Validators.required, newPasswordCompositionValidator()]],
     });
   }
 
@@ -89,6 +98,10 @@ export class SingUpComponent {
     return phoneValidate(this.getValue("phone")?.value);
   }
 
+  get passwordRequirements() {
+    return newPasswordRequirements(this.getValue('password')?.value);
+  }
+
   validatePassword(): boolean {
     const password = this.getValue('password')?.value ?? '';
 
@@ -99,20 +112,27 @@ export class SingUpComponent {
     return password === this.r_password;
   }
 
+  confirmationInvalid(): boolean {
+    return !this.validatePassword() && (this.registrationAttempted || this.r_password.length > 0);
+  }
+
   register(): void {
+    if (this.registrationCompleted) return;
+    this.registerError = '';
+    this.registrationAttempted = true;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      alert('Hay campos incompletos');
+      this.registerError = 'Revisa los campos obligatorios antes de continuar.';
       return;
     }
 
     if (!this.validatePassword()) {
-      alert('Las contraseñas no coinciden');
+      this.registerError = 'Las contraseñas no coinciden.';
       return;
     }
 
     if (!this.validatePhone()) {
-      alert('Teléfono no válido');
+      this.registerError = 'Ingresa un teléfono válido.';
       return;
     }
 
@@ -127,11 +147,40 @@ export class SingUpComponent {
 
     this.authService.createUser(request).subscribe({
       next: () => {
-        alert('Usuario creado con éxito');
-        this.router.navigate(['/login']);
+        this.registrationCompleted = true;
+        this.form.reset();
+        this.r_password = '';
+        this.showPassword = false;
+        this.showPassword2 = false;
+        const ref = this.dialog.open(this.registrationSuccess, {
+          width: '440px',
+          maxWidth: 'calc(100vw - 32px)',
+          disableClose: true,
+          ariaLabelledBy: 'registration-success-title',
+          ariaDescribedBy: 'registration-success-description',
+          autoFocus: 'first-tabbable'
+        });
+        ref.afterClosed().subscribe(() => {
+          void this.router.navigate(['/login']);
+        });
       },
-      error: (err) => {
-        console.error(err);
+      error: (err: unknown) => {
+        const status = err instanceof HttpErrorResponse ? err.status : undefined;
+        switch (status) {
+          case 400:
+          case 409:
+          case 422:
+            this.registerError = 'No fue posible completar el registro con estos datos. Revisa la información e inténtalo nuevamente.';
+            break;
+          case 429:
+            this.registerError = 'Demasiados intentos. Inténtalo más tarde.';
+            break;
+          case 0:
+            this.registerError = 'No se pudo conectar con el servidor. Inténtalo nuevamente.';
+            break;
+          default:
+            this.registerError = 'No fue posible completar el registro. Inténtalo nuevamente.';
+        }
       },
     });
   }

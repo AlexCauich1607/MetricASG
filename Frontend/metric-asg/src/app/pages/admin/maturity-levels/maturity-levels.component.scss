@@ -183,3 +183,12 @@ hr {
   border-color: #d3dfed;
   color: var(--asg-color-brand-primary);
 }
+
+.maturity-methodology .members-status { font-weight: var(--asg-font-weight-regular); }
+.maturity-loading-card { display: grid; gap: var(--asg-space-3); padding: var(--asg-space-4); border: 1px solid #e2e8f0; border-radius: var(--asg-radius-sm); }
+.maturity-loading-card span { height: 1rem; background: #e9eef4; border-radius: var(--asg-radius-sm); }
+.maturity-loading-card span:last-child { width: 65%; }
+
+.members-status--draft { background: #fff4df; color: #895b16; }
+
+.maturity-methodology .members-status { background: transparent; padding: 5px 0; }

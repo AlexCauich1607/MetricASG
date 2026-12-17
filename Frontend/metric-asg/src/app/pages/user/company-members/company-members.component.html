@@ -285,11 +285,7 @@
 
               <th scope="col" role="columnheader">Estado</th>
 
-              @if (membership.role === 'COMPANY_ADMIN') {
-
-                <th scope="col" role="columnheader">Acciones</th>
-
-              }
+              <th scope="col" role="columnheader">Acciones</th>
 
             </tr>
 
@@ -427,41 +423,35 @@
 
                 </td>
 
-                <!-- Acciones administrativas -->
-
-                @if (membership.role === 'COMPANY_ADMIN') {
-
-                  <td role="cell" class="members-actions-cell">
-
-                    <button
-                      type="button"
-                      class="members-remove-button"
-                      [disabled]="removingMemberId() !== null"
-                      (click)="removeMember(member)"
-                      [attr.aria-label]="'Eliminar a ' + member.email">
-
-                      @if (removingMemberId() === member.membership_id) {
-
-                        <span
-                          class="spinner-border spinner-border-sm"
-                          aria-hidden="true">
-                        </span>
-
-                        Eliminando...
-
-                      } @else {
-
-                        <i class="bi bi-trash" aria-hidden="true"></i>
-
-                        Eliminar
-
-                      }
-
-                    </button>
-
-                  </td>
-
-                }
+                <td role="cell" class="members-actions-cell">
+                  <div class="members-row-actions">
+                    @if (canChangeRole(member)) {
+                      <button type="button" class="asg-btn asg-btn--secondary members-role-button"
+                        [disabled]="removingMemberId() !== null || savingRole()"
+                        (click)="openRoleModal(member)" [attr.aria-label]="'Cambiar rol de ' + member.email" title="Cambiar rol empresarial">
+                        <i class="bi bi-pencil" aria-hidden="true"></i>
+                      </button>
+                    }
+                    @if (canRemoveMember(member)) {
+                      <button type="button" class="members-remove-button"
+                        [disabled]="removingMemberId() !== null || savingRole()"
+                        (click)="removeMember(member)"
+                        [attr.aria-label]="member.membership_id === membership.membership_id ? 'Salir de la empresa' : 'Eliminar a ' + member.email"
+                        [attr.title]="member.membership_id === membership.membership_id ? 'Salir de la empresa' : 'Eliminar integrante'">
+                        @if (removingMemberId() === member.membership_id) {
+                          <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                        } @else if (member.membership_id === membership.membership_id) {
+                          <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+                        } @else {
+                          <i class="bi bi-trash" aria-hidden="true"></i>
+                        }
+                      </button>
+                    }
+                    @if (!canRemoveMember(member) && !canChangeRole(member)) {
+                      <span class="members-no-action" aria-label="Sin acciones disponibles">—</span>
+                    }
+                  </div>
+                </td>
 
               </tr>
 
@@ -523,4 +513,41 @@
     (revokeReasonChanged)="revokeReason.set($event)"
     (revokeConfirmed)="confirmRevokeInvitation($event)">
   </app-company-invitations-modal>
+}
+
+@if (roleTarget(); as target) {
+  @if (hasCurrentContext() && canChangeRole(target)) {
+    <div class="modal-backdrop show members-role-backdrop" (click)="closeRoleModal()"></div>
+    <div class="modal d-block members-role-modal" role="dialog" aria-modal="true" aria-labelledby="memberRoleTitle" (keydown.escape)="closeRoleModal()">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content members-role-content" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
+          <header class="modal-header members-role-header">
+            <div class="members-role-heading">
+              <span class="members-header__icon" aria-hidden="true"><i class="bi bi-person-gear"></i></span>
+              <div><h2 id="memberRoleTitle">Cambiar rol empresarial</h2><p>Actualiza los permisos del integrante.</p></div>
+            </div>
+            <button type="button" class="btn-close" aria-label="Cerrar" [disabled]="savingRole()" (click)="closeRoleModal()"></button>
+          </header>
+          <div class="modal-body members-role-body">
+            <p class="members-role-name">{{ target.name }} {{ target.lastname }}</p>
+            <p class="members-role-meta">{{ target.email }} · Rol actual: {{ roleLabel(target.role) }}</p>
+            <label for="memberNewRole">Nuevo rol empresarial</label>
+            <select id="memberNewRole" class="form-select" cdkFocusInitial [value]="newRole()" [disabled]="savingRole()" (change)="selectNewRole($any($event.target).value)">
+              @for (role of companyRoles; track role) { <option [value]="role">{{ roleLabel(role) }}</option> }
+            </select>
+            @if (roleWarning() && newRole() !== target.role) {
+              <p class="members-role-warning" role="status">Este integrante obtendrá permisos de administración empresarial.</p>
+            }
+            @if (roleError()) { <p class="members-message members-message--error" role="alert">{{ roleError() }}</p> }
+          </div>
+          <footer class="modal-footer members-role-footer">
+            <button type="button" class="asg-btn asg-btn--secondary" [disabled]="savingRole()" (click)="closeRoleModal()">Cancelar</button>
+            <button type="button" class="asg-btn asg-btn--primary" [disabled]="savingRole() || newRole() === target.role" (click)="saveRole()">
+              @if (savingRole()) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Guardando... } @else { Guardar cambios }
+            </button>
+          </footer>
+        </div>
+      </div>
+    </div>
+  }
 }

@@ -22,7 +22,7 @@
               <button type="button" class="asg-btn asg-btn--secondary" [disabled]="busy || sectorLoading" (click)="loadSectores()">Reintentar</button>
             </div>
           } @else if (sectorLoading) {
-            <div class="catalog-loading" aria-busy="true"><p role="status">Cargando sectores...</p><div class="catalog-skeleton"></div><div class="catalog-skeleton"></div></div>
+            <div class="catalog-loading" aria-busy="true"><p class="visually-hidden" role="status">Cargando sectores...</p><div class="catalog-skeleton"></div><div class="catalog-skeleton"></div></div>
           } @else {
             @if (sectorSuccess) { <div class="alert alert-success mb-0" role="status">{{ sectorSuccess }}</div> }
             @if (sectores.length > 0) {
@@ -70,7 +70,7 @@
               <button type="button" class="asg-btn asg-btn--secondary" [disabled]="busy || sizeLoading" (click)="loadSizes()">Reintentar</button>
             </div>
           } @else if (sizeLoading) {
-            <div class="catalog-loading" aria-busy="true"><p role="status">Cargando tamaños...</p><div class="catalog-skeleton"></div><div class="catalog-skeleton"></div></div>
+            <div class="catalog-loading" aria-busy="true"><p class="visually-hidden" role="status">Cargando tamaños...</p><div class="catalog-skeleton"></div><div class="catalog-skeleton"></div></div>
           } @else {
             @if (sizeSuccess) { <div class="alert alert-success mb-0" role="status">{{ sizeSuccess }}</div> }
             <p class="catalog-result-count" role="status">{{ sizes.length }} tamaños empresariales</p>

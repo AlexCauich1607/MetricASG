@@ -1,4 +1,4 @@
-<div class="admin-page users-page" role="main">
+<div class="admin-page asg-admin-directory users-page" role="main">
   <header class="admin-page-header users-intro" role="group">
     <div>
       <p class="users-eyebrow"><i class="bi bi-buildings" aria-hidden="true"></i> Administración</p>
@@ -86,20 +86,26 @@
           </div>
         </section>
 
-        @if (loading()) {
-          <div class="users-message" role="status">
-            <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
-            Cargando empresas...
+        @if (loading() && !directory()) {
+          <span class="visually-hidden" role="status">Cargando empresas...</span>
+          <div class="company-skeleton" aria-hidden="true">
+            @for (row of [1, 2, 3]; track row) {
+              <div class="company-skeleton__row">
+                @for (cell of [1, 2, 3, 4, 5, 6]; track cell) { <span></span> }
+              </div>
+            }
           </div>
         } @else if (rows().length) {
+          @if (loading()) { <p class="users-result-count" role="status">Actualizando empresas...</p> }
           <p class="users-result-count" role="status">{{ totalCount() }} empresas encontradas</p>
           <div class="users-table-scroll" tabindex="0" role="region" aria-label="Tabla de empresas">
             <table class="users-table" role="table">
+              <colgroup><col class="company-col-name"><col class="company-col-sector"><col class="company-col-evals"><col class="company-col-date"><col class="company-col-status"><col class="company-col-actions"></colgroup>
               <thead>
                 <tr>
                   <th scope="col">Empresa</th>
                   <th scope="col">Sector / Tamaño</th>
-                  <th scope="col">Miembros activos</th>
+
                   <th scope="col">Evaluaciones</th>
                   <th scope="col">Próxima reevaluación</th>
                   <th scope="col">Estado</th>
@@ -110,18 +116,18 @@
                 @for (company of rows(); track company.id) {
                   <tr>
                     <td>
-                      <strong>{{ company.name }}</strong>
-                      <div class="small text-muted">#{{ company.id }}</div>
+                      <span class="company-name">{{ company.name }}</span>
+                      <div class="small text-muted">{{ company.active_members_count }} {{ company.active_members_count === 1 ? 'miembro activo' : 'miembros activos' }}</div>
                     </td>
                     <td>
                       <div>{{ company.sector_name || 'Sin sector' }}</div>
                       <div class="small text-muted">{{ company.size_name || 'Sin tamaño' }}</div>
                     </td>
-                    <td>{{ company.active_members_count }}</td>
+
                     <td>
                       {{ company.completed_evaluations_count }} completadas
                       @if (company.has_draft_evaluation) {
-                        <span class="badge bg-warning text-dark ms-1">Borrador</span>
+                        <span class="company-draft"><span aria-hidden="true"></span>Borrador</span>
                       }
                     </td>
                     <td>{{ company.next_evaluation ? (company.next_evaluation | date:'dd/MM/yyyy') : 'Sin fecha' }}</td>
@@ -132,8 +138,8 @@
                       </span>
                     </td>
                     <td>
-                      <button type="button" class="asg-btn asg-btn--secondary companies-detail-btn" [attr.aria-label]="'Ver detalle de ' + company.name" (click)="openDetail(company)">
-                        <i class="bi bi-eye" aria-hidden="true"></i> Ver detalle
+                      <button type="button" class="plan-action-card__details-button w-auto companies-detail-btn" title="Ver detalle" [attr.aria-label]="'Ver detalle de ' + company.name" [disabled]="loading()" (click)="openDetail(company)">
+                        <i class="bi bi-eye" aria-hidden="true"></i>
                       </button>
                     </td>
                   </tr>
@@ -145,13 +151,13 @@
             <p class="users-result-count" role="status">Mostrando {{ firstResult() }}–{{ lastResult() }} de {{ totalCount() }} empresas</p>
             @if (pageCount() > 1) {
               <div class="users-page-buttons">
-                <button type="button" class="asg-btn asg-btn--secondary" aria-label="Página anterior" [disabled]="page() === 1" (click)="goToPage(page() - 1)">
+                <button type="button" class="asg-btn asg-btn--secondary" aria-label="Página anterior" [disabled]="loading() || page() === 1" (click)="goToPage(page() - 1)">
                   <i class="bi bi-chevron-left" aria-hidden="true"></i>
                 </button>
                 @for (number of pageNumbers(); track number) {
-                  <button type="button" class="asg-btn asg-btn--secondary users-page-number" [attr.aria-current]="page() === number ? 'page' : null" [attr.aria-label]="'Página ' + number" (click)="goToPage(number)">{{ number }}</button>
+                  <button type="button" class="asg-btn asg-btn--secondary users-page-number" [attr.aria-current]="page() === number ? 'page' : null" [attr.aria-label]="'Página ' + number" [disabled]="loading()" (click)="goToPage(number)">{{ number }}</button>
                 }
-                <button type="button" class="asg-btn asg-btn--secondary" aria-label="Página siguiente" [disabled]="page() === pageCount()" (click)="goToPage(page() + 1)">
+                <button type="button" class="asg-btn asg-btn--secondary" aria-label="Página siguiente" [disabled]="loading() || page() === pageCount()" (click)="goToPage(page() + 1)">
                   <i class="bi bi-chevron-right" aria-hidden="true"></i>
                 </button>
               </div>
@@ -159,7 +165,7 @@
           </nav>
         } @else {
           <div class="users-message" role="status">
-            No se encontraron empresas.
+            {{ loading() ? 'Actualizando empresas...' : 'No se encontraron empresas.' }}
             @if (hasActiveFilters()) {
               <button type="button" class="asg-btn asg-btn--secondary" (click)="clearFilters()">Limpiar filtros</button>
             }

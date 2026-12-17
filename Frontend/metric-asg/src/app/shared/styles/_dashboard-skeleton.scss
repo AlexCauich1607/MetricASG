@@ -1,8 +1,11 @@
+$variant: all !default;
+
 :host {
     display: block;
     min-width: 0;
 }
 
+@if $variant == all {
 .dashboard-loading,
 .dashboard-performance__grid,
 .dashboard-insights {
@@ -30,6 +33,7 @@
         minmax(0, 1.8fr)
         minmax(0, 1fr);
 }
+}
 
 .dashboard-skeleton {
     display: block;
@@ -46,39 +50,54 @@
         dashboard-skeleton-pulse
         1.5s ease-in-out infinite;
 
+    @if $variant != chart {
     &--icon {
         width: 44px;
         height: 44px;
         flex-shrink: 0;
     }
+    }
 
+    @if $variant != summary {
     &--title {
         height: 1.125rem;
     }
+    }
 
+    @if $variant != chart {
     &--score {
         height: 2rem;
     }
+    }
 
+    @if $variant == all {
     &--progress {
         min-height: 5px;
         height: 5px;
         border-radius: var(--asg-radius-pill);
     }
+    }
 
+    @if $variant == all {
     &--pill {
         height: 1.5rem;
         border-radius: var(--asg-radius-pill);
     }
+    }
 
+    @if $variant == all {
     &--button {
         height: 44px;
     }
+    }
 
+    @if $variant == all {
     &--calendar {
         height: 84px;
     }
+    }
 
+    @if $variant != summary {
     &--chart {
         display: grid;
         place-items: center;
@@ -89,30 +108,38 @@
             font-size: 2.5rem;
         }
     }
+    }
 }
 
+@if $variant != chart {
 .dashboard-skeleton-context {
     display: flex;
     align-items: center;
     gap: 1rem;
     min-width: 0;
 }
+}
 
+@if $variant == all {
 .dashboard-skeleton-content {
     display: grid;
     flex: 1;
     gap: .625rem;
     min-width: 0;
 }
+}
 
-.dashboard-skeleton-card,
-.dashboard-skeleton-panel {
+$card-selectors: '.dashboard-skeleton-card, .dashboard-skeleton-panel';
+@if $variant == chart { $card-selectors: '.dashboard-skeleton-panel'; }
+@if $variant == summary { $card-selectors: '.dashboard-skeleton-card'; }
+#{$card-selectors} {
     display: grid;
     align-content: start;
     gap: 1rem;
     min-width: 0;
 }
 
+@if $variant != chart {
 .dashboard-skeleton-card--featured {
     --dashboard-skeleton-color: rgb(255 255 255 / 18%);
 
@@ -124,9 +151,11 @@
 
     border-color: transparent;
 }
+}
 
 /* Responsive */
 
+@if $variant == all {
 @media (max-width: 1023.98px) {
     .dashboard-performance__grid {
         grid-template-columns:
@@ -143,22 +172,26 @@
         grid-template-columns: minmax(0, 1fr);
     }
 }
+}
 
 @media (max-width: 767.98px) {
-    .dashboard-skeleton-card,
-    .dashboard-skeleton-panel {
+    #{$card-selectors} {
         gap: .75rem;
     }
 
+    @if $variant != summary {
     .dashboard-skeleton--chart {
         height: 210px;
     }
+    }
 }
 
+@if $variant == all {
 @media (max-width: 575.98px) {
     .dashboard-performance__grid {
         grid-template-columns: minmax(0, 1fr);
     }
+}
 }
 
 /* Animación y accesibilidad */

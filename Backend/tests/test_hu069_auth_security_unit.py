@@ -187,7 +187,7 @@ def test_no_silent_trim_or_unicode_normalization():
     assert service.verify_password(nfd, hashed_nfc) is False
 
 
-@pytest.mark.parametrize("bad_pw", ["short7", "X" * 73])
+@pytest.mark.parametrize("bad_pw", ["short7", "X" * 73, "lower123!", "UPPER123!", "NoNumber!", "NoSymbol123 "])
 def test_service_write_paths_reject_invalid_password_with_422(bad_pw):
     service = AuthService()
     db = MagicMock()

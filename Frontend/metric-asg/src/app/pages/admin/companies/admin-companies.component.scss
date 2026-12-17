@@ -1,9 +1,7 @@
 @use '../../../shared/styles/summary-metrics' as metrics;
 @use '../../../shared/styles/directory-fields' as fields;
 @use '../../../shared/styles/directory-status' as status;
-@use '../styles/admin-page' as admin;
 
-@include admin.admin-page-layout;
 
 :host {
   display: block;
@@ -64,9 +62,6 @@
 
 @include metrics.summary-metrics;
 
-.plan-filters {
-  @include fields.fields;
-}
 
 .users-directory {
   display: grid;
@@ -104,6 +99,8 @@
   padding: var(--asg-space-6) var(--asg-space-3);
   margin: 0;
   color: var(--asg-color-text-muted);
+  font-weight: var(--asg-font-weight-regular, 400);
+  font-size: var(--asg-font-size-sm);
 }
 
 .users-table-scroll {
@@ -118,7 +115,8 @@
 
 .users-table {
   width: 100%;
-  min-width: 760px;
+  min-width: 700px;
+  table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
   font-size: var(--asg-font-size-sm, 0.875rem);
@@ -127,7 +125,7 @@
   thead th {
     background: #f5f8fc;
     color: var(--asg-color-text-muted);
-    font-weight: var(--asg-font-weight-semibold, 600);
+    font-weight: var(--asg-font-weight-medium, 500);
   }
 
   th,
@@ -150,8 +148,10 @@
 
 .companies-detail-btn {
   min-height: 44px;
-  padding: var(--asg-space-2) var(--asg-space-3);
+  min-width: 44px;
+  padding: 8px;
   font-size: var(--asg-font-size-xs);
+  font-weight: var(--asg-font-weight-medium, 500);
   white-space: nowrap;
 }
 
@@ -240,3 +240,20 @@
     text-align: end;
   }
 }
+
+.company-name { display: block; font-weight: var(--asg-font-weight-medium, 500); overflow-wrap: anywhere; }
+.company-draft { display: inline-flex; width: fit-content; padding: 5px 10px; border-radius: 999px; background: #fff4df; align-items: center; gap: 5px; color: #895b16; font-size: var(--asg-font-size-xs); font-weight: var(--asg-font-weight-regular); margin-top: 3px; }
+.company-draft > span { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+
+.company-col-name { width: 22%; }
+.company-col-sector { width: 25%; }
+.company-col-evals { width: 18%; }
+.company-col-date { width: 19%; }
+.company-col-status { width: 16%; }
+.company-col-actions { width: 76px; }
+.users-table td { overflow-wrap: anywhere; }
+.users-table td:nth-child(3) { white-space: normal; }
+.company-skeleton { display: grid; gap: var(--asg-space-3); }
+.company-skeleton__row { display: grid; grid-template-columns: 2fr 2fr 1.5fr 1.5fr 1fr 44px; align-items: center; gap: var(--asg-space-3); padding: var(--asg-space-3); border-bottom: 1px solid #e2e8f0; }
+.company-skeleton__row span { height: 1rem; border-radius: var(--asg-radius-sm); background: #e9eef4; min-width: 0; }
+.company-skeleton__row span:last-child { height: 44px; }

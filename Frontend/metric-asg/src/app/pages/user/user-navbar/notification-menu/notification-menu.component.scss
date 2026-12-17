@@ -56,7 +56,7 @@
   border-bottom: 1px solid #e2e8f0;
   color: var(--asg-color-brand-primary);
   font-size: var(--asg-font-size-sm, 0.875rem);
-  font-weight: var(--asg-font-weight-semibold, 600);
+  font-weight: var(--asg-font-weight-medium, 500);
   line-height: 1.4;
 }
 
@@ -78,7 +78,9 @@
 }
 
 .notification-content {
-  max-height: 360px;
+  max-height: min(360px, 60dvh);
+  scrollbar-width: thin;
+  scrollbar-color: #b8c3cf transparent;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -88,6 +90,7 @@
   text-align: center;
   color: var(--asg-color-text-muted);
   font-size: var(--asg-font-size-sm, 0.875rem);
+  font-weight: var(--asg-font-weight-regular, 400);
 }
 
 .notification-item,
@@ -105,6 +108,7 @@
   align-items: flex-start;
   gap: var(--asg-space-3, 0.75rem);
   border-left: 3px solid transparent;
+  padding-inline: var(--asg-space-3, 0.75rem);
   background: var(--asg-color-surface-default);
 
   &--unread {
@@ -123,8 +127,8 @@
   color: var(--asg-color-text-primary);
   cursor: pointer;
 
-  &:hover .fw-semibold,
-  &:focus-visible .fw-semibold {
+  &:hover .notification-item-title,
+  &:focus-visible .notification-item-title {
     color: var(--asg-color-brand-primary);
     text-decoration: underline;
   }
@@ -166,7 +170,7 @@
 .notification-mark-read,
 .notification-pref-toggle {
   font-size: var(--asg-font-size-xs, 0.75rem);
-  font-weight: var(--asg-font-weight-semibold, 600);
+  font-weight: var(--asg-font-weight-medium, 500);
   color: var(--asg-color-brand-primary);
   text-decoration: none;
 
@@ -220,7 +224,7 @@
 .notification-pref-toggles {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--asg-space-6, 1.5rem);
+  gap: var(--asg-space-4, 1rem);
 
   .form-check {
     display: inline-flex;
@@ -231,6 +235,7 @@
 
   .form-check-input {
     margin-left: -2.25em;
+    margin-top: 0;
     cursor: pointer;
 
     &:checked {
@@ -257,8 +262,8 @@
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--asg-radius-sm, 0.5rem);
   background: var(--asg-color-surface-blue);
   color: var(--asg-color-brand-primary);
@@ -269,7 +274,7 @@
   flex: 1;
   min-width: 0;
   font-size: var(--asg-font-size-sm, 0.875rem);
-  font-weight: var(--asg-font-weight-medium, 500);
+  font-weight: var(--asg-font-weight-regular, 400);
 
   small {
     font-size: var(--asg-font-size-xs, 0.75rem);
@@ -283,13 +288,13 @@
     gap: var(--asg-space-3, 0.75rem);
     min-height: 44px;
     padding: var(--asg-space-3, 0.75rem) var(--asg-space-4, 1rem);
-    font-weight: var(--asg-font-weight-semibold, 600);
+    font-weight: var(--asg-font-weight-medium, 500);
   }
 
   .notification-mobile-label {
     color: var(--asg-color-text-muted);
     font-size: var(--asg-font-size-sm, 0.875rem);
-    font-weight: var(--asg-font-weight-semibold, 600);
+    font-weight: var(--asg-font-weight-medium, 500);
   }
 }
 
@@ -297,4 +302,16 @@
   .notification-trigger {
     transition: none;
   }
+}
+
+.notification-item-title {
+  font-weight: var(--asg-font-weight-medium, 500);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.notification-item-message, .notification-read-label {
+  font-weight: var(--asg-font-weight-regular, 400);
+}
+.notification-pref-item {
+  gap: var(--asg-space-1, 0.25rem);
 }

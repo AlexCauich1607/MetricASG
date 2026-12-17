@@ -1,25 +1,94 @@
-/* HU-053: los estilos de los campos de autenticación
-   se reutilizan desde styles/_components.scss. */
-
-/* Fondo local conservado para compatibilidad visual. */
-.color-input-bg {
-  background-color: #ecefe6;
+/* Reutiliza las superficies y el degradado real de Inicio empresarial. */
+.login-panel {
+  background:
+    radial-gradient(ellipse at 0% 0%, rgb(93 151 50 / 12%), transparent 50%),
+    radial-gradient(ellipse at 100% 100%, rgba(21, 6, 117, 0.14), transparent 75%),
+    var(--asg-color-surface-muted);
+  color: var(--asg-color-text-primary);
+  min-width: 0;
 }
 
-/* HU-053: espaciado equilibrado para Login móvil */
+/* Solo el panel fotografico: conserva la imagen y el encuadre existentes. */
+.sw-img-bg-overlay.image-panel {
+  background-image:
+    linear-gradient(135deg,
+      color-mix(in srgb, var(--asg-color-brand-accent) 72%, transparent) 0%,
+      color-mix(in srgb, var(--asg-color-brand-primary) 76%, transparent) 56%,
+      color-mix(in srgb, var(--asg-color-brand-primary) 70%, transparent) 100%),
+    var(--img-url);
+}
+
+/* Mismo token que los titulos del Dashboard de usuario. */
+.login-panel h1,
+.login-panel a.text-my-purple {
+  color: var(--asg-color-brand-primary);
+}
+
+.login-form {
+  display: grid;
+  gap: var(--asg-space-6);
+  margin-top: var(--asg-space-8);
+  min-width: 0;
+}
+
+.login-form .asg-field__label {
+  color: var(--asg-color-brand-primary);
+  font-size: 0.875rem;
+  font-weight: 500;
+
+  i { color: inherit; }
+}
+
+.login-password {
+  position: relative;
+  min-width: 0;
+
+  .asg-field__control { padding-right: 3.5rem; }
+
+  .toggle-password {
+    position: absolute;
+    inset-inline-end: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: var(--asg-radius-sm);
+    background: transparent;
+    color: var(--asg-color-text-muted);
+    cursor: pointer;
+
+    &:hover { color: var(--asg-color-brand-primary); }
+    &:focus-visible {
+      outline: var(--asg-focus-width) solid var(--asg-focus-color);
+      outline-offset: var(--asg-focus-offset);
+    }
+  }
+}
+
+.login-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--asg-space-2);
+  padding: var(--asg-space-3);
+  background-color: #ffffff;
+  border: 1px solid #d4a6a3;
+  border-inline-start: 1px solid #d4a6a3;
+  border-radius: var(--asg-radius-sm);
+  color: #a12c26;
+  font-size: var(--asg-font-size-sm);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+
+  i { color: #b42318; flex-shrink: 0; }
+}
+
 @media (max-width: 575.98px) {
-  .floating-input.mt-5 {
-    margin-top: 2rem !important;
-  }
-
-  .d-grid.mt-5 {
-    margin-top: 2.5rem !important;
-  }
-
-  /* Margen lateral para el formulario móvil */
   .split-margin {
-    padding-inline: 1rem;
-    padding-top: 1.5rem;
-    padding-bottom: 1.5rem;
+    padding-inline: var(--asg-space-4);
+    padding-block: var(--asg-space-6);
   }
+  .login-form { margin-top: var(--asg-space-6); }
 }

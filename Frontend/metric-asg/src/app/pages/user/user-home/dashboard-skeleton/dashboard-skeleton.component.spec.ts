@@ -134,7 +134,7 @@ describe('DashboardSkeletonComponent', () => {
 
         const loadingState: HTMLElement =
             fixture.nativeElement.querySelector(
-                '.asg-state--loading'
+                '.visually-hidden[role=status]'
             );
 
         expect(loadingState).not.toBeNull();

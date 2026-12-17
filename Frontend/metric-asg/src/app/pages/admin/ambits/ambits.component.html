@@ -1,4 +1,4 @@
-<div class="admin-page catalog-page">
+<div class="admin-page asg-admin-directory catalog-page">
   <header class="admin-page-header catalog-intro">
     <div>
       <p class="catalog-eyebrow"><i class="bi bi-diagram-3" aria-hidden="true"></i> Administración</p>
@@ -120,7 +120,7 @@
 
     @if (loading) {
       <div class="asg-card catalog-panel" aria-busy="true">
-        <p role="status">Cargando catálogo...</p>
+        <p class="visually-hidden" role="status">Cargando catálogo...</p>
 
         <div class="catalog-skeleton"></div>
         <div class="catalog-skeleton"></div>
@@ -196,7 +196,7 @@
           @if (loadingDetails) {
 
             <div class="catalog-loading" aria-busy="true">
-              <p role="status">Cargando componentes...</p>
+              <p class="visually-hidden" role="status">Cargando componentes...</p>
               <div class="catalog-skeleton"></div>
               <div class="catalog-skeleton"></div>
             </div>
@@ -338,7 +338,7 @@
           @if (loadingDetails) {
 
             <div class="catalog-loading" aria-busy="true">
-              <p role="status">Cargando indicadores...</p>
+              <p class="visually-hidden" role="status">Cargando indicadores...</p>
               <div class="catalog-skeleton"></div>
               <div class="catalog-skeleton"></div>
             </div>
