@@ -1306,12 +1306,14 @@ class _AiRecommendationCard extends StatelessWidget {
                           color: AsgColors.brandPrimary,
                         ),
                         SizedBox(width: 4),
-                        Text(
-                          'Propuesta IA',
-                          style: TextStyle(
-                            color: AsgColors.brandPrimary,
-                            fontSize: AsgTypography.metadataSize,
-                            fontWeight: FontWeight.w600,
+                        Flexible(
+                          child: Text(
+                            'Propuesta IA',
+                            style: TextStyle(
+                              color: AsgColors.brandPrimary,
+                              fontSize: AsgTypography.metadataSize,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
@@ -1380,12 +1382,14 @@ class _AiRecommendationCard extends StatelessWidget {
                                 color: AsgColors.iconMuted,
                               ),
                               SizedBox(width: AsgSpacing.sm),
-                              Text(
-                                'Prioridad',
-                                style: TextStyle(
-                                  color: AsgColors.brandPrimary,
-                                  fontSize: AsgTypography.bodySecondarySize,
-                                  fontWeight: FontWeight.w600,
+                              Flexible(
+                                child: Text(
+                                  'Prioridad',
+                                  style: TextStyle(
+                                    color: AsgColors.brandPrimary,
+                                    fontSize: AsgTypography.bodySecondarySize,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                             ],

@@ -669,4 +669,86 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'DT-M12-03: tarjeta IA completa y sus estados relevantes se renderizan sin overflow a 320x640 con escala 2.0',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      // 1. Con tarjetas IA en estados pendiente, aceptada (con acción vinculada) y rechazada.
+      await tester.pumpWidget(
+        buildSubject(
+          membership: membershipManager,
+          textScale: 2.0,
+          aiItems: sampleAiItems,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final recTab = find.text('Recomendaciones');
+      await tester.ensureVisible(recTab);
+      await tester.pumpAndSettle();
+      await tester.tap(recTab);
+      await tester.pumpAndSettle();
+
+      final scrollableFinder = find.byType(Scrollable).last;
+      for (final targetText in const [
+        'Recomendaciones generadas con IA',
+        'Generar recomendaciones IA',
+        'Instalar submedidores inteligentes',
+        'Aceptar propuesta',
+        'Rechazar',
+        'Ver acción de mejora',
+        'Rechazada. No incorporada al plan de mejora.',
+      ]) {
+        final finder = find.text(targetText);
+        if (finder.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            finder,
+            250,
+            scrollable: scrollableFinder,
+          );
+        }
+        await tester.ensureVisible(finder.first);
+        await tester.pumpAndSettle();
+        expect(finder, findsWidgets, reason: 'Debe renderizarse "$targetText"');
+        expect(tester.takeException(), isNull);
+      }
+
+      // 2. Estado vacío sin recomendaciones IA.
+      await tester.pumpWidget(
+        buildSubject(
+          membership: membershipManager,
+          textScale: 2.0,
+          aiItems: const [],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Recomendaciones'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Recomendaciones'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // 3. Estado de error en generación/carga IA.
+      await tester.pumpWidget(
+        buildSubject(
+          membership: membershipManager,
+          textScale: 2.0,
+          extraOverrides: [
+            aiRecommendationsProvider(42).overrideWith(
+              (ref) async => throw StateError('AI unavailable'),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Recomendaciones'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Recomendaciones'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
