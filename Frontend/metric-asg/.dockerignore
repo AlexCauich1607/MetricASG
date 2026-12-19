@@ -1,0 +1,10 @@
+.angular/
+.git/
+.vscode/
+dist/
+node_modules/
+playwright-report/
+test-results/
+coverage/
+e2e/
+*.log

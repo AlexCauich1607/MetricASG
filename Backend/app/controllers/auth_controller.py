@@ -95,6 +95,11 @@ class AuthController:
   
         @self.router.post("/register", response_model=UserResponse)
         def register(payload: RegisterRequest, db: Session = Depends(get_db)):
+            if not settings.public_registration_enabled:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Public registration is disabled in this environment.",
+                )
             return auth_service.create_user(payload.model_dump(), db)
      
         @self.router.post("/create-admin", response_model=UserResponse, dependencies=[Depends(require_admin)])

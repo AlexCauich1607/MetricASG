@@ -1,0 +1,58 @@
+services:
+  restore_db:
+    image: postgres:15@sha256:868b5ee219026c0f34c99d696d4494ccb3705cf1a18bed1e0b9de64d9c011ccd
+    restart: "no"
+    mem_limit: 1024m
+    cpus: 1.0
+    environment:
+      POSTGRES_USER: metricasg_restore
+      POSTGRES_PASSWORD: ${RESTORE_DB_PASSWORD:?RESTORE_DB_PASSWORD is required}
+      POSTGRES_DB: metricasg_restore_db
+    networks:
+      - restore_private
+    volumes:
+      - restore_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U metricasg_restore -d metricasg_restore_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  restore_verifier:
+    build:
+      context: ../../Backend
+      dockerfile: Dockerfile
+      target: runtime
+    image: metricasg-gater07-api:${IMAGE_TAG:-preprod}
+    restart: "no"
+    mem_limit: 512m
+    cpus: 0.5
+    environment:
+      APP_ENV: staging
+      DATABASE_URL: postgresql://metricasg_restore:${RESTORE_DB_PASSWORD:?RESTORE_DB_PASSWORD is required}@restore_db:5432/metricasg_restore_db
+      EVIDENCE_STORAGE_PATH: /data/evidences
+      JWT_SECRET_KEY: ${RESTORE_VERIFY_JWT_SECRET:?RESTORE_VERIFY_JWT_SECRET is required}
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 60
+      REFRESH_TOKEN_EXPIRE_DAYS: 30
+      CORS_ORIGINS: https://restore-verify.invalid
+      SMTP_ENABLED: "false"
+      OUTBOX_PROCESSOR_ENABLED: "false"
+      AI_ENABLED: "false"
+    networks:
+      - restore_private
+    volumes:
+      - restore_evidence_data:/data/evidences
+    depends_on:
+      restore_db:
+        condition: service_healthy
+    command: ["python", "-m", "alembic", "current"]
+
+networks:
+  restore_private:
+    driver: bridge
+    internal: true
+
+volumes:
+  restore_postgres_data:
+  restore_evidence_data:

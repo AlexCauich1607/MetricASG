@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import logging
 import socket
 import threading
+import time
 import uuid
 
 from sqlalchemy import and_, func, or_
@@ -41,6 +42,47 @@ from app.services.smtp_transport import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+class SmtpRateLimiter:
+    """Thread-safe in-process pacer for SMTP delivery attempts.
+
+    Preserves spacing across consecutive batches and concurrent threads in the
+    same process. When multiple OS processes/containers emit SMTP, configure
+    OUTBOX_INLINE_DELIVERY_ENABLED=false so reminder_scheduler is the sole emitter.
+    """
+
+    def __init__(self, *, clock=None, sleeper=None) -> None:
+        self._clock = clock or time.monotonic
+        self._sleeper = sleeper or time.sleep
+        self._lock = threading.Lock()
+        self._next_allowed_at: float | None = None
+
+    def reset(self) -> None:
+        with self._lock:
+            self._next_allowed_at = None
+
+    def acquire(self, min_interval_seconds: float) -> float:
+        interval = float(min_interval_seconds or 0.0)
+        if interval <= 0.0:
+            return 0.0
+
+        with self._lock:
+            now = float(self._clock())
+            if self._next_allowed_at is None or now >= self._next_allowed_at:
+                scheduled_at = now
+                wait_seconds = 0.0
+            else:
+                scheduled_at = self._next_allowed_at
+                wait_seconds = scheduled_at - now
+            self._next_allowed_at = scheduled_at + interval
+
+        if wait_seconds > 0.0:
+            self._sleeper(wait_seconds)
+        return wait_seconds
+
+
+_DEFAULT_SMTP_RATE_LIMITER = SmtpRateLimiter()
 
 
 @dataclass(frozen=True)
@@ -615,10 +657,15 @@ class EmailOutboxService:
         *,
         order_id: int,
         worker_id: str | None = None,
+        rate_limiter: SmtpRateLimiter | None = None,
     ) -> str:
-        """Attempt immediate delivery when SMTP is enabled; otherwise leave PENDING without burning attempts."""
-        if not settings.smtp_enabled:
+        """Attempt immediate delivery when SMTP and inline delivery are enabled; otherwise leave PENDING."""
+        if not settings.smtp_enabled or not getattr(settings, "outbox_inline_delivery_enabled", True):
             return "PENDING"
+
+        limiter = rate_limiter or _DEFAULT_SMTP_RATE_LIMITER
+        min_interval = float(getattr(settings, "smtp_min_interval_seconds", 0.0) or 0.0)
+        limiter.acquire(min_interval)
 
         snapshot, terminal_outcome = self._claim_single_eligible_order(
             db,
@@ -635,6 +682,7 @@ class EmailOutboxService:
         *,
         worker_id: str | None = None,
         batch_size: int | None = None,
+        rate_limiter: SmtpRateLimiter | None = None,
     ) -> dict[str, int]:
         """Claim and deliver eligible orders one-by-one without holding DB locks during SMTP."""
         stats = {
@@ -650,8 +698,11 @@ class EmailOutboxService:
 
         limit = batch_size or settings.outbox_batch_size
         worker_prefix = worker_id or "worker"
+        limiter = rate_limiter or _DEFAULT_SMTP_RATE_LIMITER
+        min_interval = float(getattr(settings, "smtp_min_interval_seconds", 0.0) or 0.0)
 
         for _ in range(limit):
+            limiter.acquire(min_interval)
             snapshot, terminal_outcome = self._claim_single_eligible_order(
                 db,
                 worker_prefix=worker_prefix,

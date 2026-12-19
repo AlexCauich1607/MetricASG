@@ -39,6 +39,11 @@ class Settings(BaseSettings):
         validation_alias="APP_ENV"
     )
 
+    public_registration_enabled: bool = Field(
+        default=True,
+        validation_alias="PUBLIC_REGISTRATION_ENABLED",
+    )
+
     # Conexión principal utilizada por SQLAlchemy.
     database_url: str = Field(
         min_length=1,
@@ -117,6 +122,13 @@ class Settings(BaseSettings):
         validation_alias="SMTP_GLOBAL_DEADLINE_SECONDS",
     )
 
+    smtp_min_interval_seconds: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=60.0,
+        validation_alias="SMTP_MIN_INTERVAL_SECONDS",
+    )
+
     invitation_public_base_url: str = Field(
         default="",
         validation_alias="INVITATION_PUBLIC_BASE_URL",
@@ -126,6 +138,11 @@ class Settings(BaseSettings):
     outbox_processor_enabled: bool = Field(
         default=False,
         validation_alias="OUTBOX_PROCESSOR_ENABLED",
+    )
+
+    outbox_inline_delivery_enabled: bool = Field(
+        default=True,
+        validation_alias="OUTBOX_INLINE_DELIVERY_ENABLED",
     )
 
     outbox_poll_interval_seconds: int = Field(

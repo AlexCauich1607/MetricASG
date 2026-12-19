@@ -65,6 +65,7 @@ pnpm-debug.log*
 
 # Keep example/template files
 !.env.example
+!.env.preprod.example
 
 
 # =========================

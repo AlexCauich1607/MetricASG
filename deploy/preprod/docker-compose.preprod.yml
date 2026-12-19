@@ -1,0 +1,210 @@
+name: metricasg-gater07
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  db:
+    image: postgres:15@sha256:868b5ee219026c0f34c99d696d4494ccb3705cf1a18bed1e0b9de64d9c011ccd
+    restart: unless-stopped
+    mem_limit: 1536m
+    cpus: 1.0
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+    networks:
+      - db_private
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    logging: *default-logging
+
+  api:
+    build:
+      context: ../../Backend
+      dockerfile: Dockerfile
+      target: runtime
+    image: metricasg-gater07-api:${IMAGE_TAG:-preprod}
+    command: >
+      uvicorn app.main:app
+      --host 0.0.0.0
+      --port 8000
+      --proxy-headers
+      --forwarded-allow-ips=10.207.10.10,127.0.0.1
+    restart: unless-stopped
+    mem_limit: 2048m
+    cpus: 1.5
+    networks:
+      - edge_net
+      - db_private
+    volumes:
+      - evidence_data:/data/evidences
+    environment:
+      APP_ENV: ${APP_ENV:?APP_ENV is required}
+      PUBLIC_REGISTRATION_ENABLED: ${PUBLIC_REGISTRATION_ENABLED:-false}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      EVIDENCE_STORAGE_PATH: ${EVIDENCE_STORAGE_PATH:-/data/evidences}
+      REMINDER_TIMEZONE: ${REMINDER_TIMEZONE:-America/Merida}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-30}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
+      SMTP_ENABLED: ${SMTP_ENABLED:-false}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_USE_STARTTLS: ${SMTP_USE_STARTTLS:-true}
+      SMTP_USE_SSL: ${SMTP_USE_SSL:-false}
+      SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-15}
+      SMTP_GLOBAL_DEADLINE_SECONDS: ${SMTP_GLOBAL_DEADLINE_SECONDS:-45}
+      SMTP_MIN_INTERVAL_SECONDS: ${SMTP_MIN_INTERVAL_SECONDS:-0.0}
+      INVITATION_PUBLIC_BASE_URL: ${INVITATION_PUBLIC_BASE_URL:-}
+      OUTBOX_PROCESSOR_ENABLED: ${OUTBOX_PROCESSOR_ENABLED:-false}
+      OUTBOX_INLINE_DELIVERY_ENABLED: ${OUTBOX_INLINE_DELIVERY_ENABLED:-false}
+      OUTBOX_ENCRYPTION_KEY: ${OUTBOX_ENCRYPTION_KEY:-}
+      OUTBOX_ENCRYPTION_KEY_ID: ${OUTBOX_ENCRYPTION_KEY_ID:-v1}
+      OUTBOX_PREVIOUS_ENCRYPTION_KEYS: ${OUTBOX_PREVIOUS_ENCRYPTION_KEYS:-}
+      AI_ENABLED: ${AI_ENABLED:-false}
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-30}
+      AI_MAX_INPUT_CHARS: ${AI_MAX_INPUT_CHARS:-16000}
+      AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS:-2048}
+      AI_USER_RATE_LIMIT_PER_HOUR: ${AI_USER_RATE_LIMIT_PER_HOUR:-10}
+      AI_COMPANY_RATE_LIMIT_PER_HOUR: ${AI_COMPANY_RATE_LIMIT_PER_HOUR:-30}
+      AI_GLOBAL_DAILY_LIMIT: ${AI_GLOBAL_DAILY_LIMIT:-100}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *default-logging
+
+  reminder_scheduler:
+    build:
+      context: ../../Backend
+      dockerfile: Dockerfile
+      target: runtime
+    image: metricasg-gater07-api:${IMAGE_TAG:-preprod}
+    command: python -u -m app.commands.run_reminder_scheduler
+    restart: unless-stopped
+    stop_grace_period: 15s
+    mem_limit: 512m
+    cpus: 0.5
+    networks:
+      - egress_net
+      - db_private
+    environment:
+      APP_ENV: ${APP_ENV:?APP_ENV is required}
+      PUBLIC_REGISTRATION_ENABLED: ${PUBLIC_REGISTRATION_ENABLED:-false}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REMINDER_TIMEZONE: ${REMINDER_TIMEZONE:-America/Merida}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-30}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
+      SMTP_ENABLED: ${SMTP_ENABLED:-false}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_USE_STARTTLS: ${SMTP_USE_STARTTLS:-true}
+      SMTP_USE_SSL: ${SMTP_USE_SSL:-false}
+      SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-15}
+      SMTP_GLOBAL_DEADLINE_SECONDS: ${SMTP_GLOBAL_DEADLINE_SECONDS:-45}
+      SMTP_MIN_INTERVAL_SECONDS: ${SMTP_MIN_INTERVAL_SECONDS:-0.0}
+      INVITATION_PUBLIC_BASE_URL: ${INVITATION_PUBLIC_BASE_URL:-}
+      OUTBOX_PROCESSOR_ENABLED: ${OUTBOX_PROCESSOR_ENABLED:-false}
+      OUTBOX_POLL_INTERVAL_SECONDS: ${OUTBOX_POLL_INTERVAL_SECONDS:-15}
+      OUTBOX_BATCH_SIZE: ${OUTBOX_BATCH_SIZE:-10}
+      OUTBOX_MAX_ATTEMPTS: ${OUTBOX_MAX_ATTEMPTS:-5}
+      OUTBOX_BACKOFF_BASE_SECONDS: ${OUTBOX_BACKOFF_BASE_SECONDS:-30}
+      OUTBOX_BACKOFF_MAX_SECONDS: ${OUTBOX_BACKOFF_MAX_SECONDS:-900}
+      OUTBOX_LEASE_SECONDS: ${OUTBOX_LEASE_SECONDS:-60}
+      OUTBOX_HEARTBEAT_INTERVAL_SECONDS: ${OUTBOX_HEARTBEAT_INTERVAL_SECONDS:-0}
+      OUTBOX_ENCRYPTION_KEY: ${OUTBOX_ENCRYPTION_KEY:-}
+      OUTBOX_ENCRYPTION_KEY_ID: ${OUTBOX_ENCRYPTION_KEY_ID:-v1}
+      OUTBOX_PREVIOUS_ENCRYPTION_KEYS: ${OUTBOX_PREVIOUS_ENCRYPTION_KEYS:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.commands.run_reminder_scheduler", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *default-logging
+
+  caddy:
+    build:
+      context: ../../Frontend/metric-asg
+      dockerfile: Dockerfile
+      target: runtime
+    image: metricasg-gater07-caddy:${IMAGE_TAG:-preprod}
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    networks:
+      edge_net:
+        ipv4_address: 10.207.10.10
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      METRICASG_DOMAIN: ${METRICASG_DOMAIN:-localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@localhost.invalid}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:2019/config/ >/dev/null 2>&1 || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging: *default-logging
+
+networks:
+  edge_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.207.10.0/24
+  egress_net:
+    driver: bridge
+  db_private:
+    driver: bridge
+    internal: true
+
+volumes:
+  postgres_data:
+  evidence_data:
+  caddy_data:
+  caddy_config:

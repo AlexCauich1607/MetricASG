@@ -1,0 +1,54 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$METRICASG_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+
+	@blocked_internal {
+		path /docs /docs/* /redoc /redoc/* /openapi.json /metrics /metrics/*
+	}
+	handle @blocked_internal {
+		respond 404
+	}
+
+	@api_and_health {
+		path /api/* /health /health/ready
+	}
+	handle @api_and_health {
+		request_body {
+			max_size 15MB
+		}
+		reverse_proxy api:8000 {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	handle {
+		root * /srv/frontend
+		@static_immutable {
+			path_regexp immutable ^/.*\.[0-9a-f]{8,}\.(js|css|woff2?|ttf|svg|png|ico)$
+		}
+		header @static_immutable Cache-Control "public, max-age=31536000, immutable"
+
+		@html_no_cache {
+			path / /index.html
+		}
+		header @html_no_cache Cache-Control "no-cache, no-store, must-revalidate"
+
+		try_files {path} /index.html
+		file_server
+	}
+}

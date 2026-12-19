@@ -1,0 +1,44 @@
+{
+	auto_https off
+	admin off
+}
+
+:80 {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+
+	@blocked_internal {
+		path /docs /docs/* /redoc /redoc/* /openapi.json /metrics /metrics/*
+	}
+	handle @blocked_internal {
+		respond 404
+	}
+
+	@api_and_health {
+		path /api/* /health /health/ready
+	}
+	handle @api_and_health {
+		request_body {
+			max_size 15MB
+		}
+		reverse_proxy api:8000 {
+			header_up X-Forwarded-Proto http
+			header_up X-Forwarded-Host {host}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	handle {
+		root * /srv/frontend
+		try_files {path} /index.html
+		file_server
+	}
+}
